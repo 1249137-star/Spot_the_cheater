@@ -15,6 +15,7 @@
 script = ExtResource("3_game_session")
 
 [node name="Classroom" parent="." instance=ExtResource("1_classroom")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0014197826, 0.0054209232, -0.0025992393)
 
 [node name="Player" parent="." groups=["player"] instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 5)
