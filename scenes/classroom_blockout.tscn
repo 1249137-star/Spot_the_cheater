@@ -1,9 +1,9 @@
-[gd_scene load_steps=135 format=3 uid="uid://bgqqeqq4pjgex"]
+[gd_scene load_steps=145 format=3 uid="uid://bgqqeqq4pjgex"]
 
 [ext_resource type="PackedScene" uid="uid://vk0e2j13xxl3" path="res://assets/models/chair.glb" id="7_chair"]
-[ext_resource type="PackedScene" uid="uid://dgwhkckanmh1a" path="res://assets/models/student_sitting.glb" id="8_student"]
-[ext_resource type="PackedScene" uid="uid://bhxdg43eb7rb4" path="res://assets/models/student_pashkevich.glb" id="9_student2"]
-[ext_resource type="PackedScene" uid="uid://b62svrap6tg0k" path="res://assets/models/student_arseny.glb" id="10_student3"]
+[ext_resource type="PackedScene" uid="uid://d2mn57tw037al" path="res://assets/models/student_sitting_anim.glb" id="8_student"]
+[ext_resource type="PackedScene" uid="uid://dvytd1nfkq6gw" path="res://assets/models/student_pashkevich_anim.glb" id="9_student2"]
+[ext_resource type="PackedScene" uid="uid://c2gmuel2mr0sq" path="res://assets/models/student_arseny_anim.glb" id="10_student3"]
 
 [ext_resource type="Texture2D" path="res://assets/textures/room/parquet.png" id="tex_parquet"]
 
@@ -43,16 +43,32 @@
 
 [ext_resource type="Texture2D" path="res://assets/textures/room/bag_ogon.png" id="tex_bag"]
 
-[ext_resource type="PackedScene" uid="uid://dsqilultffsqs" path="res://assets/models/student_ulyana.glb" id="11_ulyana"]
+[ext_resource type="PackedScene" uid="uid://dv6sdshn4n6m6" path="res://assets/models/student_ulyana_anim.glb" id="11_ulyana"]
 
-[ext_resource type="PackedScene" uid="uid://fxtk11xwxvn" path="res://assets/models/student_ilya.glb" id="12_ilya"]
+[ext_resource type="PackedScene" uid="uid://cfpr6ax00w08t" path="res://assets/models/student_ilya_anim.glb" id="12_ilya"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/room/parquet_normal.png" id="tex_parquet_normal"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/room/desk_wood_normal.png" id="tex_desk_normal"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/room/wall_plaster_normal.png" id="tex_wall_normal"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/room/door_wood_normal.png" id="tex_door_normal"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/room/ceiling_tile_normal.png" id="tex_ceiling_normal"]
+
+[ext_resource type="PackedScene" uid="uid://cdss7lrm14ee8" path="res://assets/models/student_vlad_anim.glb" id="13_vlad"]
+[ext_resource type="Script" path="res://scripts/characters/idle_autoplay.gd" id="14_idle"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_floor"]
 albedo_texture = ExtResource("tex_parquet")
-roughness = 0.38
+roughness = 0.35
 metallic = 0.0
 uv1_scale = Vector3(1.0, 1.0, 1.0)
 uv1_triplanar = true
+normal_enabled = true
+normal_texture = ExtResource("tex_parquet_normal")
+normal_scale = 1.0
 
 [sub_resource type="BoxMesh" id="Mesh_floor"]
 size = Vector3(10, 0.1, 12)
@@ -62,12 +78,18 @@ albedo_texture = ExtResource("tex_ceiling")
 roughness = 0.85
 uv1_scale = Vector3(1.666, 1.666, 1.666)
 uv1_triplanar = true
+normal_enabled = true
+normal_texture = ExtResource("tex_ceiling_normal")
+normal_scale = 0.3
 
 [sub_resource type="StandardMaterial3D" id="Mat_wall"]
 albedo_texture = ExtResource("tex_wall")
 roughness = 0.9
 uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_triplanar = true
+normal_enabled = true
+normal_texture = ExtResource("tex_wall_normal")
+normal_scale = 0.5
 
 [sub_resource type="BoxMesh" id="Mesh_wall_long"]
 size = Vector3(10, 3, 0.1)
@@ -78,6 +100,9 @@ size = Vector3(0.1, 3, 12)
 [sub_resource type="StandardMaterial3D" id="Mat_door"]
 albedo_texture = ExtResource("tex_door")
 roughness = 0.5
+normal_enabled = true
+normal_texture = ExtResource("tex_door_normal")
+normal_scale = 0.8
 
 [sub_resource type="BoxMesh" id="Mesh_door"]
 size = Vector3(0.06, 2.1, 0.9)
@@ -92,6 +117,7 @@ size = Vector3(0.06, 0.04, 0.16)
 [sub_resource type="StandardMaterial3D" id="Mat_window"]
 shading_mode = 0
 albedo_texture = ExtResource("tex_window")
+cull_mode = 2
 
 [sub_resource type="BoxMesh" id="Mesh_window"]
 size = Vector3(0.06, 1.4, 1.6)
@@ -133,9 +159,12 @@ size = Vector3(0.1, 0.03, 0.06)
 
 [sub_resource type="StandardMaterial3D" id="Mat_desk"]
 albedo_texture = ExtResource("tex_desk")
-roughness = 0.42
-uv1_scale = Vector3(1, 1, 1)
+roughness = 0.36
+uv1_scale = Vector3(1.0, 1.0, 1.0)
 uv1_triplanar = true
+normal_enabled = true
+normal_texture = ExtResource("tex_desk_normal")
+normal_scale = 0.8
 
 [sub_resource type="BoxMesh" id="Mesh_desk_top_long"]
 size = Vector3(1.4, 0.04, 0.7)
@@ -193,9 +222,9 @@ background_mode = 1
 background_color = Color(0.1, 0.11, 0.12, 1)
 ambient_light_source = 2
 ambient_light_color = Color(1, 0.9, 0.8, 1)
-ambient_light_energy = 0.45
+ambient_light_energy = 0.48
 tonemap_mode = 2
-tonemap_exposure = 1.05
+tonemap_exposure = 1.0
 tonemap_white = 6.0
 adjustment_enabled = true
 adjustment_brightness = 1.0
@@ -440,6 +469,19 @@ size = Vector3(0.005, 0.55, 0.28)
 [sub_resource type="BoxMesh" id="Mesh_fire_hose"]
 size = Vector3(0.02, 0.32, 0.02)
 
+[sub_resource type="StandardMaterial3D" id="Mat_window_glass"]
+transparency = 1
+albedo_color = Color(0.74, 0.84, 0.9, 0.12)
+roughness = 0.05
+metallic = 0.0
+cull_mode = 2
+
+[sub_resource type="BoxMesh" id="Mesh_wall_unit"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="QuadMesh" id="Mesh_exterior_plane"]
+size = Vector2(3.4, 2.9)
+
 [node name="ClassroomBlockout" type="Node3D"]
 
 [node name="Room" type="Node3D" parent="."]
@@ -473,6 +515,7 @@ mesh = SubResource("Mesh_wall_side")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.05, 1.5, 0)
 material_override = SubResource("Mat_wall")
 mesh = SubResource("Mesh_wall_side")
+visible = false
 
 [node name="Door" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.99, 1.05, 4.5)
@@ -486,8 +529,9 @@ mesh = SubResource("Mesh_handle")
 
 [node name="Window_1" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.99, 1.6, -3.85309)
-material_override = SubResource("Mat_window")
+material_override = SubResource("Mat_window_glass")
 mesh = SubResource("Mesh_window")
+cast_shadow = 0
 
 [node name="Mullion_1" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.98, 1.6, -3.85309)
@@ -496,8 +540,9 @@ mesh = SubResource("Mesh_mullion")
 
 [node name="Window_2" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.99, 1.6, -0.304427)
-material_override = SubResource("Mat_window")
+material_override = SubResource("Mat_window_glass")
 mesh = SubResource("Mesh_window")
+cast_shadow = 0
 
 [node name="Mullion_2" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.98, 1.6, -0.304427)
@@ -506,8 +551,9 @@ mesh = SubResource("Mesh_mullion")
 
 [node name="Window_4" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.99, 1.6, 4.5)
-material_override = SubResource("Mat_window")
+material_override = SubResource("Mat_window_glass")
 mesh = SubResource("Mesh_window")
+cast_shadow = 0
 
 [node name="Mullion_4" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.98, 1.6, 4.5)
@@ -544,6 +590,7 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -4.9)
 
 [node name="Student_L2" parent="Desks" instance=ExtResource("8_student")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.9, 0, -1.8)
+script = ExtResource("14_idle")
 
 [node name="Keyboard_T3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.76, -5.35)
@@ -619,6 +666,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.82744, 0, 3.8744)
 
 [node name="Student_R4" parent="Desks" instance=ExtResource("9_student2")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.82744, 0, 3.8744)
+script = ExtResource("14_idle")
 
 [node name="Keyboard_C1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.76, -0.72)
@@ -630,6 +678,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -1.05, 0, -0.72)
 
 [node name="Student_C2" parent="Desks" instance=ExtResource("10_student3")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -1.05, 0, 0.72)
+script = ExtResource("14_idle")
 
 [node name="Keyboard_C2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.76, 0.72)
@@ -1398,13 +1447,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 
 [node name="Lighting" type="Node3D" parent="."]
 
-[node name="Sun" type="DirectionalLight3D" parent="Lighting"]
-transform = Transform3D(0, -0.5, 0.866025, 0, 0.866025, 0.5, -1, 0, 0, 0, 0, 0)
-light_color = Color(1, 0.97, 0.93, 1)
-light_energy = 1.1
-shadow_enabled = true
-shadow_bias = 0.05
-
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
 
@@ -1960,43 +2002,43 @@ mesh = SubResource("Mesh_alarm")
 [node name="CeilLight_-2.5_-3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.93, -3.5)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
+light_energy = 0.35
+omni_range = 5.0
 shadow_enabled = true
 
 [node name="CeilLight_-2.5_0" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.93, 0)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
-shadow_enabled = false
+light_energy = 0.35
+omni_range = 5.0
+shadow_enabled = true
 
 [node name="CeilLight_-2.5_3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.93, 3.5)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
-shadow_enabled = false
+light_energy = 0.35
+omni_range = 5.0
+shadow_enabled = true
 
 [node name="CeilLight_2.5_-3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.93, -3.5)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
-shadow_enabled = false
+light_energy = 0.35
+omni_range = 5.0
+shadow_enabled = true
 
 [node name="CeilLight_2.5_0" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.93, 0)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
-shadow_enabled = false
+light_energy = 0.35
+omni_range = 5.0
+shadow_enabled = true
 
 [node name="CeilLight_2.5_3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.93, 3.5)
 light_color = Color(1, 0.95, 0.9, 1)
-light_energy = 0.4
-omni_range = 5.5
+light_energy = 0.35
+omni_range = 5.0
 shadow_enabled = true
 
 [node name="DeskTop_C5" type="MeshInstance3D" parent="Desks"]
@@ -2139,7 +2181,60 @@ mesh = SubResource("Mesh_pen")
 
 [node name="Student_C4_Ulyana" parent="Desks" instance=ExtResource("11_ulyana")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.05, 0, 0.72)
+script = ExtResource("14_idle")
 
 [node name="Student_L4_Ilya" parent="Desks" instance=ExtResource("12_ilya")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.9, 0, 3)
+script = ExtResource("14_idle")
 
+[node name="WallRightBottom" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 0.9, 0, 0, 0, 12, 5.05, 0.45, 0)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="WallRightTop" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 0.7, 0, 0, 0, 12, 5.05, 2.65, 0)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="WallPier0" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 1.4, 0, 0, 0, 1.34691, 5.05, 1.6, -5.326545)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="WallPier1" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 1.4, 0, 0, 0, 1.948663, 5.05, 1.6, -2.0787585)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="WallPier2" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 1.4, 0, 0, 0, 3.204427, 5.05, 1.6, 2.0977865)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="WallPier3" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0.1, 0, 0, 0, 1.4, 0, 0, 0, 0.7, 5.05, 1.6, 5.65)
+material_override = SubResource("Mat_wall")
+mesh = SubResource("Mesh_wall_unit")
+
+[node name="ExteriorView_1" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.9, 1.6, -3.85309)
+material_override = SubResource("Mat_window")
+mesh = SubResource("Mesh_exterior_plane")
+cast_shadow = 0
+
+[node name="ExteriorView_2" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.9, 1.6, -0.304427)
+material_override = SubResource("Mat_window")
+mesh = SubResource("Mesh_exterior_plane")
+cast_shadow = 0
+
+[node name="ExteriorView_3" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.9, 1.6, 4.5)
+material_override = SubResource("Mat_window")
+mesh = SubResource("Mesh_exterior_plane")
+cast_shadow = 0
+
+[node name="Student_R2_Vlad" parent="Desks" instance=ExtResource("13_vlad")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.9, 0, -1.8)
+script = ExtResource("14_idle")
