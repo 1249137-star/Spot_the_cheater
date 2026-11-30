@@ -1,4 +1,4 @@
-[gd_scene load_steps=145 format=3 uid="uid://bgqqeqq4pjgex"]
+[gd_scene load_steps=146 format=3 uid="uid://bgqqeqq4pjgex"]
 
 [ext_resource type="PackedScene" uid="uid://vk0e2j13xxl3" path="res://assets/models/chair.glb" id="7_chair"]
 [ext_resource type="PackedScene" uid="uid://d2mn57tw037al" path="res://assets/models/student_sitting_anim.glb" id="8_student"]
@@ -59,6 +59,7 @@
 
 [ext_resource type="PackedScene" uid="uid://cdss7lrm14ee8" path="res://assets/models/student_vlad_anim.glb" id="13_vlad"]
 [ext_resource type="Script" path="res://scripts/characters/idle_autoplay.gd" id="14_idle"]
+[ext_resource type="PackedScene" uid="uid://c0mbgrh662r3d" path="res://assets/models/monoblock.glb" id="15_monoblock"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_floor"]
 albedo_texture = ExtResource("tex_parquet")
@@ -580,14 +581,6 @@ mesh = SubResource("Mesh_keyboard_long")
 [node name="Chair_T1" parent="Desks" instance=ExtResource("7_chair")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3, 0, -4.9)
 
-[node name="Keyboard_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.76, -5.35)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_keyboard_long")
-
-[node name="Chair_T2" parent="Desks" instance=ExtResource("7_chair")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -4.9)
-
 [node name="Student_L2" parent="Desks" instance=ExtResource("8_student")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.9, 0, -1.8)
 script = ExtResource("14_idle")
@@ -709,11 +702,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.7, 0.765, -5.35)
 material_override = SubResource("Mat_monitor")
 mesh = SubResource("Mesh_mouse_long")
 
-[node name="Mouse_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.765, -5.35)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mouse_long")
-
 [node name="Mouse_T3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.3, 0.765, -5.35)
 material_override = SubResource("Mat_monitor")
@@ -799,66 +787,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.45, -5.85)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_long")
 
-[node name="MonitorScreen_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.12, -5.8)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_long")
-
-[node name="MonitorBezel_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.12, -5.82)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_long")
-
-[node name="MonitorNeck_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.87, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.76, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_long")
-
-[node name="DeskTop_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.73, -5.55)
-material_override = SubResource("Mat_desk")
-mesh = SubResource("Mesh_desk_top_long")
-
-[node name="DeskSideA_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.68, 0.355, -5.55)
-material_override = SubResource("Mat_desk")
-mesh = SubResource("Mesh_desk_panel_long")
-
-[node name="DeskSideB_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.68, 0.355, -5.55)
-material_override = SubResource("Mat_desk")
-mesh = SubResource("Mesh_desk_panel_long")
-
-[node name="DeskModesty_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -5.85)
-material_override = SubResource("Mat_desk")
-mesh = SubResource("Mesh_desk_modesty_long")
-
-[node name="MonitorScreen_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -5.8)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_long")
-
-[node name="MonitorBezel_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -5.82)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_long")
-
-[node name="MonitorNeck_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.87, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.76, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_long")
-
 [node name="DeskTop_T3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.73, -5.55)
 material_override = SubResource("Mat_desk")
@@ -878,26 +806,6 @@ mesh = SubResource("Mesh_desk_panel_long")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.45, -5.85)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_long")
-
-[node name="MonitorScreen_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.12, -5.8)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_long")
-
-[node name="MonitorBezel_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.12, -5.82)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_long")
-
-[node name="MonitorNeck_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.87, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.76, -5.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_long")
 
 [node name="DeskTop_L1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.55, 0.73, -4.2)
@@ -919,26 +827,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 0.45, -4.2)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_L1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 1.12, -4.2)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_L1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.82, 1.12, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_L1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.87, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_L1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.76, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_L2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.55, 0.73, -1.8)
 material_override = SubResource("Mat_desk")
@@ -958,26 +846,6 @@ mesh = SubResource("Mesh_desk_panel_side")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 0.45, -1.8)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
-
-[node name="MonitorScreen_L2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 1.12, -1.8)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_L2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.82, 1.12, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_L2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.87, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_L2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.76, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
 
 [node name="DeskTop_L3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.55, 0.73, 0.6)
@@ -999,26 +867,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 0.45, 0.6)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_L3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 1.12, 0.6)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_L3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.82, 1.12, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_L3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.87, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_L3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.76, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_L4" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.55, 0.73, 3)
 material_override = SubResource("Mat_desk")
@@ -1038,26 +886,6 @@ mesh = SubResource("Mesh_desk_panel_side")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 0.45, 3)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
-
-[node name="MonitorScreen_L4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 1.12, 3)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_L4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.82, 1.12, 3)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_L4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.87, 3)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_L4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.76, 3)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
 
 [node name="DeskTop_R1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.55, 0.73, -4.2)
@@ -1079,26 +907,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.85, 0.45, -4.2)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_R1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 1.12, -4.2)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_R1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.82, 1.12, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_R1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.87, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_R1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.76, -4.2)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_R2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.55, 0.73, -1.8)
 material_override = SubResource("Mat_desk")
@@ -1118,26 +926,6 @@ mesh = SubResource("Mesh_desk_panel_side")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.85, 0.45, -1.8)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
-
-[node name="MonitorScreen_R2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 1.12, -1.8)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_R2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.82, 1.12, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_R2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.87, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_R2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.76, -1.8)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
 
 [node name="DeskTop_R3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.55, 0.73, 0.6)
@@ -1159,26 +947,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.85, 0.45, 0.6)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_R3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 1.12, 0.6)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_R3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.82, 1.12, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_R3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.87, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_R3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.76, 0.6)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_R4" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.47744, 0.73, 3.8744)
 material_override = SubResource("Mat_desk")
@@ -1199,185 +967,85 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.77744, 0.45, 3.8744)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_R4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.72744, 1.12, 3.8744)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_R4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.74744, 1.12, 3.8744)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_R4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.72744, 0.87, 3.8744)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_R4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.72744, 0.76, 3.8744)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.73, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.73, -0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, -1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, -1.4)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, -0.04)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, -0.04)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.45, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.45, -0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 1.12, -0.72)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 1.12, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.87, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_C1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.76, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.73, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.73, 0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, 0.04)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, 0.04)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, 1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, 1.4)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.45, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.45, 0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 1.12, 0.72)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 1.12, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.87, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_C2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.76, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.73, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.73, -0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, -1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, -1.4)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, -0.04)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, -0.04)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.45, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.45, -0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
-[node name="MonitorScreen_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.12, -0.72)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 1.12, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.87, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_C3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.76, -0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
-
 [node name="DeskTop_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.73, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.73, 0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, 0.04)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, 0.04)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, 1.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, 1.4)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.45, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.45, 0.72)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
-
-[node name="MonitorScreen_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.12, 0.72)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 1.12, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.87, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_C4" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.76, 0.72)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
 
 [node name="Teacher" type="Node3D" parent="."]
 
@@ -1413,26 +1081,6 @@ mesh = SubResource("Mesh_desk_panel_teacher")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 1.51258)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_teacher")
-
-[node name="MonitorScreen_Teacher" type="MeshInstance3D" parent="Teacher"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 1.66258)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_long")
-
-[node name="MonitorBezel_Teacher" type="MeshInstance3D" parent="Teacher"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 1.64258)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_long")
-
-[node name="MonitorNeck_Teacher" type="MeshInstance3D" parent="Teacher"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.87, 1.66258)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_Teacher" type="MeshInstance3D" parent="Teacher"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.76, 1.66258)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_long")
 
 [node name="TeacherSeat" type="StaticBody3D" parent="Teacher" groups=["teacher_seat"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 2.51258)
@@ -1482,10 +1130,6 @@ shape = SubResource("Shape_wall_side")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.375, -5.55)
 shape = SubResource("Shape_desk_long")
 
-[node name="Desk_T2" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.375, -5.55)
-shape = SubResource("Shape_desk_long")
-
 [node name="Desk_T3" type="CollisionShape3D" parent="DeskCollision"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.375, -5.55)
 shape = SubResource("Shape_desk_long")
@@ -1523,19 +1167,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.47744, 0.375, 3.8744)
 shape = SubResource("Shape_desk_side")
 
 [node name="Desk_C1" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.375, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.375, -0.72)
 shape = SubResource("Shape_desk_side")
 
 [node name="Desk_C2" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.375, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.375, 0.72)
 shape = SubResource("Shape_desk_side")
 
 [node name="Desk_C3" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.375, -0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.375, -0.72)
 shape = SubResource("Shape_desk_side")
 
 [node name="Desk_C4" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.375, 0.72)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.375, 0.72)
 shape = SubResource("Shape_desk_side")
 
 [node name="Desk_Teacher" type="CollisionShape3D" parent="DeskCollision"]
@@ -1793,11 +1437,8 @@ material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
-[node name="ScreenFace_T2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -5.782)
-material_override = SubResource("Mat_screen_lock")
-mesh = SubResource("Mesh_screen_face")
-cast_shadow = 0
+[node name="Monoblock_T1" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.000000, 1.120000, -5.786000)
 
 [node name="ScreenFace_T3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.12, -5.782)
@@ -1805,11 +1446,17 @@ material_override = SubResource("Mat_screen_yellow")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_T3" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.000000, 1.120000, -5.786000)
+
 [node name="ScreenFace_L1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.782, 1.12, -4.2)
 material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_L1" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.786000, 1.120000, -4.200000)
 
 [node name="ScreenFace_L2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.782, 1.12, -1.8)
@@ -1817,11 +1464,17 @@ material_override = SubResource("Mat_screen_gorilla")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_L2" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.786000, 1.120000, -1.800000)
+
 [node name="ScreenFace_L3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.782, 1.12, 0.6)
 material_override = SubResource("Mat_screen_lock")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_L3" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.786000, 1.120000, 0.600000)
 
 [node name="ScreenFace_L4" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.782, 1.12, 3)
@@ -1829,11 +1482,17 @@ material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_L4" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.786000, 1.120000, 3.000000)
+
 [node name="ScreenFace_R1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.782, 1.12, -4.2)
 material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_R1" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.786000, 1.120000, -4.200000)
 
 [node name="ScreenFace_R2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.782, 1.12, -1.8)
@@ -1841,11 +1500,17 @@ material_override = SubResource("Mat_screen_lock")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_R2" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.786000, 1.120000, -1.800000)
+
 [node name="ScreenFace_R3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.782, 1.12, 0.6)
 material_override = SubResource("Mat_screen_gorilla")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_R3" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.786000, 1.120000, 0.600000)
 
 [node name="ScreenFace_R4" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.70944, 1.12, 3.8744)
@@ -1853,11 +1518,17 @@ material_override = SubResource("Mat_screen_yellow")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_R4" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.713440, 1.120000, 3.874400)
+
 [node name="ScreenFace_C1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.16799999999999998, 1.12, -0.72)
 material_override = SubResource("Mat_screen_lock")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_C1" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.164000, 1.120000, -0.720000)
 
 [node name="ScreenFace_C2" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.16799999999999998, 1.12, 0.72)
@@ -1865,11 +1536,17 @@ material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_C2" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.164000, 1.120000, 0.720000)
+
 [node name="ScreenFace_C3" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.16799999999999998, 1.12, -0.72)
 material_override = SubResource("Mat_screen_mcb")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_C3" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.164000, 1.120000, -0.720000)
 
 [node name="ScreenFace_C4" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.16799999999999998, 1.12, 0.72)
@@ -1877,11 +1554,17 @@ material_override = SubResource("Mat_screen_lock")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
 
+[node name="Monoblock_C4" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.164000, 1.120000, 0.720000)
+
 [node name="ScreenFace_Teacher" type="MeshInstance3D" parent="Teacher"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 1.68058)
 material_override = SubResource("Mat_screen_land")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_Teacher" parent="Teacher" instance=ExtResource("15_monoblock")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.000000, 1.120000, 1.676580)
 
 [node name="MCB_C1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.132, 1.12, -0.72)
@@ -1894,43 +1577,6 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.132, 1.12, -0.72)
 material_override = SubResource("Mat_sticker")
 mesh = SubResource("Mesh_mcb")
 cast_shadow = 0
-
-[node name="T2_Tablet" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.28, 0.775, -5.3)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_tablet")
-
-[node name="T2_Calc" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.775, -5.3)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_calc")
-
-[node name="T2_PaperTable" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.02, 0.766, -5.27)
-material_override = SubResource("Mat_paper_table")
-mesh = SubResource("Mesh_paper")
-cast_shadow = 0
-
-[node name="T2_PaperNotes" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.16, 0.767, -5.22)
-material_override = SubResource("Mat_paper_notes")
-mesh = SubResource("Mesh_paper")
-cast_shadow = 0
-
-[node name="T2_Pen" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.08, 0.78, -5.22)
-material_override = SubResource("Mat_pen_pink")
-mesh = SubResource("Mesh_pen")
-
-[node name="T2_Power" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.03, -5.2)
-material_override = SubResource("Mat_white_plastic")
-mesh = SubResource("Mesh_power")
-
-[node name="T2_Cable" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -5.55)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_cable")
 
 [node name="C3_Organizer" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.79, -0.55)
@@ -2042,72 +1688,52 @@ omni_range = 5.0
 shadow_enabled = true
 
 [node name="DeskTop_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.73, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.73, -2.16)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, -2.84)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, -2.84)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.355, -1.48)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.355, -1.48)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.45, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.45, -2.16)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
 [node name="Desk_C5" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.375, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.375, -2.16)
 shape = SubResource("Shape_desk_side")
 
 [node name="DeskTop_C6" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.73, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.73, -2.16)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_side")
 
 [node name="DeskSideA_C6" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, -2.84)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, -2.84)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskSideB_C6" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.355, -1.48)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.355, -1.48)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_side")
 
 [node name="DeskModesty_C6" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.45, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.45, -2.16)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
 [node name="Desk_C6" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.375, -2.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.375, -2.16)
 shape = SubResource("Shape_desk_side")
-
-[node name="MonitorScreen_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 1.12, -2.16)
-material_override = SubResource("Mat_monitor")
-mesh = SubResource("Mesh_mon_screen_side")
-
-[node name="MonitorBezel_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 1.12, -2.16)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_bezel_side")
-
-[node name="MonitorNeck_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.87, -2.16)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_neck")
-
-[node name="MonitorBase_C5" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.76, -2.16)
-material_override = SubResource("Mat_keyboard")
-mesh = SubResource("Mesh_mon_base_side")
 
 [node name="Keyboard_C5" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.76, -2.16)
@@ -2127,6 +1753,9 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.166, 1.12, -2.16)
 material_override = SubResource("Mat_screen_lock")
 mesh = SubResource("Mesh_screen_face")
 cast_shadow = 0
+
+[node name="Monoblock_C5" parent="Desks" instance=ExtResource("15_monoblock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.162000, 1.120000, -2.160000)
 
 [node name="FireCabBack" type="MeshInstance3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.98, 0.55, 1.8)
