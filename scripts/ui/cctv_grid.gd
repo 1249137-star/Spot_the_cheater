@@ -9,9 +9,9 @@ const GAP := 3
 const MARGIN := 4
 
 const PLACES: PackedStringArray = [
-	"T1", "T2", "T3", "L1", "L2",
-	"L3", "L4", "C1", "C2", "C3",
-	"C4", "R1", "R2", "R3", "R4",
+	"T1", "T3", "L1", "L2", "L3",
+	"L4", "R1", "R2", "R3", "R4",
+	"C1", "C2", "C3", "C4", "C5",
 ]
 
 const COLOR_BG := Color(0.02, 0.03, 0.04)

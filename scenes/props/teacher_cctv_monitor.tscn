@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pc_desktop.tscn" id="2_desktop"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_screen"]
-size = Vector2(0.53, 0.32)
+size = Vector2(0.52, 0.3)
 
 [sub_resource type="BoxShape3D" id="Shape_monitor"]
 size = Vector3(0.53, 0.32, 0.05)
@@ -19,7 +19,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.01)
 shape = SubResource("Shape_monitor")
 
 [node name="Screen" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.002)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0045)
 mesh = SubResource("QuadMesh_screen")
 
 [node name="SubViewport" type="SubViewport" parent="."]
