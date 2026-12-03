@@ -67,6 +67,10 @@ var state_timer: float = 0.0
 var risk_cooldown: float = 0.0
 var cheat_method: String = ""
 
+var _decision_timer: float = 1.0
+var _seen_time: float = 0.0
+var _rng := RandomNumberGenerator.new()
+
 
 func _init(data: Dictionary = {}) -> void:
 	place = str(data.get("place", ""))
@@ -79,14 +83,21 @@ func _init(data: Dictionary = {}) -> void:
 	attention = int(data.get("attention", 1))
 	sociability = int(data.get("sociability", 1))
 	methods = (data.get("methods", []) as Array).duplicate()
+	_rng.seed = place.hash()
+	_decision_timer = _rng.randf_range(0.8, 2.5)
 
 
-func tick(delta: float, _context: Dictionary = {}) -> void:
+func tick(delta: float, context: Dictionary = {}) -> void:
 	risk_cooldown = maxf(0.0, risk_cooldown - delta)
+	_update_observation(delta, context)
 
 	match state:
 		State.WORK:
 			lab_progress += honest_rate() * delta
+			_decision_timer -= delta
+			if _decision_timer <= 0.0:
+				_decision_timer = 0.5
+				_consider_cheating(context)
 			if lab_progress >= lab_target:
 				begin_submit()
 		State.CHEAT_GPT:
@@ -183,6 +194,62 @@ func apply_extra_variant() -> void:
 	lab_progress = maxf(0.0, lab_progress - copied)
 	copied = 0.0
 	extra_variants.append(extra_variants.size() + 1)
+
+
+func _update_observation(delta: float, context: Dictionary) -> void:
+	if not is_cheating():
+		_seen_time = 0.0
+		return
+
+	var looking := bool(context.get("teacher_looking", false))
+	var distance := float(context.get("teacher_distance", 999.0))
+	if looking or distance < 2.5:
+		_seen_time += delta
+		if _seen_time >= _reaction_delay():
+			_seen_time = 0.0
+			hide()
+	else:
+		_seen_time = 0.0
+
+
+func _consider_cheating(context: Dictionary) -> void:
+	if methods.is_empty():
+		return
+	if risk_cooldown > 0.0:
+		return
+
+	var looking := bool(context.get("teacher_looking", false))
+	var distance := float(context.get("teacher_distance", 999.0))
+	if looking or distance < 2.5:
+		return
+
+	var teacher_at_pc := bool(context.get("teacher_at_pc", false))
+	var time_left := float(context.get("time_left", 600.0))
+	var urgency := 1.0
+	if time_left <= 120.0:
+		urgency = lerpf(1.0, 1.6, clampf((120.0 - time_left) / 120.0, 0.0, 1.0))
+
+	var target := maxf(lab_target, 1.0)
+	var need := clampf(1.0 - lab_progress / target, 0.0, 1.0) * urgency
+	var opportunity := 0.8 if teacher_at_pc else (0.6 if distance > 6.0 else 0.1)
+	var detection := 1.0 if looking else (0.5 if distance < 3.0 else 0.0)
+	var threshold := 1.15 + float(diligence - 3) * 0.1 - float(risk - 3) * 0.05
+
+	var score := (
+		1.2 * need
+		+ 0.6 * float(risk) / 5.0
+		+ 0.8 * opportunity
+		- 1.5 * detection
+		+ _rng.randf_range(-0.12, 0.12)
+	)
+
+	if score > threshold:
+		var method: String = methods[_rng.randi_range(0, methods.size() - 1)]
+		start_cheat(method)
+
+
+func _reaction_delay() -> float:
+	return lerpf(1.8, 0.4, clampf(float(attention - 1) / 4.0, 0.0, 1.0))
 
 
 func is_cheating() -> bool:
