@@ -16,9 +16,13 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Spot the Cheater"
 config/description="3D-симулятор преподавателя от первого лица: 15 студентов, лабораторная по программированию."
-run/main_scene="res://scenes/game/game.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/bg_color=Color(0.1, 0.12, 0.14, 1)
+
+[autoload]
+
+UiFx="*res://scripts/core/ui_fx.gd"
 
 [display]
 

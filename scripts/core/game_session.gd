@@ -22,8 +22,21 @@ var _last_logged_second: int = -1
 
 
 func _ready() -> void:
+	if UiFx != null:
+		UiFx.play_game_music()
+	_setup_student_screens()
 	if auto_start:
 		start_session()
+
+
+func _setup_student_screens() -> void:
+	var sim_script := load("res://scripts/props/student_screens_sim.gd") as Script
+	if sim_script == null:
+		return
+	var sim := Node.new()
+	sim.name = "StudentScreensSim"
+	sim.set_script(sim_script)
+	add_child(sim)
 
 
 func start_session(duration: float = -1.0) -> void:

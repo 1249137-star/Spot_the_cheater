@@ -34,7 +34,15 @@ func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
 
-	if event.is_action_pressed("pause") or event.is_action_pressed("toggle_cctv"):
+	if event.is_action_pressed("pause"):
+		close()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed("toggle_cctv"):
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return
 		close()
 		get_viewport().set_input_as_handled()
 
@@ -52,8 +60,14 @@ func open() -> void:
 	if _player != null and _player.has_method("set_controls_enabled"):
 		_player.set_controls_enabled(false)
 
+	$Root.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property($Root, "modulate:a", 1.0, 0.18)
+
+	if UiFx != null:
+		UiFx.play_click()
+
 	opened.emit()
-	print("[ПК] экран открыт на весь экран")
 
 
 func close() -> void:
@@ -61,6 +75,13 @@ func close() -> void:
 		return
 
 	is_open = false
+	if UiFx != null:
+		UiFx.play_click()
+
+	var tw := create_tween()
+	tw.tween_property($Root, "modulate:a", 0.0, 0.14)
+	await tw.finished
+
 	visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -68,7 +89,6 @@ func close() -> void:
 		_player.set_controls_enabled(true)
 
 	closed.emit()
-	print("[ПК] экран закрыт")
 
 
 func _fit_desktop() -> void:
