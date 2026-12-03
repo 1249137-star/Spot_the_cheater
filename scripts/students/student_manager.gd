@@ -10,6 +10,7 @@ var students: Array = []
 
 
 func _ready() -> void:
+	add_to_group("student_manager")
 	if students.is_empty():
 		setup()
 
