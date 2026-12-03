@@ -36,6 +36,10 @@ func _setup_students() -> void:
 	student_manager = StudentManagerScript.new()
 	student_manager.name = "StudentManager"
 	add_child(student_manager)
+
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var classroom := get_parent().get_node_or_null("Classroom") as Node3D
+	student_manager.set_teacher(player, classroom)
 	print("[Сессия] Учеников: %d" % student_manager.students.size())
 
 
@@ -122,7 +126,7 @@ func _finish_session() -> void:
 
 
 func _teacher_context() -> Dictionary:
-	return {}
+	return {"time_left": time_left}
 
 
 func format_time(seconds: float = -1.0) -> String:
