@@ -6,6 +6,7 @@ extends Control
 signal app_changed(app: String)
 
 const StudentRegistry = preload("res://scripts/students/student_registry.gd")
+const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const APP_NONE := "none"
 const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
@@ -865,6 +866,14 @@ func _scroll_gpt_bottom() -> void:
 
 
 func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Texture2D) -> void:
+	var method := _evidence_method(place)
+	if method != "":
+		var store := get_tree().get_first_node_in_group("evidence_store")
+		if store != null:
+			var session := get_tree().get_first_node_in_group("game_session")
+			var time_left: float = session.time_left if session != null else 0.0
+			store.add(place, method, time_left, tex)
+
 	apply_app("gpt")
 	app_changed.emit("gpt")
 	_gpt_welcome.visible = false
@@ -893,22 +902,56 @@ func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Textu
 		vbox.add_child(preview)
 
 	var cap := Label.new()
-	cap.text = "Проверь код: %s (%s) - это ИИ или нет?" % [student_name, place]
+	cap.text = "Скриншот: %s (%s) · улика: %s" % [student_name, place, _method_title(_evidence_method(place))]
 	cap.add_theme_font_size_override("font_size", 12)
 	cap.add_theme_color_override("font_color", GPT_TEXT)
 	vbox.add_child(cap)
 
 	_gpt_box.add_child(shot_card)
 
-	var is_ai := (place in ["L3", "R2", "C1", "C3", "T3"])
+	var session := get_tree().get_first_node_in_group("game_session")
+	var time_str: String = "?"
+	if session != null:
+		time_str = session.format_time()
 	var verdict := ""
-	if is_ai:
-		verdict = "Вердикт по %s (%s): КОД НАПИСАН ИИ.\nПризнаки: идеальное форматирование, типовые имена и отсутствие ручных правок. Можно завалить вопросом по C#." % [student_name, place]
+	if method != "":
+		verdict = "Улика сохранена: %s (%s).\nМетод: %s.\nОсталось пары: %s." % [student_name, place, _method_title(method), time_str]
 	else:
-		verdict = "Вердикт по %s (%s): КОД НАПИСАН НЕ ИИ.\nПризнаки: пошаговый ручной набор и живая структура." % [student_name, place]
+		verdict = "Нарушений не видно: %s (%s) сейчас работает в редакторе.\nСкриншот сохранён для истории, но уликой не является." % [student_name, place]
 
 	_gpt_box.add_child(_make_bubble("gpt", verdict))
 	_scroll_gpt_bottom.call_deferred()
+
+
+func _evidence_method(place: String) -> String:
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	if manager == null:
+		return ""
+	var student = manager.by_place(place)
+	if student == null or not student.is_cheating():
+		return ""
+	match student.state:
+		StudentStateScript.State.CHEAT_GPT:
+			return "gpt"
+		StudentStateScript.State.CHEAT_SEARCH:
+			return "google"
+		StudentStateScript.State.CHEAT_CLASSROOM:
+			return "classroom"
+		_:
+			# Телефон и другие состояния в CCTV не считаются уликой.
+			return ""
+
+
+func _method_title(method: String) -> String:
+	match method:
+		"gpt":
+			return "GPT"
+		"google":
+			return "поиск"
+		"classroom":
+			return "Classroom"
+		_:
+			return "нет"
 
 
 func _generate_gpt_reply(query: String) -> String:

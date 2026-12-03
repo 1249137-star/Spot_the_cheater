@@ -38,5 +38,9 @@ func _process(_delta: float) -> void:
 		return
 
 	name_label.text = "%s · %s" % [student.name, student.place]
-	info_label.text = "Вариант %d" % student.variant
+	var evidence_count := 0
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	if store != null:
+		evidence_count = store.count_for(place)
+	info_label.text = "Вариант %d · улики: %d" % [student.variant, evidence_count]
 	visible = true
