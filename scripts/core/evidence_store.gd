@@ -12,12 +12,13 @@ func _ready() -> void:
 	add_to_group("evidence_store")
 
 
-func add(student_id: String, method: String, time_left: float, texture: Texture2D = null) -> Dictionary:
+func add(student_id: String, method: String, time_left: float, texture: Texture2D = null, note: String = "", source: String = "screenshot") -> Dictionary:
 	var entry := {
 		"student_id": student_id,
 		"method": method,
 		"time_left": time_left,
-		"source": "screenshot",
+		"source": source,
+		"note": note,
 		"texture": texture,
 	}
 	entries.append(entry)

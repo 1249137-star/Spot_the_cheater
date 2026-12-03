@@ -164,6 +164,8 @@ func open() -> void:
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
 	if overlay != null and overlay.is_open:
 		return
+	if _player != null and not bool(_player.get("_controls_enabled")):
+		return
 
 	_is_open = true
 	_dim.visible = true
@@ -285,10 +287,20 @@ func _make_entry_row(entry: Dictionary) -> Control:
 	info.add_child(method)
 
 	var source := Label.new()
-	source.text = "источник: Veyon, скриншот"
+	var source_name := "наблюдение" if entry.get("source", "screenshot") == "observation" else "Veyon, скриншот"
+	source.text = "источник: " + source_name
 	source.add_theme_font_size_override("font_size", 10)
 	source.add_theme_color_override("font_color", Color(0.55, 0.65, 0.72))
 	info.add_child(source)
+
+	var note := str(entry.get("note", "")).strip_edges()
+	if not note.is_empty():
+		var note_label := Label.new()
+		note_label.text = note
+		note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note_label.add_theme_font_size_override("font_size", 11)
+		note_label.add_theme_color_override("font_color", Color(0.85, 0.82, 0.65))
+		info.add_child(note_label)
 
 	return row
 
@@ -303,6 +315,8 @@ func _method_title(method: String) -> String:
 			return "Classroom"
 		"phone":
 			return "телефон"
+		"observation":
+			return "наблюдение"
 		_:
 			return method
 
