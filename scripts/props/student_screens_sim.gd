@@ -4,29 +4,7 @@ extends Node
 ## печатает свой уникальный код на C# в интерфейсе Visual Studio (тёмная тема).
 ## Единые текстуры SubViewport выводятся на 3D-мониторы и напрямую в Veyon Master.
 
-const PLACES: PackedStringArray = [
-	"T1", "T3", "L1", "L2", "L3",
-	"L4", "R1", "R2", "R3", "R4",
-	"C1", "C2", "C3", "C4", "C5",
-]
-
-const STUDENT_NAMES: Dictionary = {
-	"T1": "Аня К.",
-	"T3": "Марк Т.",
-	"L1": "Лиза В.",
-	"L2": "Дима С.",
-	"L3": "Настя Р.",
-	"L4": "Артём Ж.",
-	"R1": "Соня Л.",
-	"R2": "Кирилл П.",
-	"R3": "Вера М.",
-	"R4": "Егор Н.",
-	"C1": "Полина Г.",
-	"C2": "Тимур А.",
-	"C3": "Даша Ф.",
-	"C4": "Максим И.",
-	"C5": "Оля Ш.",
-}
+const StudentRegistry = preload("res://scripts/students/student_registry.gd")
 
 const AI_PLACES: PackedStringArray = ["T3", "L3", "R2", "C1", "C3"]
 
@@ -64,14 +42,14 @@ func _setup_screens() -> void:
 	if root == null:
 		return
 
-	for place in PLACES:
+	for place in StudentRegistry.places():
 		var vp := SubViewport.new()
 		vp.name = "Viewport_" + place
 		vp.size = Vector2i(480, 270)
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
 
-		var student_name: String = STUDENT_NAMES.get(place, place)
+		var student_name: String = StudentRegistry.by_place(place).get("name", place)
 		var ui_refs := _build_vs_ui(vp, place, student_name)
 		var code_label: RichTextLabel = ui_refs["code_label"]
 		var lock_overlay: ColorRect = ui_refs["lock_overlay"]

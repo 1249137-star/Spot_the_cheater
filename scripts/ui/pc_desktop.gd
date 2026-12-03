@@ -5,6 +5,8 @@ extends Control
 
 signal app_changed(app: String)
 
+const StudentRegistry = preload("res://scripts/students/student_registry.gd")
+
 const APP_NONE := "none"
 const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
 const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Статус"]
@@ -39,23 +41,7 @@ var _is_muted: bool = false
 var _start_search: LineEdit = null
 var _start_list_btns: Array[Button] = []
 
-var _excel_rows: Array = [
-	["1", "T1", "Аня К.", "1", "работает"],
-	["2", "T3", "Марк Т.", "2", "работает"],
-	["3", "L1", "Лиза В.", "3", "зач"],
-	["4", "L2", "Дима С.", "4", "работает"],
-	["5", "L3", "Настя Р.", "5", "списал?"],
-	["6", "L4", "Артём Ж.", "6", "отч"],
-	["7", "R1", "Соня Л.", "7", "работает"],
-	["8", "R2", "Кирилл П.", "8", "списал?"],
-	["9", "R3", "Вера М.", "9", "работает"],
-	["10", "R4", "Егор Н.", "10", "не сдал"],
-	["11", "C1", "Полина Г.", "11", "работает"],
-	["12", "C2", "Тимур А.", "12", "работает"],
-	["13", "C3", "Даша Ф.", "13", "не сдал"],
-	["14", "C4", "Максим И.", "14", "работает"],
-	["15", "C5", "Оля Ш.", "15", "отч"],
-]
+var _excel_rows: Array = []
 var _selected_row: int = -1
 var _excel_grid: GridContainer = null
 var _excel_formula_lbl: Label = null
@@ -100,6 +86,7 @@ func _ready() -> void:
 	_style_veyon_window()
 	_connect_clicks()
 	_setup_start_menu()
+	_excel_rows = _build_excel_rows()
 	_setup_excel_ui()
 	_setup_gpt_ui()
 	apply_app(APP_NONE)
@@ -599,6 +586,21 @@ func _setup_excel_ui() -> void:
 	footer.add_child(_extra_btn)
 
 	_rebuild_excel_rows()
+
+
+func _build_excel_rows() -> Array:
+	var rows: Array = []
+	var index := 1
+	for student in StudentRegistry.all():
+		rows.append([
+			str(index),
+			str(student.get("place", "")),
+			str(student.get("name", "")),
+			str(student.get("variant", 0)),
+			str(student.get("status", "работает")),
+		])
+		index += 1
+	return rows
 
 
 func _rebuild_excel_rows() -> void:
