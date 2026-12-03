@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3 uid="uid://b7ohn4yixqnl0"]
+[gd_scene load_steps=13 format=3 uid="uid://b7ohn4yixqnl0"]
 
 [ext_resource type="PackedScene" uid="uid://bgqqeqq4pjgex" path="res://scenes/classroom_blockout.tscn" id="1_classroom"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/ui/fps_label.gd" id="9_fps_label"]
 [ext_resource type="Script" path="res://scripts/world/student_targets.gd" id="10_student_targets"]
 [ext_resource type="PackedScene" path="res://scenes/ui/student_card.tscn" id="11_student_card"]
+[ext_resource type="PackedScene" path="res://scenes/ui/evidence_journal.tscn" id="12_evidence_journal"]
 
 [node name="Game" type="Node3D"]
 
@@ -81,3 +82,5 @@ script = ExtResource("6_crosshair")
 [node name="PauseMenu" parent="." instance=ExtResource("5_pause_menu")]
 
 [node name="CCTVOverlay" parent="." instance=ExtResource("8_cctv_overlay")]
+
+[node name="EvidenceJournal" parent="." instance=ExtResource("12_evidence_journal")]
