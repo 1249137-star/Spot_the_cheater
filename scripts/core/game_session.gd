@@ -4,6 +4,7 @@ extends Node
 ## Сессия пары: обратный отсчёт 10:00, сигналы HUD и состояния учеников.
 
 const StudentManagerScript = preload("res://scripts/students/student_manager.gd")
+const EvidenceStoreScript = preload("res://scripts/core/evidence_store.gd")
 
 signal session_started
 signal time_changed(seconds_left: float)
@@ -17,6 +18,7 @@ var time_left: float = 0.0
 var running: bool = false
 var finished: bool = false
 var student_manager = null
+var evidence_store = null
 
 var _emit_accumulator: float = 0.0
 var _log_accumulator: float = 0.0
@@ -24,12 +26,20 @@ var _last_logged_second: int = -1
 
 
 func _ready() -> void:
+	add_to_group("game_session")
 	if UiFx != null:
 		UiFx.play_game_music()
+	_setup_evidence_store()
 	_setup_student_screens()
 	_setup_students()
 	if auto_start:
 		start_session()
+
+
+func _setup_evidence_store() -> void:
+	evidence_store = EvidenceStoreScript.new()
+	evidence_store.name = "EvidenceStore"
+	add_child(evidence_store)
 
 
 func _setup_students() -> void:
