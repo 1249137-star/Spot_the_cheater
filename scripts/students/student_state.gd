@@ -61,6 +61,7 @@ var lab_progress: float = 0.0
 var lab_target: float = 100.0
 var copied: float = 0.0
 var extra_variants: Array[int] = []
+var extra_variant_labels: Array[String] = []
 
 var state: int = State.WORK
 var state_timer: float = 0.0
@@ -189,11 +190,16 @@ func apply_sanction(kind: String) -> void:
 	set_state(State.PENALIZED, 2.0)
 
 
-func apply_extra_variant() -> void:
+func apply_extra_variant(label: String = "") -> void:
 	lab_target += 100.0
 	lab_progress = maxf(0.0, lab_progress - copied)
 	copied = 0.0
-	extra_variants.append(extra_variants.size() + 1)
+	var next_num := extra_variants.size() + 1
+	extra_variants.append(next_num)
+	var text := label.strip_edges()
+	if text.is_empty():
+		text = str(next_num)
+	extra_variant_labels.append(text)
 
 
 func _update_observation(delta: float, context: Dictionary) -> void:

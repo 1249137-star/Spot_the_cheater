@@ -5,28 +5,34 @@ extends Panel
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
+const DIALOG_EVIDENCE := "evidence"
+const DIALOG_VARIANT := "variant"
+
 @onready var name_label: Label = $NameLabel
 @onready var info_label: Label = $InfoLabel
 @onready var action_label: Label = $ActionLabel
 
 var _player: Node = null
-var _note_open: bool = false
-var _note_place: String = ""
-var _note_method: String = "observation"
+var _dialog_open: bool = false
+var _dialog_mode: String = DIALOG_EVIDENCE
+var _dialog_place: String = ""
+var _dialog_method: String = "observation"
 
 var _dialog: Control
-var _note_input: LineEdit
-var _note_status: Label
+var _dialog_title: Label
+var _dialog_hint: Label
+var _dialog_input: LineEdit
+var _dialog_status: Label
 
 
 func _ready() -> void:
 	visible = false
 	_player = get_tree().get_first_node_in_group("player")
-	_build_note_dialog()
+	_build_dialog()
 
 
 func _process(_delta: float) -> void:
-	if _note_open:
+	if _dialog_open:
 		return
 
 	if _player == null:
@@ -53,16 +59,23 @@ func _process(_delta: float) -> void:
 	if store != null:
 		evidence_count = store.count_for(place)
 
+	var extra_suffix := ""
+	var extras: Array = student.extra_variant_labels
+	if not extras.is_empty():
+		extra_suffix = " · доп: %s" % str(extras[extras.size() - 1])
+		if extras.size() > 1:
+			extra_suffix += " (+%d)" % (extras.size() - 1)
+
 	name_label.text = "%s · %s" % [student.name, student.place]
-	info_label.text = "Вариант %d · цель %d%% · улики: %d" % [
-		student.variant, int(student.lab_target), evidence_count
+	info_label.text = "Вариант %d · цель %d%% · улики: %d%s" % [
+		student.variant, int(student.lab_target), evidence_count, extra_suffix
 	]
 	action_label.text = "[F] создать улику     [V] + вариант"
 	visible = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _note_open:
+	if _dialog_open:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -77,13 +90,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_open_note(place)
 		get_viewport().set_input_as_handled()
 	elif event.physical_keycode == KEY_V:
-		_give_extra_variant(place)
+		_open_variant(place)
 		get_viewport().set_input_as_handled()
 
 
 func _input(event: InputEvent) -> void:
-	if _note_open and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
-		_close_note()
+	if _dialog_open and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+		_close_dialog()
 		get_viewport().set_input_as_handled()
 
 
@@ -94,38 +107,66 @@ func _aimed_place() -> String:
 
 
 func _open_note(place: String) -> void:
+	_open_dialog(place, DIALOG_EVIDENCE)
+
+
+func _open_variant(place: String) -> void:
+	_open_dialog(place, DIALOG_VARIANT)
+
+
+func _open_dialog(place: String, mode: String) -> void:
 	if _dialog == null:
 		return
 	if not _dialog.is_inside_tree():
 		# Родитель ещё настраивает детей; повторим, когда дерево будет готово.
-		_open_note.call_deferred(place)
+		_open_dialog.call_deferred(place, mode)
 		return
 
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	var student = manager.by_place(place) if manager != null else null
-	_note_place = place
-	_note_method = _method_for(student)
-	_note_open = true
-	_note_input.text = ""
-	_note_status.text = ""
+	_dialog_place = place
+	_dialog_mode = mode
+	_dialog_method = _method_for(student) if mode == DIALOG_EVIDENCE else "observation"
+	_dialog_open = true
+	_dialog_input.text = ""
+	_dialog_status.text = ""
+
+	if mode == DIALOG_VARIANT:
+		_dialog_title.text = "Дополнительный вариант"
+		_dialog_hint.text = "Впишите номер или название варианта для ученика"
+		_dialog_input.placeholder_text = "Например: 17 или «Вариант Б»"
+		_dialog_input.max_length = 60
+	else:
+		_dialog_title.text = "Сообщение к улике"
+		_dialog_hint.text = "Опишите, что именно увидели у ученика"
+		_dialog_input.placeholder_text = "Например: открыт ChatGPT, текст вставлен целиком"
+		_dialog_input.max_length = 240
+
 	_dialog.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _player != null and _player.has_method("set_controls_enabled"):
 		_player.set_controls_enabled(false)
-	_note_input.call_deferred("grab_focus")
+	_dialog_input.call_deferred("grab_focus")
 
 
-func _close_note() -> void:
-	_note_open = false
+func _close_dialog() -> void:
+	_dialog_open = false
 	_dialog.visible = false
-	_note_place = ""
+	_dialog_place = ""
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if _player != null and _player.has_method("set_controls_enabled"):
 		_player.set_controls_enabled(true)
 
 
+func _submit_dialog() -> void:
+	if _dialog_mode == DIALOG_VARIANT:
+		_save_variant()
+	else:
+		_save_note()
+
+
 func _save_note() -> void:
-	var note := _note_input.text.strip_edges()
+	var note := _dialog_input.text.strip_edges()
 	if note.is_empty():
 		note = "Наблюдение"
 
@@ -133,19 +174,18 @@ func _save_note() -> void:
 	if store != null:
 		var session := get_tree().get_first_node_in_group("game_session")
 		var time_left: float = session.time_left if session != null else 0.0
-		store.add(_note_place, _note_method, time_left, null, note, "observation")
+		store.add(_dialog_place, _dialog_method, time_left, null, note, "observation")
 
-	_close_note()
+	_close_dialog()
 
 
-func _give_extra_variant(place: String) -> void:
+func _save_variant() -> void:
 	var manager := get_tree().get_first_node_in_group("student_manager")
-	if manager == null:
-		return
-	var student = manager.by_place(place)
-	if student == null:
-		return
-	student.apply_extra_variant()
+	var student = manager.by_place(_dialog_place) if manager != null else null
+	if student != null:
+		student.apply_extra_variant(_dialog_input.text)
+
+	_close_dialog()
 
 
 func _method_for(student) -> String:
@@ -164,7 +204,7 @@ func _method_for(student) -> String:
 			return "observation"
 
 
-func _build_note_dialog() -> void:
+func _build_dialog() -> void:
 	var host := get_parent()
 	if host == null:
 		return
@@ -180,6 +220,7 @@ func _build_note_dialog() -> void:
 	dim.color = Color(0.0, 0.0, 0.0, 0.65)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(_on_dim_gui_input)
 	_dialog.add_child(dim)
 
 	var panel := PanelContainer.new()
@@ -207,29 +248,29 @@ func _build_note_dialog() -> void:
 	vbox.add_theme_constant_override("separation", 10)
 	panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = "Сообщение к улике"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
-	vbox.add_child(title)
+	_dialog_title = Label.new()
+	_dialog_title.text = "Сообщение к улике"
+	_dialog_title.add_theme_font_size_override("font_size", 20)
+	_dialog_title.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
+	vbox.add_child(_dialog_title)
 
-	var hint := Label.new()
-	hint.text = "Опишите, что именно увидели у ученика"
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.72))
-	vbox.add_child(hint)
+	_dialog_hint = Label.new()
+	_dialog_hint.text = "Опишите, что именно увидели у ученика"
+	_dialog_hint.add_theme_font_size_override("font_size", 11)
+	_dialog_hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.72))
+	vbox.add_child(_dialog_hint)
 
-	_note_input = LineEdit.new()
-	_note_input.placeholder_text = "Например: открыт ChatGPT, текст вставлен целиком"
-	_note_input.custom_minimum_size = Vector2(0.0, 36.0)
-	_note_input.max_length = 240
-	_note_input.text_submitted.connect(func(_text: String) -> void: _save_note())
-	vbox.add_child(_note_input)
+	_dialog_input = LineEdit.new()
+	_dialog_input.placeholder_text = "Например: открыт ChatGPT, текст вставлен целиком"
+	_dialog_input.custom_minimum_size = Vector2(0.0, 36.0)
+	_dialog_input.max_length = 240
+	_dialog_input.text_submitted.connect(func(_text: String) -> void: _submit_dialog())
+	vbox.add_child(_dialog_input)
 
-	_note_status = Label.new()
-	_note_status.add_theme_font_size_override("font_size", 11)
-	_note_status.add_theme_color_override("font_color", Color(0.85, 0.6, 0.4))
-	vbox.add_child(_note_status)
+	_dialog_status = Label.new()
+	_dialog_status.add_theme_font_size_override("font_size", 11)
+	_dialog_status.add_theme_color_override("font_color", Color(0.85, 0.6, 0.4))
+	vbox.add_child(_dialog_status)
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
@@ -239,11 +280,16 @@ func _build_note_dialog() -> void:
 	var cancel := Button.new()
 	cancel.text = "Отмена"
 	cancel.custom_minimum_size = Vector2(100.0, 32.0)
-	cancel.pressed.connect(_close_note)
+	cancel.pressed.connect(_close_dialog)
 	buttons.add_child(cancel)
 
 	var save := Button.new()
 	save.text = "Сохранить"
 	save.custom_minimum_size = Vector2(120.0, 32.0)
-	save.pressed.connect(_save_note)
+	save.pressed.connect(_submit_dialog)
 	buttons.add_child(save)
+
+
+func _on_dim_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_close_dialog()
