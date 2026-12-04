@@ -94,6 +94,13 @@ func _aimed_place() -> String:
 
 
 func _open_note(place: String) -> void:
+	if _dialog == null:
+		return
+	if not _dialog.is_inside_tree():
+		# Родитель ещё настраивает детей; повторим, когда дерево будет готово.
+		_open_note.call_deferred(place)
+		return
+
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	var student = manager.by_place(place) if manager != null else null
 	_note_place = place
@@ -163,10 +170,11 @@ func _build_note_dialog() -> void:
 		return
 
 	_dialog = Control.new()
-	_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dialog.visible = false
-	host.add_child(_dialog)
+	# HUD в момент _ready() ещё настраивает детей, обычный add_child() падает.
+	host.add_child.call_deferred(_dialog)
+	_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.0, 0.65)
@@ -179,12 +187,13 @@ func _build_note_dialog() -> void:
 	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -280.0
-	panel.offset_top = -130.0
-	panel.offset_right = 280.0
-	panel.offset_bottom = 130.0
+	panel.offset_left = 0.0
+	panel.offset_top = 0.0
+	panel.offset_right = 0.0
+	panel.offset_bottom = 0.0
 	panel.grow_horizontal = 2
 	panel.grow_vertical = 2
+	panel.custom_minimum_size = Vector2(560.0, 0.0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.07, 0.09, 0.98)
 	style.border_color = Color(0.3, 0.45, 0.55, 1.0)
