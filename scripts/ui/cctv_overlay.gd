@@ -35,6 +35,11 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("pause"):
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+		if desktop != null and desktop.has_method("is_editing") and desktop.is_editing():
+			return
 		close()
 		get_viewport().set_input_as_handled()
 		return

@@ -11,6 +11,9 @@ const StudentStateScript = preload("res://scripts/students/student_state.gd")
 const APP_NONE := "none"
 const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
 const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Статус"]
+const EXCEL_STATUSES: PackedStringArray = [
+	"работает", "зач", "отч", "списал?", "не сдал", "доп. работа"
+]
 
 const EX_GREEN := Color(0.129, 0.451, 0.275)
 const EX_RIBBON := Color(0.953, 0.949, 0.945)
@@ -49,6 +52,13 @@ var _excel_formula_lbl: Label = null
 var _excel_info_lbl: Label = null
 var _extra_btn: Button = null
 var _status_btn: Button = null
+var _excel_cells: Dictionary = {}
+var _variant_editor: LineEdit = null
+var _variant_edit_row: int = -1
+var _status_dim: ColorRect = null
+var _status_panel: PanelContainer = null
+var _status_title: Label = null
+var _status_row: int = -1
 
 var _gpt_scroll: ScrollContainer = null
 var _gpt_box: VBoxContainer = null
@@ -563,7 +573,7 @@ func _setup_excel_ui() -> void:
 	btn_st.content_margin_right = 10.0
 
 	_status_btn = Button.new()
-	_status_btn.text = "Сменить статус"
+	_status_btn.text = "Статус ▾"
 	_status_btn.disabled = true
 	_status_btn.focus_mode = Control.FOCUS_NONE
 	_status_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -571,7 +581,7 @@ func _setup_excel_ui() -> void:
 	_status_btn.add_theme_stylebox_override("disabled", btn_st)
 	_status_btn.add_theme_color_override("font_color", EX_BLACK)
 	_status_btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.55, 0.55))
-	_status_btn.pressed.connect(_on_cycle_status)
+	_status_btn.pressed.connect(_open_status_chooser_for_selected)
 	footer.add_child(_status_btn)
 
 	_extra_btn = Button.new()
@@ -586,6 +596,7 @@ func _setup_excel_ui() -> void:
 	_extra_btn.pressed.connect(_on_add_extra_variant)
 	footer.add_child(_extra_btn)
 
+	_build_status_chooser(win)
 	_rebuild_excel_rows()
 
 
@@ -607,30 +618,34 @@ func _build_excel_rows() -> Array:
 func _rebuild_excel_rows() -> void:
 	for child in _excel_grid.get_children():
 		child.queue_free()
+	_excel_cells.clear()
 
 	for letter in ["A", "B", "C", "D", "E"]:
-		_excel_grid.add_child(_make_excel_cell(letter, 2, false, -1))
+		_excel_grid.add_child(_make_excel_cell(letter, 2, false, -1, -1))
 	for header in EXCEL_HEADERS:
-		_excel_grid.add_child(_make_excel_cell(header, 1, false, -1))
+		_excel_grid.add_child(_make_excel_cell(header, 1, false, -1, -1))
 
 	for i in range(_excel_rows.size()):
 		var row: Array = _excel_rows[i]
 		var is_alert: bool = (row[4] == "списал?" or row[4] == "не сдал")
 		for col_idx in range(row.size()):
 			var value: String = str(row[col_idx])
-			var cell := _make_excel_cell(value, 0, is_alert and col_idx == 4, i)
+			var cell := _make_excel_cell(value, 0, is_alert and col_idx == 4, i, col_idx)
+			_excel_cells["%d:%d" % [i, col_idx]] = cell
 			_excel_grid.add_child(cell)
 
 
-func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int) -> Control:
+func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_idx: int) -> Control:
 	var cell := Panel.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.custom_minimum_size = Vector2(0.0, 22.0)
 
 	if row_idx >= 0:
 		cell.mouse_filter = Control.MOUSE_FILTER_STOP
-		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		cell.gui_input.connect(_on_excel_row_click.bind(row_idx))
+		cell.mouse_default_cursor_shape = (
+			Control.CURSOR_IBEAM if col_idx == 3 else Control.CURSOR_POINTING_HAND
+		)
+		cell.gui_input.connect(_on_excel_cell_click.bind(row_idx, col_idx))
 	else:
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -669,28 +684,244 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int) -> Con
 	return cell
 
 
-func _on_excel_row_click(event: InputEvent, row_idx: int) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_selected_row = row_idx
-		var row: Array = _excel_rows[row_idx]
-		_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s (%s)" % [row_idx + 2, row[2], row[3], row[4]]
-		_excel_info_lbl.text = "Выбран: %s (%s)" % [row[2], row[1]]
-		_extra_btn.disabled = false
-		_status_btn.disabled = false
-		_rebuild_excel_rows()
-		accept_event()
-
-
-func _on_cycle_status() -> void:
-	if _selected_row < 0 or _selected_row >= _excel_rows.size():
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	var row: Array = _excel_rows[_selected_row]
-	var order := ["работает", "зач", "отч", "списал?", "не сдал"]
-	var idx := order.find(str(row[4]))
-	var next_idx := (idx + 1) % order.size()
-	row[4] = order[next_idx]
-	_excel_formula_lbl.text = "E%d   |   fx   %s" % [_selected_row + 2, row[4]]
+	if event.physical_keycode != KEY_ESCAPE:
+		return
+
+	if _variant_editor != null:
+		_cancel_variant_edit()
+		get_viewport().set_input_as_handled()
+	elif _status_panel != null and _status_panel.visible:
+		_close_status_chooser()
+		get_viewport().set_input_as_handled()
+
+
+func is_editing() -> bool:
+	return _variant_editor != null or (_status_panel != null and _status_panel.visible)
+
+
+func _on_excel_cell_click(event: InputEvent, row_idx: int, col_idx: int) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed):
+		return
+
+	# Незавершённую правку варианта фиксируем перед перестройкой таблицы.
+	if _variant_editor != null and _variant_edit_row >= 0:
+		_commit_variant_edit(_variant_edit_row, _variant_editor)
+
+	_select_excel_row(row_idx)
+
+	if col_idx == 3:
+		_start_variant_edit.call_deferred(row_idx)
+	elif col_idx == 4:
+		_open_status_chooser.call_deferred(row_idx)
+	accept_event()
+
+
+func _select_excel_row(row_idx: int) -> void:
+	if row_idx < 0 or row_idx >= _excel_rows.size():
+		return
+	_selected_row = row_idx
+	var row: Array = _excel_rows[row_idx]
+	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s (%s)" % [row_idx + 2, row[2], row[3], row[4]]
+	_excel_info_lbl.text = "%s (%s) · «Вариант» — править, «Статус» — выбрать" % [row[2], row[1]]
+	_extra_btn.disabled = false
+	_status_btn.disabled = false
 	_rebuild_excel_rows()
+
+
+func _start_variant_edit(row_idx: int) -> void:
+	var cell := _excel_cells.get("%d:3" % row_idx) as Control
+	if cell == null:
+		return
+
+	if _variant_editor != null and is_instance_valid(_variant_editor):
+		_variant_editor.queue_free()
+		_variant_editor = null
+	_variant_edit_row = -1
+
+	var editor := LineEdit.new()
+	editor.text = str(_excel_rows[row_idx][3])
+	editor.max_length = 40
+	editor.add_theme_font_size_override("font_size", 12)
+	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	editor.offset_left = 2.0
+	editor.offset_right = -2.0
+	editor.offset_top = 1.0
+	editor.offset_bottom = -1.0
+	editor.text_submitted.connect(func(_text: String) -> void: _commit_variant_edit(row_idx, editor))
+	editor.focus_exited.connect(func() -> void: _commit_variant_edit(row_idx, editor))
+	cell.add_child(editor)
+	_variant_editor = editor
+	_variant_edit_row = row_idx
+	editor.grab_focus()
+	editor.select_all()
+
+
+func _commit_variant_edit(row_idx: int, editor: LineEdit) -> void:
+	if _variant_editor != editor:
+		return
+
+	_variant_editor = null
+	_variant_edit_row = -1
+	var value := editor.text.strip_edges()
+	if value.is_empty():
+		editor.queue_free()
+		return
+
+	_excel_rows[row_idx][3] = value
+	var student = _student_for_row(row_idx)
+	if student != null and value.is_valid_int():
+		student.variant = int(value)
+	_excel_formula_lbl.text = "D%d   |   fx   %s" % [row_idx + 2, value]
+	_excel_info_lbl.text = "%s: вариант «%s»" % [_excel_rows[row_idx][2], value]
+	_rebuild_excel_rows()
+
+
+func _cancel_variant_edit() -> void:
+	if _variant_editor == null:
+		return
+	var editor := _variant_editor
+	_variant_editor = null
+	_variant_edit_row = -1
+	editor.queue_free()
+
+
+func _build_status_chooser(win: Control) -> void:
+	_status_dim = ColorRect.new()
+	_status_dim.color = Color(0.0, 0.0, 0.0, 0.25)
+	_status_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_status_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_status_dim.visible = false
+	_status_dim.gui_input.connect(_on_status_dim_input)
+	win.add_child(_status_dim)
+
+	_status_panel = PanelContainer.new()
+	_status_panel.visible = false
+	_status_panel.anchor_left = 0.5
+	_status_panel.anchor_top = 0.5
+	_status_panel.anchor_right = 0.5
+	_status_panel.anchor_bottom = 0.5
+	_status_panel.offset_left = 0.0
+	_status_panel.offset_top = 0.0
+	_status_panel.offset_right = 0.0
+	_status_panel.offset_bottom = 0.0
+	_status_panel.grow_horizontal = 2
+	_status_panel.grow_vertical = 2
+	_status_panel.custom_minimum_size = Vector2(300.0, 0.0)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = EX_WHITE
+	style.border_color = EX_GREEN
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(12)
+	_status_panel.add_theme_stylebox_override("panel", style)
+	win.add_child(_status_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	_status_panel.add_child(vbox)
+
+	_status_title = Label.new()
+	_status_title.add_theme_font_size_override("font_size", 14)
+	_status_title.add_theme_color_override("font_color", EX_BLACK)
+	vbox.add_child(_status_title)
+
+	for status in EXCEL_STATUSES:
+		var button := Button.new()
+		button.text = status
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(0.0, 26.0)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = EX_WHITE
+		normal.border_color = EX_GRID
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(2)
+		normal.content_margin_left = 8.0
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = EX_SEL_BG
+		hover.border_color = EX_GREEN
+		button.add_theme_stylebox_override("normal", normal)
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", hover)
+		button.add_theme_color_override("font_color", EX_BLACK)
+		button.pressed.connect(_apply_status.bind(status))
+		vbox.add_child(button)
+
+	var cancel := Button.new()
+	cancel.text = "Отмена"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.custom_minimum_size = Vector2(0.0, 26.0)
+	cancel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var cancel_normal := StyleBoxFlat.new()
+	cancel_normal.bg_color = EX_RIBBON
+	cancel_normal.border_color = EX_GRID
+	cancel_normal.set_border_width_all(1)
+	cancel_normal.set_corner_radius_all(2)
+	var cancel_hover := cancel_normal.duplicate() as StyleBoxFlat
+	cancel_hover.bg_color = Color(0.9, 0.9, 0.9)
+	cancel.add_theme_stylebox_override("normal", cancel_normal)
+	cancel.add_theme_stylebox_override("hover", cancel_hover)
+	cancel.add_theme_stylebox_override("pressed", cancel_hover)
+	cancel.add_theme_color_override("font_color", EX_BLACK)
+	cancel.pressed.connect(_close_status_chooser)
+	vbox.add_child(cancel)
+
+
+func _open_status_chooser_for_selected() -> void:
+	_open_status_chooser(_selected_row)
+
+
+func _open_status_chooser(row_idx: int) -> void:
+	if row_idx < 0 or row_idx >= _excel_rows.size():
+		return
+	_status_row = row_idx
+	var row: Array = _excel_rows[row_idx]
+	_status_title.text = "Статус: %s (%s)" % [row[2], row[1]]
+	_status_dim.visible = true
+	_status_panel.visible = true
+
+
+func _close_status_chooser() -> void:
+	_status_row = -1
+	if _status_dim != null:
+		_status_dim.visible = false
+	if _status_panel != null:
+		_status_panel.visible = false
+
+
+func _on_status_dim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_close_status_chooser()
+
+
+func _apply_status(status: String) -> void:
+	if _status_row < 0 or _status_row >= _excel_rows.size():
+		_close_status_chooser()
+		return
+
+	var row: Array = _excel_rows[_status_row]
+	row[4] = status
+	var student = _student_for_row(_status_row)
+	if student != null:
+		student.status = status
+	_excel_formula_lbl.text = "E%d   |   fx   %s" % [_status_row + 2, status]
+	_excel_info_lbl.text = "%s: статус «%s»" % [row[2], status]
+	_close_status_chooser()
+	_rebuild_excel_rows()
+
+
+func _student_for_row(row_idx: int):
+	if row_idx < 0 or row_idx >= _excel_rows.size():
+		return null
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	if manager == null:
+		return null
+	return manager.by_place(str(_excel_rows[row_idx][1]))
 
 
 func _on_add_extra_variant() -> void:
@@ -704,9 +935,15 @@ func _on_add_extra_variant() -> void:
 		_excel_info_lbl.text = "Достигнут лимит (+10)"
 		return
 
-	var next_num := ((int(parts[parts.size() - 1]) + 3) % 15) + 1
+	var last_part := str(parts[parts.size() - 1]).strip_edges()
+	var base_num := last_part.to_int() if last_part.is_valid_int() else 0
+	var next_num := ((base_num + 3) % 15) + 1
 	row[3] = current_var + "+" + str(next_num)
 	row[4] = "доп. работа"
+	var student = _student_for_row(_selected_row)
+	if student != null:
+		student.apply_extra_variant(str(next_num))
+		student.status = "доп. работа"
 	_excel_info_lbl.text = "Назначен доп. вариант %d" % next_num
 	_rebuild_excel_rows()
 
