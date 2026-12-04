@@ -96,6 +96,21 @@ func _try_interact() -> void:
 	print("[E] ", target.name)
 
 
+func get_aimed_student_id() -> String:
+	if not _controls_enabled:
+		return ""
+
+	ray.force_raycast_update()
+	if not ray.is_colliding():
+		return ""
+
+	var target := ray.get_collider()
+	if target == null or not target.has_meta("student_id"):
+		return ""
+
+	return str(target.get_meta("student_id"))
+
+
 func _try_sit(target: Node) -> void:
 	var flat_distance := Vector2(
 		global_position.x - target.global_position.x,
