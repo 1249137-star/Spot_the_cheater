@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://dg2dc43kghffo"]
+[gd_scene format=3 uid="uid://dg2dc43kghffo"]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://bgqqeqq4pjgex" path="res://scenes/classroom_blockout.tscn" id="2_classroom"]
