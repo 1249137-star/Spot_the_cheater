@@ -15,6 +15,7 @@ const NpcWalkerScript = preload("res://scripts/characters/npc_walker.gd")
 const PhoneBoxScript = preload("res://scripts/props/phone_box.gd")
 const LabCheckDialogScript = preload("res://scripts/ui/lab_check_dialog.gd")
 const CheaterMarkersScript = preload("res://scripts/world/cheater_markers.gd")
+const VoiceManagerScript = preload("res://scripts/core/voice_manager.gd")
 
 signal session_started
 signal time_changed(seconds_left: float)
@@ -44,6 +45,7 @@ var _screens_sim = null
 var _phone_box = null
 var _lab_check_dialog = null
 var _cheater_markers = null
+var _voice_manager = null
 var _lab_check_queue: Array = []
 var _active_lab_student = null
 var _active_lab_walker = null
@@ -220,6 +222,9 @@ func check_extra_variant_permission(place: String) -> Dictionary:
 	if entered >= 0.0 and not bool(student.greeted_teacher) and not bool(student.greeting_penalty_used) and (lesson_elapsed - entered) <= 30.0:
 		return {"allowed": true, "reason": "no_greeting"}
 
+	if int(student.state) == StudentStateScript.State.SLEEP:
+		return {"allowed": true, "reason": "sleep"}
+
 	return {"allowed": false, "reason": "no_evidence"}
 
 
@@ -233,6 +238,81 @@ func consume_extra_variant_permission(place: String, reason: String) -> void:
 		student.greeting_penalty_used = true
 	elif reason == "evidence":
 		student.evidence_variants_given += 1
+	elif reason == "sleep":
+		student.wake_up()
+
+
+func get_student_infractions(place: String) -> Array[String]:
+	var result: Array[String] = []
+	if student_manager == null:
+		return result
+	var st = student_manager.by_place(place)
+	if st == null:
+		return result
+
+	if (st.extra_variants as Array).size() > 0:
+		result.append("Доп. вариантов: %d" % (st.extra_variants as Array).size())
+	if float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher):
+		result.append("Не поздоровался")
+	if bool(st.slept_in_class):
+		result.append("Спал на уроке")
+	if bool(st.fake_phone_caught):
+		result.append("Сдал муляж телефона")
+
+	if evidence_store != null:
+		var had_gpt := false
+		var had_search := false
+		var had_cls := false
+		var had_phone := false
+		var had_lab := false
+		for e in evidence_store.entries:
+			if str(e.get("student_id", "")) != place:
+				continue
+			var m := str(e.get("method", ""))
+			if m == "gpt" and not had_gpt:
+				had_gpt = true
+				result.append("Списывал в ChatGPT")
+			elif m == "google" and not had_search:
+				had_search = true
+				result.append("Искал ответы в Google")
+			elif m == "classroom" and not had_cls:
+				had_cls = true
+				result.append("Открывал Classroom")
+			elif m == "phone" and not had_phone:
+				had_phone = true
+				result.append("Прятал телефон")
+			elif m == "lab_check" and not had_lab:
+				had_lab = true
+				result.append("Провал защиты кода")
+
+	return result
+
+
+func wake_sleeping_student(place: String) -> bool:
+	if finished or student_manager == null:
+		return false
+	var st = student_manager.by_place(place)
+	if st == null or int(st.state) != StudentStateScript.State.SLEEP:
+		return false
+	st.wake_up()
+	_play_voice("teacher_wake_up")
+	if evidence_store != null:
+		evidence_store.add(place, "sleep", time_left, null, "Спал на уроке", "observation")
+	if _action_feedback != null:
+		_action_feedback.show_toast("Разбудили %s (%s)! Запись в Доске почета" % [st.name, place], "good", 3.0)
+	_delayed_wake_reply()
+	return true
+
+
+func _delayed_wake_reply() -> void:
+	await get_tree().create_timer(1.1, true).timeout
+	if is_inside_tree() and not finished:
+		_play_voice("student_wake_sorry")
+
+
+func _play_voice(key: String, pitch: float = 1.0, channel: String = "") -> void:
+	if _voice_manager != null and _voice_manager.has_method("play_voice"):
+		_voice_manager.play_voice(key, pitch, channel)
 
 
 func debug_skip_time(seconds: float) -> void:
@@ -311,12 +391,16 @@ func _apply_difficulty_preset(preset: String) -> void:
 	var presets: Dictionary = controller.balance.get("presets", {})
 	var p_cfg: Dictionary = presets.get(preset, {})
 	var mult := float(p_cfg.get("cheat_speed_mult", 1.0))
+	var is_tut: bool = student_manager != null and bool(student_manager.tutorial_mode)
 	for st in student_manager.students:
 		st.speed_multiplier = mult
 		st.difficulty_preset = preset
 		st.pc_broken = false
 		st.phone_surrendered = false
 		st.awaiting_lab_check = false
+		st.sleep_enabled = not is_tut
+		st.slept_in_class = false
+		st.fake_phone_caught = false
 
 	if preset == "hard":
 		# На сложном режиме дополнительно раздаём вторые спрятанные телефоны 3-4 рисковым ученикам.
@@ -368,6 +452,10 @@ func _setup_feedback_and_tutorial() -> void:
 
 
 func _setup_world_props_and_dialogs() -> void:
+	_voice_manager = VoiceManagerScript.new()
+	_voice_manager.name = "VoiceManager"
+	add_child(_voice_manager)
+
 	_lab_check_dialog = LabCheckDialogScript.new()
 	_lab_check_dialog.name = "LabCheckDialog"
 	_lab_check_dialog.resolved.connect(_on_lab_check_resolved)
@@ -560,6 +648,7 @@ func trigger_tutorial_lab_check(place: String = "C2") -> void:
 		return
 	student.lab_progress = student.lab_target
 	student.copied = 45.0
+	student.lab_has_mismatch = false
 	student.last_cheat_method = "gpt"
 	student.awaiting_lab_check = true
 	_start_lab_check_for(student)
@@ -590,6 +679,7 @@ func _start_lab_check_for(student) -> void:
 
 	walker.look_at(Vector3(0.0, 0.0, 2.5), Vector3.UP)
 	walker.play_nod()
+	_play_voice("student_lab_ready")
 	if _lab_check_dialog != null and _lab_check_dialog.has_method("show_request"):
 		_lab_check_dialog.show_request(student)
 
@@ -742,6 +832,8 @@ func _close_active_overlays() -> void:
 		card.close_if_open()
 	if _lab_check_dialog != null and _lab_check_dialog.has_method("hide_all"):
 		_lab_check_dialog.hide_all()
+	if _phone_box != null and _phone_box.has_method("force_close"):
+		_phone_box.force_close()
 	if _cheater_markers != null and _cheater_markers.has_method("hide_all"):
 		_cheater_markers.hide_all()
 	if is_instance_valid(_active_lab_walker):

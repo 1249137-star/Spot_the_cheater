@@ -112,6 +112,13 @@ func update_walk(delta: float, is_moving: bool) -> void:
 		var hips_rot: Quaternion = _rest_rot["hips"]
 		_skeleton.set_bone_pose_rotation(hips_idx, hips_rot * Quaternion(Vector3.UP, s * 0.06 * amp))
 
+	if _bones.has("spine"):
+		var r_sp: Quaternion = _rest_rot["spine"]
+		_skeleton.set_bone_pose_rotation(int(_bones["spine"]), r_sp * Quaternion(Vector3.RIGHT, deg_to_rad(5.0) * amp))
+	if _bones.has("chest"):
+		var r_ch: Quaternion = _rest_rot["chest"]
+		_skeleton.set_bone_pose_rotation(int(_bones["chest"]), r_ch * Quaternion(Vector3.UP, -s * 0.08 * amp))
+
 	var fix_rad: float = deg_to_rad(STAND_HIP_FIX_DEG)
 	if _bones.has("thigh.L"):
 		var r_tl: Quaternion = _rest_rot["thigh.L"]
@@ -128,6 +135,13 @@ func update_walk(delta: float, is_moving: bool) -> void:
 		var r_sr: Quaternion = _rest_rot["shin.R"]
 		var bend_r: float = maxf(0.0, s) * 0.55 * amp
 		_skeleton.set_bone_pose_rotation(int(_bones["shin.R"]), r_sr * Quaternion(Vector3.RIGHT, -fix_rad + bend_r))
+
+	if _bones.has("foot.L"):
+		var r_fl_ft: Quaternion = _rest_rot["foot.L"]
+		_skeleton.set_bone_pose_rotation(int(_bones["foot.L"]), r_fl_ft * Quaternion(Vector3.RIGHT, -maxf(0.0, -s) * 0.22 * amp))
+	if _bones.has("foot.R"):
+		var r_fr_ft: Quaternion = _rest_rot["foot.R"]
+		_skeleton.set_bone_pose_rotation(int(_bones["foot.R"]), r_fr_ft * Quaternion(Vector3.RIGHT, -maxf(0.0, s) * 0.22 * amp))
 
 	if _bones.has("upper_arm.L"):
 		var swing_l: Quaternion = Quaternion(Vector3.RIGHT, s * 0.36 * amp)
@@ -206,7 +220,7 @@ func _cache_skeleton(root: Node) -> void:
 
 	var needed: PackedStringArray = [
 		"hips", "spine", "chest", "neck", "head",
-		"thigh.L", "thigh.R", "shin.L", "shin.R",
+		"thigh.L", "thigh.R", "shin.L", "shin.R", "foot.L", "foot.R",
 		"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R",
 	]
 	for bname in needed:
@@ -221,13 +235,13 @@ func _cache_skeleton(root: Node) -> void:
 	if _rest_rot.has("upper_arm.L"):
 		var r_ul: Quaternion = _rest_rot["upper_arm.L"]
 		var from_l: Vector3 = (r_ul * Vector3.UP).normalized()
-		var to_l: Vector3 = Vector3(0.18, -0.98, 0.04).normalized()
+		var to_l: Vector3 = Vector3(0.10, -0.99, 0.05).normalized()
 		_arm_down_l = Quaternion(from_l, to_l)
 
 	if _rest_rot.has("upper_arm.R"):
 		var r_ur: Quaternion = _rest_rot["upper_arm.R"]
 		var from_r: Vector3 = (r_ur * Vector3.UP).normalized()
-		var to_r: Vector3 = Vector3(-0.18, -0.98, 0.04).normalized()
+		var to_r: Vector3 = Vector3(-0.10, -0.99, 0.05).normalized()
 		_arm_down_r = Quaternion(from_r, to_r)
 
 
@@ -269,30 +283,64 @@ static func get_seat_pos(classroom: Node3D, place: String) -> Vector3:
 	if place.begins_with("T"):
 		return Vector3(desk_pos.x, 0.0, desk_pos.z + 0.65)
 	if desk_pos.x > 0.0:
-		return Vector3(desk_pos.x + 0.7, 0.0, desk_pos.z)
-	return Vector3(desk_pos.x - 0.7, 0.0, desk_pos.z)
+		return Vector3(desk_pos.x + 0.72, 0.0, desk_pos.z)
+	return Vector3(desk_pos.x - 0.72, 0.0, desk_pos.z)
+
+
+static func build_entry_route(classroom: Node3D, place: String, door_pos: Vector3, greet_pos: Vector3) -> Array[Vector3]:
+	var desk_pos := get_desk_pos(classroom, place)
+	var seat_pos := get_seat_pos(classroom, place)
+	var route: Array[Vector3] = [door_pos, greet_pos]
+
+	if place.begins_with("L"):
+		route.append(Vector3(-2.45, 0.0, desk_pos.z))
+	elif place.begins_with("R"):
+		route.append(Vector3(-2.45, 0.0, 3.45))
+		route.append(Vector3(2.45, 0.0, 3.45))
+		route.append(Vector3(2.45, 0.0, desk_pos.z))
+	elif place.begins_with("T"):
+		if desk_pos.x < 0.0:
+			route.append(Vector3(-2.45, 0.0, -3.85))
+			route.append(Vector3(desk_pos.x, 0.0, -3.85))
+		else:
+			route.append(Vector3(-2.45, 0.0, 3.45))
+			route.append(Vector3(2.45, 0.0, 3.45))
+			route.append(Vector3(2.45, 0.0, -3.85))
+			route.append(Vector3(desk_pos.x, 0.0, -3.85))
+	elif desk_pos.x > 0.0:
+		route.append(Vector3(-2.45, 0.0, 3.45))
+		route.append(Vector3(2.45, 0.0, 3.45))
+		route.append(Vector3(2.45, 0.0, desk_pos.z))
+	else:
+		route.append(Vector3(-2.45, 0.0, desk_pos.z))
+
+	route.append(seat_pos)
+	return route
 
 
 static func build_desk_to_point_route(classroom: Node3D, place: String, target_pos: Vector3) -> Array[Vector3]:
 	var desk_pos := get_desk_pos(classroom, place)
 	var seat_pos := get_seat_pos(classroom, place)
+	var front_z: float = 1.30
 	var route: Array[Vector3] = [seat_pos]
 
 	if place.begins_with("L"):
-		route.append(Vector3(-2.1, 0.0, desk_pos.z))
-		route.append(Vector3(-2.1, 0.0, target_pos.z))
+		route.append(Vector3(-2.45, 0.0, desk_pos.z))
+		route.append(Vector3(-2.45, 0.0, front_z))
 	elif place.begins_with("R"):
-		route.append(Vector3(2.1, 0.0, desk_pos.z))
-		route.append(Vector3(2.1, 0.0, target_pos.z))
+		route.append(Vector3(2.45, 0.0, desk_pos.z))
+		route.append(Vector3(2.45, 0.0, front_z))
 	elif place.begins_with("T"):
-		var aisle_x: float = -2.0 if desk_pos.x < 0.0 else 2.0
-		route.append(Vector3(aisle_x, 0.0, -4.3))
-		route.append(Vector3(aisle_x, 0.0, target_pos.z))
+		var aisle_x: float = -2.45 if desk_pos.x < 0.0 else 2.45
+		route.append(Vector3(desk_pos.x, 0.0, -3.85))
+		route.append(Vector3(aisle_x, 0.0, -3.85))
+		route.append(Vector3(aisle_x, 0.0, front_z))
 	else:
-		var aisle_x: float = 2.0 if desk_pos.x > 0.0 else -2.0
+		var aisle_x: float = 2.45 if desk_pos.x > 0.0 else -2.45
 		route.append(Vector3(aisle_x, 0.0, desk_pos.z))
-		route.append(Vector3(aisle_x, 0.0, target_pos.z))
+		route.append(Vector3(aisle_x, 0.0, front_z))
 
+	route.append(Vector3(target_pos.x, 0.0, front_z))
 	route.append(Vector3(target_pos.x, 0.0, target_pos.z))
 	return route
 

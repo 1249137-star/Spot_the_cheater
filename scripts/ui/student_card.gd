@@ -73,10 +73,13 @@ func _process(_delta: float) -> void:
 			extra_suffix += " (+%d)" % (extras.size() - 1)
 
 	name_label.text = "%s · %s" % [student.name, student.place]
-	info_label.text = "Вариант %d · цель %d%% · улики: %d%s" % [
+	info_label.text = "Вариант %d · цель %d%% · Доска почета: %d%s" % [
 		student.variant, int(student.lab_target), evidence_count, extra_suffix
 	]
-	action_label.text = "[F] создать улику     [V] + вариант"
+	if int(student.state) == StudentStateScript.State.SLEEP:
+		action_label.text = "[E] Разбудить   [F] на Доску почета   [V] + вариант"
+	else:
+		action_label.text = "[F] на Доску почета     [V] + вариант"
 	visible = true
 
 
@@ -127,7 +130,7 @@ func _open_variant(place: String) -> void:
 		if not bool(perm.get("allowed", false)):
 			var fb := get_tree().get_first_node_in_group("action_feedback")
 			if fb != null and fb.has_method("show_toast"):
-				fb.show_toast("Нельзя выдать доп. вариант без улики!", "warn", 2.5)
+				fb.show_toast("Нельзя выдать доп. вариант без записи на Доске почета!", "warn", 2.5)
 			return
 	_open_dialog(place, DIALOG_VARIANT)
 
@@ -155,7 +158,7 @@ func _open_dialog(place: String, mode: String) -> void:
 		_dialog_input.placeholder_text = "Например: 17 или «Вариант Б»"
 		_dialog_input.max_length = 60
 	else:
-		_dialog_title.text = "Сообщение к улике"
+		_dialog_title.text = "Запись на Доску почета"
 		_dialog_hint.text = "Опишите, что именно увидели у ученика"
 		_dialog_input.placeholder_text = "Например: открыт ChatGPT, текст вставлен целиком"
 		_dialog_input.max_length = 240

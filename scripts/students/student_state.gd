@@ -22,6 +22,7 @@ enum State {
 	SUBMIT,
 	DONE,
 	PENALIZED,
+	SLEEP,
 }
 
 const STATE_NAMES := {
@@ -36,6 +37,7 @@ const STATE_NAMES := {
 	State.SUBMIT: "сдаёт",
 	State.DONE: "сдал",
 	State.PENALIZED: "санкция",
+	State.SLEEP: "спит",
 }
 
 const SUBMIT_SECONDS := 2.5
@@ -82,6 +84,10 @@ var has_second_phone: bool = false
 var pc_broken: bool = false
 var difficulty_preset: String = "normal"
 var awaiting_lab_check: bool = false
+var sleep_enabled: bool = false
+var slept_in_class: bool = false
+var lab_has_mismatch: bool = false
+var fake_phone_caught: bool = false
 
 var _decision_timer: float = 1.0
 var _seen_time: float = 0.0
@@ -125,6 +131,9 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 			_decision_timer -= delta
 			if _decision_timer <= 0.0:
 				_decision_timer = 0.5
+				if sleep_enabled and diligence <= 2 and lab_progress < lab_target * 0.95 and not bool(context.get("cheat_blocked", false)) and _rng.randf() < 0.015:
+					start_sleep()
+					return
 				_consider_cheating(context)
 			if _can_submit_now():
 				begin_submit()
@@ -150,6 +159,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 				_complete_submit()
 		State.PENALIZED:
 			_tick_timer(delta, State.WORK)
+		State.SLEEP:
+			_tick_timer(delta, State.WORK)
 
 
 func set_state(value: int, duration: float = 0.0) -> void:
@@ -161,6 +172,7 @@ func set_state(value: int, duration: float = 0.0) -> void:
 func begin_submit() -> void:
 	if state == State.SUBMIT or state == State.DONE:
 		return
+	lab_has_mismatch = _rng.randf() < 0.45
 	var submit_sec := float(_balance.get("submit_window_seconds", SUBMIT_SECONDS))
 	set_state(State.SUBMIT, submit_sec)
 	submit_started.emit()
@@ -411,11 +423,26 @@ func _complete_submit() -> void:
 	submitted.emit(copied)
 
 
+func start_sleep(duration: float = 25.0) -> void:
+	if pc_broken or state == State.DONE or state == State.SUBMIT:
+		return
+	slept_in_class = true
+	set_state(State.SLEEP, duration)
+
+
+func wake_up() -> void:
+	if state != State.SLEEP:
+		return
+	risk_cooldown = maxf(risk_cooldown, 10.0)
+	set_state(State.WORK)
+
+
 func complete_lab_check(accepted: bool) -> void:
 	awaiting_lab_check = false
 	if accepted:
 		_complete_submit()
 	else:
+		lab_has_mismatch = false
 		lab_progress = minf(lab_progress, lab_target * 0.82)
 		risk_cooldown = maxf(risk_cooldown, 8.0)
 		set_state(State.WORK)

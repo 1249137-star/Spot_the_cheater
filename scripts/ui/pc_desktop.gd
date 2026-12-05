@@ -10,7 +10,8 @@ const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const APP_NONE := "none"
 const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
-const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Улики"]
+const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Доска почета"]
+const BOARD_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Причина", "Детали"]
 
 const EX_GREEN := Color(0.129, 0.451, 0.275)
 const EX_RIBBON := Color(0.953, 0.949, 0.945)
@@ -53,6 +54,9 @@ var _shuffle_btn: Button = null
 var _start_lesson_btn: Button = null
 var _lesson_started: bool = false
 var _excel_cells: Dictionary = {}
+var _excel_sheet: int = 0
+var _sheet_journal_btn: Button = null
+var _sheet_board_btn: Button = null
 var _variant_editor: LineEdit = null
 var _variant_edit_row: int = -1
 
@@ -110,6 +114,8 @@ func _ready() -> void:
 			bus.variant_changed.connect(_on_bus_variant_changed)
 		if bus.has_signal("evidence_added"):
 			bus.evidence_added.connect(_on_bus_evidence_added)
+		if bus.has_signal("sanction_applied"):
+			bus.sanction_applied.connect(func(_p: String, _k: String, _ok: bool, _r: String) -> void: refresh_excel_state())
 
 	if UiFx != null:
 		UiFx.bind_controls(self)
@@ -134,13 +140,16 @@ func apply_app(app: String) -> void:
 	if _start_menu != null:
 		_start_menu.visible = false
 
+	if active_app == "excel":
+		refresh_excel_state()
+
 
 # --- РАБОЧИЙ СТОЛ И ПАНЕЛЬ ЗАДАЧ WINDOWS 10 ---
 
 func _style_windows10_desktop() -> void:
 	$TopBar.visible = false
 
-	var wp_tex := load("res://assets/ui/win10_wallpaper.png") as Texture2D
+	var wp_tex := load("res://assets/ui/carpet_wallpaper.jpg") as Texture2D
 	if wp_tex != null:
 		$Wallpaper.texture = wp_tex
 
@@ -530,7 +539,7 @@ func _setup_excel_ui() -> void:
 	sheet.offset_left = 8.0
 	sheet.offset_top = 62.0
 	sheet.offset_right = 772.0
-	sheet.offset_bottom = 382.0
+	sheet.offset_bottom = 358.0
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -543,6 +552,31 @@ func _setup_excel_ui() -> void:
 	_excel_grid.add_theme_constant_override("h_separation", 0)
 	_excel_grid.add_theme_constant_override("v_separation", 0)
 	scroll.add_child(_excel_grid)
+
+	var sheet_tabs := HBoxContainer.new()
+	sheet_tabs.offset_left = 8.0
+	sheet_tabs.offset_top = 360.0
+	sheet_tabs.offset_right = 420.0
+	sheet_tabs.offset_bottom = 382.0
+	sheet_tabs.add_theme_constant_override("separation", 4)
+	win.add_child(sheet_tabs)
+
+	_sheet_journal_btn = Button.new()
+	_sheet_journal_btn.text = "Лист 1: Журнал"
+	_sheet_journal_btn.focus_mode = Control.FOCUS_NONE
+	_sheet_journal_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sheet_journal_btn.add_theme_font_size_override("font_size", 11)
+	_sheet_journal_btn.pressed.connect(_switch_excel_sheet.bind(0))
+	sheet_tabs.add_child(_sheet_journal_btn)
+
+	_sheet_board_btn = Button.new()
+	_sheet_board_btn.text = "Лист 2: Доска почета"
+	_sheet_board_btn.focus_mode = Control.FOCUS_NONE
+	_sheet_board_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sheet_board_btn.add_theme_font_size_override("font_size", 11)
+	_sheet_board_btn.pressed.connect(_switch_excel_sheet.bind(1))
+	sheet_tabs.add_child(_sheet_board_btn)
+	_update_sheet_tabs_style()
 
 	var bottom_bg := ColorRect.new()
 	bottom_bg.color = EX_RIBBON
@@ -641,7 +675,7 @@ func set_lesson_started(started: bool) -> void:
 	if _extra_btn != null:
 		_extra_btn.visible = started
 	if _excel_info_lbl != null:
-		_excel_info_lbl.text = "Выберите ученика для + Доп. варианта или просмотра улик" if started else "Настройте варианты и сложность, затем Начать урок"
+		_excel_info_lbl.text = "Выберите ученика для + Доп. варианта или просмотра Доски почета" if started else "Настройте варианты и сложность, затем Начать урок"
 
 
 func _build_excel_rows() -> Array:
@@ -659,6 +693,77 @@ func _build_excel_rows() -> Array:
 	return rows
 
 
+func get_excel_sheet() -> int:
+	return _excel_sheet
+
+
+func _switch_excel_sheet(sheet_idx: int) -> void:
+	_excel_sheet = sheet_idx
+	if _variant_editor != null:
+		_cancel_variant_edit()
+	_update_sheet_tabs_style()
+	refresh_excel_state()
+
+
+func _update_sheet_tabs_style() -> void:
+	var active_st := StyleBoxFlat.new()
+	active_st.bg_color = EX_WHITE
+	active_st.border_color = EX_GREEN
+	active_st.border_width_bottom = 2
+	active_st.content_margin_left = 10.0
+	active_st.content_margin_right = 10.0
+
+	var idle_st := StyleBoxFlat.new()
+	idle_st.bg_color = EX_HEAD_BG
+	idle_st.border_color = EX_GRID
+	idle_st.set_border_width_all(1)
+	idle_st.content_margin_left = 10.0
+	idle_st.content_margin_right = 10.0
+
+	if _sheet_journal_btn != null:
+		_sheet_journal_btn.add_theme_stylebox_override("normal", active_st if _excel_sheet == 0 else idle_st)
+		_sheet_journal_btn.add_theme_color_override("font_color", EX_GREEN if _excel_sheet == 0 else EX_BLACK)
+	if _sheet_board_btn != null:
+		_sheet_board_btn.add_theme_stylebox_override("normal", active_st if _excel_sheet == 1 else idle_st)
+		_sheet_board_btn.add_theme_color_override("font_color", EX_GREEN if _excel_sheet == 1 else EX_BLACK)
+
+
+func refresh_excel_state() -> void:
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	for i in range(_excel_rows.size()):
+		var row: Array = _excel_rows[i]
+		var place := str(row[1])
+		var cnt: int = 0
+		var last_m: String = ""
+		if store != null:
+			for e in store.entries:
+				if str(e.get("student_id", "")) == place:
+					cnt += 1
+					last_m = str(e.get("method", ""))
+
+		var no_greet: bool = false
+		if manager != null:
+			var st = manager.by_place(place)
+			if st != null:
+				no_greet = float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher)
+				var var_text: String = str(st.variant)
+				for extra in st.extra_variant_labels:
+					var_text += "+" + str(extra)
+				row[3] = var_text
+
+		if cnt == 0 and not no_greet:
+			row[4] = "0"
+		elif cnt == 0 and no_greet:
+			row[4] = "без приветствия"
+		elif no_greet:
+			row[4] = "%d (%s), без прив." % [cnt, _method_title(last_m)]
+		else:
+			row[4] = "%d (%s)" % [cnt, _method_title(last_m)]
+
+	_rebuild_excel_rows()
+
+
 func _rebuild_excel_rows() -> void:
 	for child in _excel_grid.get_children():
 		child.queue_free()
@@ -666,6 +771,13 @@ func _rebuild_excel_rows() -> void:
 
 	for letter in ["A", "B", "C", "D", "E"]:
 		_excel_grid.add_child(_make_excel_cell(letter, 2, false, -1, -1))
+
+	if _excel_sheet == 1:
+		for header in BOARD_HEADERS:
+			_excel_grid.add_child(_make_excel_cell(header, 1, false, -1, -1))
+		_build_honor_board_rows()
+		return
+
 	for header in EXCEL_HEADERS:
 		_excel_grid.add_child(_make_excel_cell(header, 1, false, -1, -1))
 
@@ -678,6 +790,43 @@ func _rebuild_excel_rows() -> void:
 			var cell := _make_excel_cell(value, 0, has_ev and col_idx == 4, i, col_idx)
 			_excel_cells["%d:%d" % [i, col_idx]] = cell
 			_excel_grid.add_child(cell)
+
+
+func _build_honor_board_rows() -> void:
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var names_map := StudentRegistry.names()
+	var idx: int = 1
+	var any_added: bool = false
+
+	if store != null:
+		for entry in store.entries:
+			var pl := str(entry.get("student_id", ""))
+			var st_name := str(names_map.get(pl, pl))
+			var method := _method_title(str(entry.get("method", "")))
+			var note := str(entry.get("note", ""))
+			if note.is_empty():
+				note = "Зафиксировано (%s)" % method
+			var row_vals := [str(idx), pl, st_name, method, note]
+			for col_idx in range(row_vals.size()):
+				_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+			idx += 1
+			any_added = true
+
+	if manager != null:
+		for st in manager.students:
+			if float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher):
+				var detail := "Выдан доп. вариант" if bool(st.greeting_penalty_used) else "Не поздоровался (доп. вариант 30 с)"
+				var row_vals := [str(idx), str(st.place), str(st.name), "Без приветствия", detail]
+				for col_idx in range(row_vals.size()):
+					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+				idx += 1
+				any_added = true
+
+	if not any_added:
+		var empty_vals := ["-", "-", "Записей пока нет", "-", "Нарушений не зафиксировано"]
+		for col_idx in range(empty_vals.size()):
+			_excel_grid.add_child(_make_excel_cell(empty_vals[col_idx], 0, false, -1, col_idx))
 
 
 func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_idx: int) -> Control:
@@ -762,7 +911,7 @@ func _select_excel_row(row_idx: int) -> void:
 	_selected_row = row_idx
 	var row: Array = _excel_rows[row_idx]
 	var place := str(row[1])
-	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s · Улики: %s" % [row_idx + 2, row[2], row[3], row[4]]
+	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s · Доска почета: %s" % [row_idx + 2, row[2], row[3], row[4]]
 
 	if _lesson_started:
 		_excel_info_lbl.text = _evidence_summary_for(place, str(row[2]))
@@ -776,7 +925,7 @@ func _select_excel_row(row_idx: int) -> void:
 func _evidence_summary_for(place: String, student_name: String) -> String:
 	var store := get_tree().get_first_node_in_group("evidence_store")
 	if store == null:
-		return "%s (%s): улик нет" % [student_name, place]
+		return "%s (%s): записей нет" % [student_name, place]
 	var count := 0
 	var last_note := ""
 	var last_method := ""
@@ -786,9 +935,9 @@ func _evidence_summary_for(place: String, student_name: String) -> String:
 			last_method = str(entry.get("method", ""))
 			last_note = str(entry.get("note", ""))
 	if count == 0:
-		return "%s (%s): улик пока нет" % [student_name, place]
+		return "%s (%s): на Доске почета записей нет" % [student_name, place]
 	var tail := last_note if not last_note.is_empty() else _method_title(last_method)
-	return "%s (%s): улик %d (%s)" % [student_name, place, count, tail]
+	return "%s (%s): на Доске почета %d (%s)" % [student_name, place, count, tail]
 
 
 func _start_variant_edit(row_idx: int) -> void:
@@ -907,10 +1056,10 @@ func _on_add_extra_variant() -> void:
 	if session != null and session.has_method("check_extra_variant_permission"):
 		var perm: Dictionary = session.check_extra_variant_permission(place)
 		if not bool(perm.get("allowed", false)):
-			_excel_info_lbl.text = "Нужна улика для выдачи доп. варианта"
+			_excel_info_lbl.text = "Нужна запись на Доске почета для доп. варианта"
 			var fb := get_tree().get_first_node_in_group("action_feedback")
 			if fb != null and fb.has_method("show_toast"):
-				fb.show_toast("Нельзя выдать доп. вариант без улики!", "warn", 2.5)
+				fb.show_toast("Нельзя выдать доп. вариант без записи на Доске почета!", "warn", 2.5)
 			return
 		perm_reason = str(perm.get("reason", ""))
 
@@ -942,35 +1091,11 @@ func _on_add_extra_variant() -> void:
 
 
 func _on_bus_variant_changed(_place: String) -> void:
-	var manager := get_tree().get_first_node_in_group("student_manager")
-	if manager == null:
-		return
-	for i in range(_excel_rows.size()):
-		var row: Array = _excel_rows[i]
-		var st = manager.by_place(str(row[1]))
-		if st != null:
-			var text := str(st.variant)
-			for extra in st.extra_variant_labels:
-				text += "+" + str(extra)
-			row[3] = text
-	_rebuild_excel_rows()
+	refresh_excel_state()
 
 
 func _on_bus_evidence_added(_entry: Dictionary) -> void:
-	var store := get_tree().get_first_node_in_group("evidence_store")
-	if store == null:
-		return
-	for i in range(_excel_rows.size()):
-		var row: Array = _excel_rows[i]
-		var place := str(row[1])
-		var cnt := 0
-		var last_m := ""
-		for e in store.entries:
-			if str(e.get("student_id", "")) == place:
-				cnt += 1
-				last_m = str(e.get("method", ""))
-		row[4] = str(cnt) if cnt == 0 else "%d (%s)" % [cnt, _method_title(last_m)]
-	_rebuild_excel_rows()
+	refresh_excel_state()
 
 
 # --- CHATGPT В ТЁМНОЙ ТЕМЕ (РОВНАЯ ВЁРСТКА БЕЗ ЗАПЛЫВОВ) ---
@@ -1254,6 +1379,12 @@ func _method_title(method: String) -> String:
 			return "Classroom"
 		"phone":
 			return "телефон"
+		"fake_phone":
+			return "муляж тел."
+		"sleep":
+			return "сон"
+		"lab_check":
+			return "защита лабы"
 		"observation":
 			return "наблюдение"
 		_:

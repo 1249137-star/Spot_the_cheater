@@ -85,6 +85,12 @@ func _try_interact() -> void:
 		if aimed != null and aimed.is_in_group("phone_box") and aimed.has_method("interact"):
 			aimed.interact()
 			return
+		var sleep_place := get_aimed_student_id()
+		if not sleep_place.is_empty():
+			var session := get_tree().get_first_node_in_group("game_session")
+			if session != null and session.has_method("wake_sleeping_student"):
+				if bool(session.wake_sleeping_student(sleep_place)):
+					return
 
 	if _is_seated:
 		_stand()

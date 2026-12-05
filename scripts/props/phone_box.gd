@@ -11,7 +11,8 @@ enum BoxState {
 	COLLECTING,
 	COLLECTED_UNCOUNTED,
 	MISSING_FOUND,
-	ALL_COLLECTED,
+	READY_TO_INSPECT,
+	INSPECTED,
 }
 
 const BOX_TABLE_POS := Vector3(0.55, 0.745, 1.92)
@@ -26,6 +27,18 @@ var _prompt_panel: PanelContainer = null
 var _prompt_lbl: Label = null
 var _rng := RandomNumberGenerator.new()
 
+var _inspect_layer: CanvasLayer = null
+var _inspect_root: Control = null
+var _inspect_grid: GridContainer = null
+var _inspect_status: Label = null
+var _ask_btn: Button = null
+var _extra_btn: Button = null
+var _inspect_open: bool = false
+var _inspection_done: bool = false
+var _slot_data: Array = []
+var _slot_buttons: Array[Button] = []
+var _selected_dead_slot: int = -1
+
 
 func _ready() -> void:
 	add_to_group("phone_box")
@@ -36,6 +49,7 @@ func _ready() -> void:
 	_build_box_mesh()
 	_build_collision()
 	_build_prompt_ui()
+	_build_inspect_ui()
 
 
 func _process(_delta: float) -> void:
@@ -47,6 +61,10 @@ func _process(_delta: float) -> void:
 		_prompt_panel.visible = false
 		return
 	if not bool(player.get("_controls_enabled")):
+		_prompt_panel.visible = false
+		return
+
+	if _inspect_open:
 		_prompt_panel.visible = false
 		return
 
@@ -74,8 +92,8 @@ func interact() -> void:
 			_recount_phones()
 		BoxState.MISSING_FOUND:
 			_order_remaining_phones()
-		BoxState.ALL_COLLECTED:
-			_toast("В коробке все 15 телефонов (15/15)", "good", 2.5)
+		BoxState.READY_TO_INSPECT, BoxState.INSPECTED:
+			_open_inspect_ui()
 
 
 func _start_initial_collection() -> void:
@@ -84,6 +102,7 @@ func _start_initial_collection() -> void:
 		return
 
 	_toast("Преподаватель: Сдаём все телефоны в коробку!", "info", 3.5)
+	_play_voice("teacher_phones_collect")
 	_state = BoxState.COLLECTING
 	_missing_places.clear()
 
@@ -129,8 +148,8 @@ func _start_initial_collection() -> void:
 
 func _recount_phones() -> void:
 	if _filled_count >= 15 and _missing_places.is_empty():
-		_state = BoxState.ALL_COLLECTED
-		_toast("Пересчёт: 15 из 15 телефонов. Все сдали!", "good", 3.5)
+		_state = BoxState.READY_TO_INSPECT
+		_toast("Пересчёт: 15 из 15 телефонов. Теперь проверьте их включение [E]!", "good", 4.0)
 	else:
 		_state = BoxState.MISSING_FOUND
 		_toast("Пересчёт: %d из 15 телефонов! Кто-то не сдал." % _filled_count, "warn", 4.0)
@@ -142,6 +161,7 @@ func _order_remaining_phones() -> void:
 		return
 
 	_toast("Если сейчас не досдадите, всем выдам по доп. варианту!", "warn", 4.0)
+	_play_voice("teacher_phones_threat")
 	_state = BoxState.COLLECTING
 
 	var to_bring: Array[String] = _missing_places.duplicate()
@@ -151,9 +171,9 @@ func _order_remaining_phones() -> void:
 		if st != null:
 			st.phone_surrendered = true
 
-	await _run_collection_wave_async(to_bring, BoxState.ALL_COLLECTED)
+	await _run_collection_wave_async(to_bring, BoxState.READY_TO_INSPECT)
 	if is_inside_tree():
-		_toast("Все 15 телефонов сданы в коробку!", "good", 3.5)
+		_toast("Все 15 телефонов сданы! Нажмите E для проверки на работоспособность", "good", 4.0)
 
 
 func _run_collection_wave(places_to_add: Array[String], next_state: int) -> void:
@@ -237,6 +257,19 @@ func get_box_state() -> int:
 	return _state
 
 
+func is_inspection_done() -> bool:
+	return _inspection_done
+
+
+func is_inspect_open() -> bool:
+	return _inspect_open
+
+
+func force_close() -> void:
+	if _inspect_open:
+		_close_inspect_ui()
+
+
 func _current_prompt_text() -> String:
 	match _state:
 		BoxState.IDLE:
@@ -247,8 +280,354 @@ func _current_prompt_text() -> String:
 			return "[E] Пересчитать телефоны"
 		BoxState.MISSING_FOUND:
 			return "[E] Приказать досдать (угроза: всем +вариант!)"
+		BoxState.READY_TO_INSPECT, BoxState.INSPECTED:
+			return "[E] Проверить телефоны на работоспособность"
 		_:
 			return "Коробка для телефонов (%d/15)" % _filled_count
+
+
+func _play_voice(key: String) -> void:
+	var vm := get_tree().get_first_node_in_group("voice_manager")
+	if vm != null and vm.has_method("play_voice"):
+		vm.play_voice(key)
+
+
+func _input(event: InputEvent) -> void:
+	if _inspect_open and event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			_close_inspect_ui()
+			get_viewport().set_input_as_handled()
+
+
+func _open_inspect_ui() -> void:
+	if _inspect_open:
+		return
+	if _slot_data.is_empty():
+		_init_inspect_slots()
+
+	_inspect_open = true
+	_inspect_root.visible = true
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if overlay != null and bool(overlay.get("is_open")) and overlay.has_method("close"):
+		overlay.close()
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_controls_enabled"):
+		player.set_controls_enabled(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh_inspect_grid()
+
+
+func _close_inspect_ui() -> void:
+	_inspect_open = false
+	_inspect_root.visible = false
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_controls_enabled"):
+		player.set_controls_enabled(true)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_check_inspection_complete()
+
+
+func _init_inspect_slots() -> void:
+	_slot_data.clear()
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	if manager == null:
+		return
+
+	var students: Array = (manager.students as Array).duplicate()
+	var dead_places: Dictionary = {}
+	if bool(manager.get("tutorial_mode")):
+		dead_places["R4"] = true
+	else:
+		var cand: Array = students.duplicate()
+		_shuffle_array(cand)
+		var dead_cnt: int = _rng.randi_range(1, mini(2, cand.size()))
+		for i in range(dead_cnt):
+			dead_places[str(cand[i].place)] = true
+
+	_shuffle_array(students)
+	for i in range(students.size()):
+		var st = students[i]
+		var pl := str(st.place)
+		_slot_data.append({
+			"idx": i,
+			"place": pl,
+			"name": str(st.name),
+			"dead": dead_places.has(pl),
+			"checked": false,
+			"claimed": false,
+			"extra_given": false,
+		})
+
+
+func _refresh_inspect_grid() -> void:
+	for i in range(_slot_buttons.size()):
+		if i >= _slot_data.size():
+			_slot_buttons[i].visible = false
+			continue
+		var slot: Dictionary = _slot_data[i]
+		var btn: Button = _slot_buttons[i]
+		btn.visible = true
+		if not bool(slot["checked"]):
+			btn.text = "Тел. %d\n[Проверить]" % (i + 1)
+			_style_slot_btn(btn, Color(0.14, 0.17, 0.22), Color(0.35, 0.42, 0.52))
+		elif bool(slot["dead"]):
+			var owner_line: String = "%s (%s)" % [slot["name"], slot["place"]] if bool(slot["claimed"]) else "НЕ ВКЛЮЧАЕТСЯ!"
+			btn.text = "Тел. %d\n%s" % [i + 1, owner_line]
+			_style_slot_btn(btn, Color(0.28, 0.08, 0.08), Color(0.95, 0.3, 0.25))
+		else:
+			btn.text = "Тел. %d\nРаботает (OK)" % (i + 1)
+			_style_slot_btn(btn, Color(0.08, 0.22, 0.13), Color(0.28, 0.78, 0.46))
+
+	_update_inspect_actions()
+
+
+func _style_slot_btn(btn: Button, bg: Color, border: Color) -> void:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("normal", st)
+	btn.add_theme_stylebox_override("hover", st)
+	btn.add_theme_stylebox_override("pressed", st)
+
+
+func _on_slot_pressed(idx: int) -> void:
+	if idx < 0 or idx >= _slot_data.size():
+		return
+	var slot: Dictionary = _slot_data[idx]
+	slot["checked"] = true
+	if bool(slot["dead"]):
+		_selected_dead_slot = idx
+	_refresh_inspect_grid()
+	_check_inspection_complete()
+
+
+func _on_check_all_pressed() -> void:
+	for i in range(_slot_data.size()):
+		if not _inspect_open or not is_inside_tree():
+			return
+		var slot: Dictionary = _slot_data[i]
+		if not bool(slot["checked"]):
+			slot["checked"] = true
+			if bool(slot["dead"]):
+				_selected_dead_slot = i
+			_refresh_inspect_grid()
+			await get_tree().create_timer(0.08, true).timeout
+	_check_inspection_complete()
+
+
+func _on_ask_whose_pressed() -> void:
+	if _selected_dead_slot < 0 or _selected_dead_slot >= _slot_data.size():
+		return
+	var slot: Dictionary = _slot_data[_selected_dead_slot]
+	if bool(slot["claimed"]):
+		return
+
+	slot["claimed"] = true
+	var pl: String = str(slot["place"])
+	var st_name: String = str(slot["name"])
+
+	_play_voice("teacher_phone_whose")
+	_inspect_status.text = "Преподаватель: Чей это неработающий телефон?!"
+	_refresh_inspect_grid()
+
+	await get_tree().create_timer(1.1, true).timeout
+	if not is_inside_tree():
+		return
+
+	_play_voice("student_phone_mine")
+	_inspect_status.text = "%s (%s) отозвался: «Это мой, он просто разрядился...» Запись добавлена на Доску почета!" % [st_name, pl]
+
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var st = manager.by_place(pl) if manager != null else null
+	if st != null:
+		st.fake_phone_caught = true
+
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	var session := get_tree().get_first_node_in_group("game_session")
+	var t_left: float = float(session.time_left) if session != null else 0.0
+	if store != null:
+		store.add(pl, "fake_phone", t_left, null, "Сдал неработающий телефон (муляж)", "phone_box")
+
+	_check_inspection_complete()
+	_refresh_inspect_grid()
+
+
+func _on_inspect_give_extra() -> void:
+	if _selected_dead_slot < 0 or _selected_dead_slot >= _slot_data.size():
+		return
+	var slot: Dictionary = _slot_data[_selected_dead_slot]
+	if not bool(slot["claimed"]) or bool(slot["extra_given"]):
+		return
+
+	var pl: String = str(slot["place"])
+	var session := get_tree().get_first_node_in_group("game_session")
+	var perm_reason: String = ""
+	if session != null and session.has_method("check_extra_variant_permission"):
+		var perm: Dictionary = session.check_extra_variant_permission(pl)
+		if not bool(perm.get("allowed", false)):
+			return
+		perm_reason = str(perm.get("reason", ""))
+
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var student = manager.by_place(pl) if manager != null else null
+	if student != null:
+		var was_cheating: bool = float(student.copied) > 0.0 or bool(student.is_cheating())
+		student.apply_extra_variant("")
+		if session != null and session.has_method("consume_extra_variant_permission"):
+			session.consume_extra_variant_permission(pl, perm_reason)
+		slot["extra_given"] = true
+		var emit_reason: String = "valid" if was_cheating else "clean"
+		var bus := get_node_or_null("/root/Bus")
+		if bus != null:
+			bus.emit_signal("sanction_applied", pl, "extra_variant", true, emit_reason)
+			bus.emit_signal("variant_changed", pl)
+		_inspect_status.text = "%s (%s) получил доп. вариант за муляж телефона!" % [str(slot["name"]), pl]
+	_refresh_inspect_grid()
+
+
+func _update_inspect_actions() -> void:
+	if _selected_dead_slot < 0:
+		for i in range(_slot_data.size()):
+			if bool(_slot_data[i]["checked"]) and bool(_slot_data[i]["dead"]) and not bool(_slot_data[i]["claimed"]):
+				_selected_dead_slot = i
+				break
+
+	if _selected_dead_slot >= 0 and _selected_dead_slot < _slot_data.size():
+		var slot: Dictionary = _slot_data[_selected_dead_slot]
+		var can_ask: bool = bool(slot["dead"]) and bool(slot["checked"]) and not bool(slot["claimed"])
+		var can_extra: bool = bool(slot["claimed"]) and not bool(slot["extra_given"])
+		_ask_btn.disabled = not can_ask
+		_extra_btn.visible = bool(slot["claimed"])
+		_extra_btn.disabled = not can_extra
+		if _extra_btn.visible:
+			_extra_btn.text = "+ Доп. вариант (%s)" % str(slot["place"])
+	else:
+		_ask_btn.disabled = true
+		_extra_btn.visible = false
+
+
+func _check_inspection_complete() -> void:
+	if _slot_data.is_empty():
+		return
+	var all_checked: bool = true
+	var all_dead_claimed: bool = true
+	for slot in _slot_data:
+		if not bool(slot["checked"]):
+			all_checked = false
+		if bool(slot["dead"]) and not bool(slot["claimed"]):
+			all_dead_claimed = false
+	if all_checked and all_dead_claimed:
+		_inspection_done = true
+		_state = BoxState.INSPECTED
+
+
+func _build_inspect_ui() -> void:
+	_inspect_layer = CanvasLayer.new()
+	_inspect_layer.layer = 70
+	add_child(_inspect_layer)
+
+	_inspect_root = Control.new()
+	_inspect_root.visible = false
+	_inspect_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inspect_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_layer.add_child(_inspect_root)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.65)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inspect_root.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inspect_root.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(760.0, 420.0)
+	var c_st := StyleBoxFlat.new()
+	c_st.bg_color = Color(0.06, 0.08, 0.11, 0.98)
+	c_st.border_color = Color(0.32, 0.56, 0.78, 1.0)
+	c_st.set_border_width_all(2)
+	c_st.set_corner_radius_all(8)
+	c_st.set_content_margin_all(16)
+	card.add_theme_stylebox_override("panel", c_st)
+	center.add_child(card)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	card.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "Проверка телефонов в коробке (нажмите на каждый, чтобы включить)"
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
+	vbox.add_child(title)
+
+	_inspect_grid = GridContainer.new()
+	_inspect_grid.columns = 5
+	_inspect_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inspect_grid.add_theme_constant_override("h_separation", 8)
+	_inspect_grid.add_theme_constant_override("v_separation", 8)
+	vbox.add_child(_inspect_grid)
+
+	_slot_buttons.clear()
+	for i in range(15):
+		var b := Button.new()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(126.0, 64.0)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
+		b.pressed.connect(_on_slot_pressed.bind(i))
+		_inspect_grid.add_child(b)
+		_slot_buttons.append(b)
+
+	_inspect_status = Label.new()
+	_inspect_status.text = "Нажмите на телефон или Проверить все по очереди"
+	_inspect_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inspect_status.add_theme_font_size_override("font_size", 13)
+	_inspect_status.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+	vbox.add_child(_inspect_status)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	vbox.add_child(footer)
+
+	var check_all_btn := Button.new()
+	check_all_btn.text = "Проверить все по очереди"
+	check_all_btn.custom_minimum_size = Vector2(180.0, 36.0)
+	check_all_btn.focus_mode = Control.FOCUS_NONE
+	check_all_btn.pressed.connect(_on_check_all_pressed)
+	footer.add_child(check_all_btn)
+
+	_ask_btn = Button.new()
+	_ask_btn.text = "Спросить: Чей это телефон?"
+	_ask_btn.custom_minimum_size = Vector2(210.0, 36.0)
+	_ask_btn.disabled = true
+	_ask_btn.focus_mode = Control.FOCUS_NONE
+	_ask_btn.pressed.connect(_on_ask_whose_pressed)
+	footer.add_child(_ask_btn)
+
+	_extra_btn = Button.new()
+	_extra_btn.text = "+ Доп. вариант"
+	_extra_btn.custom_minimum_size = Vector2(170.0, 36.0)
+	_extra_btn.visible = false
+	_extra_btn.focus_mode = Control.FOCUS_NONE
+	_extra_btn.pressed.connect(_on_inspect_give_extra)
+	footer.add_child(_extra_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+
+	var close_btn := Button.new()
+	close_btn.text = "Закрыть"
+	close_btn.custom_minimum_size = Vector2(100.0, 36.0)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.pressed.connect(_close_inspect_ui)
+	footer.add_child(close_btn)
 
 
 func _toast(text: String, kind: String = "info", duration: float = 3.0) -> void:

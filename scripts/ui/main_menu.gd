@@ -407,7 +407,10 @@ func _on_tutorial_pressed() -> void:
 	if bus != null:
 		bus.start_in_tutorial = true
 	if game_scene_path != "":
-		get_tree().change_scene_to_file(game_scene_path)
+		if UiFx != null and UiFx.has_method("fade_to_scene"):
+			UiFx.fade_to_scene(game_scene_path)
+		else:
+			get_tree().change_scene_to_file(game_scene_path)
 	else:
 		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
 
@@ -417,7 +420,10 @@ func _on_play_pressed() -> void:
 	if bus != null:
 		bus.start_in_tutorial = false
 	if game_scene_path != "":
-		get_tree().change_scene_to_file(game_scene_path)
+		if UiFx != null and UiFx.has_method("fade_to_scene"):
+			UiFx.fade_to_scene(game_scene_path)
+		else:
+			get_tree().change_scene_to_file(game_scene_path)
 	else:
 		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
 

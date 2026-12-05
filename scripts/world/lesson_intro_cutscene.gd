@@ -25,7 +25,7 @@ const FEMALE_PITCHES: Array[float] = [0.96, 1.0, 1.05, 0.93, 1.07]
 const MALE_PITCHES: Array[float] = [0.93, 1.0, 1.08, 0.88, 1.13]
 
 const DOOR_POS := Vector3(-4.5, 0.0, 4.5)
-const GREET_POS := Vector3(-2.1, 0.0, 4.2)
+const GREET_POS := Vector3(-2.45, 0.0, 4.0)
 const WALK_SPEED: float = 1.95
 const SPAWN_INTERVAL: float = 0.8
 
@@ -77,7 +77,7 @@ func _walk_student(student) -> void:
 	walker.setup_model(NpcWalkerScript.model_for_place(place), "%s (%s)" % [str(student.name), place])
 	_walkers.append(walker)
 
-	var route: Array[Vector3] = _build_entry_route(place)
+	var route: Array[Vector3] = NpcWalkerScript.build_entry_route(_classroom, place, DOOR_POS, GREET_POS)
 	var greeted: Array[bool] = [false]
 	var on_wp := func(seg_idx: int) -> void:
 		if seg_idx == 1 and not greeted[0]:
@@ -87,6 +87,10 @@ func _walk_student(student) -> void:
 			if bool(student.greeted_teacher):
 				_play_greeting(place)
 				walker.play_nod()
+			else:
+				for pc in get_tree().get_nodes_in_group("pc_desktop"):
+					if pc.has_method("refresh_excel_state"):
+						pc.refresh_excel_state()
 
 	await walker.walk_route(route, WALK_SPEED, on_wp)
 
@@ -104,28 +108,6 @@ func _walk_student(student) -> void:
 	_pending_walks -= 1
 	if _pending_walks <= 0:
 		_complete()
-
-
-func _build_entry_route(place: String) -> Array[Vector3]:
-	var route: Array[Vector3] = [DOOR_POS, GREET_POS]
-	var desk_pos := NpcWalkerScript.get_desk_pos(_classroom, place)
-	var seat_pos := NpcWalkerScript.get_seat_pos(_classroom, place)
-
-	if place.begins_with("L"):
-		route.append(Vector3(-2.3, 0.0, desk_pos.z))
-	elif place.begins_with("R"):
-		route.append(Vector3(2.3, 0.0, 3.8))
-		route.append(Vector3(2.3, 0.0, desk_pos.z))
-	elif place.begins_with("T"):
-		route.append(Vector3(-2.0, 0.0, -4.3))
-	elif desk_pos.x > 0.0:
-		route.append(Vector3(2.0, 0.0, 3.8))
-		route.append(Vector3(2.0, 0.0, desk_pos.z))
-	else:
-		route.append(Vector3(-2.0, 0.0, desk_pos.z))
-
-	route.append(seat_pos)
-	return route
 
 
 func _play_greeting(place: String) -> void:
