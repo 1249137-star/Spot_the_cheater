@@ -32,7 +32,12 @@ func _process(delta: float) -> void:
 
 func _setup_labels() -> void:
 	var manager := get_tree().get_first_node_in_group("student_manager")
-	var classroom := get_tree().current_scene.find_child("Classroom", true, false) as Node3D
+	var scene_root: Node = get_tree().current_scene
+	if scene_root == null:
+		scene_root = get_parent()
+	var classroom: Node3D = null
+	if scene_root != null:
+		classroom = scene_root.find_child("Classroom", true, false) as Node3D
 	if manager == null or classroom == null:
 		return
 

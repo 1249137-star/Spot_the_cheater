@@ -334,6 +334,8 @@ func _sync_state_overlays(item: Dictionary, state: int) -> void:
 			overlays["submit"].visible = true
 		StudentStateScript.State.DONE:
 			overlays["done"].visible = true
+		StudentStateScript.State.SLEEP:
+			overlays["sleep"].visible = true
 
 
 func get_screen_texture(place: String) -> Texture2D:
@@ -501,6 +503,7 @@ func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dicti
 		"classroom": _make_classroom_overlay(state_layer),
 		"submit": _make_submit_overlay(state_layer),
 		"done": _make_done_overlay(state_layer),
+		"sleep": _make_sleep_overlay(state_layer),
 	}
 
 	# Оверлей блокировки ПК (синхронно отображается и на 3D-мониторе, и в Veyon)
@@ -602,7 +605,7 @@ func _make_ide_loading_overlay(parent: Control, student_name: String) -> Diction
 
 func _make_desktop_overlay(parent: Control, student_name: String) -> ColorRect:
 	var bg := _make_overlay(parent, Color(0.05, 0.18, 0.36))
-	var wall_tex := load("res://assets/ui/win10_wallpaper.png") as Texture2D
+	var wall_tex := load("res://assets/ui/carpet_wallpaper.jpg") as Texture2D
 	if wall_tex != null:
 		var wall := TextureRect.new()
 		wall.texture = wall_tex
@@ -678,6 +681,15 @@ func _make_submit_overlay(parent: Control) -> ColorRect:
 func _make_done_overlay(parent: Control) -> ColorRect:
 	var bg := _make_overlay(parent, Color(0.04, 0.1, 0.06, 0.92))
 	_overlay_label(bg, "РАБОТА СДАНА", 0, 110, 480, 28, 18, Color(0.4, 0.95, 0.5))
+	return bg
+
+
+func _make_sleep_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.03, 0.035, 0.05, 0.94))
+	var t1 := _overlay_label(bg, "Режим ожидания", 0, 102, 480, 26, 16, Color(0.55, 0.65, 0.8))
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t2 := _overlay_label(bg, "Ученик уснул на уроке (Zzz)", 0, 134, 480, 22, 12, Color(0.45, 0.52, 0.62))
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return bg
 
 

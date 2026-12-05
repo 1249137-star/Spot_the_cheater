@@ -96,8 +96,10 @@ const QA_BY_TOPIC := {
 }
 
 var _student = null
+var _infractions: Array[String] = []
 var _prompt_visible: bool = false
 var _review_open: bool = false
+var _condition_checked: bool = false
 var _questions: Array = []
 var _asked_mask: Array[bool] = [false, false, false]
 var _fail_count: int = 0
@@ -106,15 +108,21 @@ var _screen_tex: Texture2D = null
 
 var _prompt_panel: PanelContainer = null
 var _prompt_lbl: Label = null
+var _no_btn: Button = null
 
 var _review_root: Control = null
 var _header_lbl: Label = null
+var _infractions_lbl: Label = null
 var _preview_rect: TextureRect = null
 var _status_lbl: Label = null
+var _check_cond_btn: Button = null
 var _gpt_btn: Button = null
 var _q_buttons: Array[Button] = []
 var _qa_lbl: RichTextLabel = null
+var _send_back_btn: Button = null
+var _blind_pass_btn: Button = null
 var _extra_btn: Button = null
+var _pass_btn: Button = null
 
 
 func _ready() -> void:
@@ -133,19 +141,31 @@ func show_request(student) -> void:
 	if _prompt_lbl == null:
 		_build_ui()
 	_student = student
+	_infractions = _load_infractions(str(student.place))
 	_prompt_visible = true
 	_review_open = false
+	_condition_checked = false
 	_questions = []
 	_asked_mask = [false, false, false]
 	_fail_count = 0
 	_evidence_logged = false
 	_screen_tex = null
 
-	_prompt_lbl.text = "%s (%s) подошёл сдать лабораторную (вар. %d)" % [
-		str(student.name), str(student.place), int(student.variant)
+	var inf_line: String = "Замечаний за урок нет (отказать нельзя)" if _infractions.is_empty() else "Проколы: %s" % ", ".join(_infractions)
+	_prompt_lbl.text = "%s (%s) подошёл сдать лабораторную (вар. %d)\n%s" % [
+		str(student.name), str(student.place), int(student.variant), inf_line
 	]
+	if _no_btn != null:
+		_no_btn.text = "[N] Отказать" if not _infractions.is_empty() else "[N] Отказать (нет оснований)"
 	_prompt_panel.visible = true
 	_review_root.visible = false
+
+
+func _load_infractions(place: String) -> Array[String]:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("get_student_infractions"):
+		return session.get_student_infractions(place)
+	return []
 
 
 func hide_all() -> void:
@@ -172,7 +192,7 @@ func _input(event: InputEvent) -> void:
 			_on_decline_request()
 			get_viewport().set_input_as_handled()
 	elif _review_open:
-		if event.physical_keycode == KEY_ESCAPE:
+		if event.physical_keycode == KEY_ESCAPE and not _infractions.is_empty():
 			_finish_review(false)
 			get_viewport().set_input_as_handled()
 
@@ -186,6 +206,17 @@ func _on_accept_request() -> void:
 
 
 func _on_decline_request() -> void:
+	if _student == null:
+		return
+	if _infractions.is_empty():
+		var vm := get_tree().get_first_node_in_group("voice_manager")
+		if vm != null and vm.has_method("play_voice"):
+			vm.play_voice("teacher_cant_refuse")
+		var fb := get_tree().get_first_node_in_group("action_feedback")
+		if fb != null and fb.has_method("show_toast"):
+			fb.show_toast("Нет оснований отказать в проверке! Примите работу [Y].", "warn", 3.2)
+		return
+
 	var st = _student
 	hide_all()
 	if st != null:
@@ -195,6 +226,7 @@ func _on_decline_request() -> void:
 func _open_review_window() -> void:
 	_review_open = true
 	_review_root.visible = true
+	_condition_checked = false
 
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
 	if overlay != null and bool(overlay.get("is_open")) and overlay.has_method("close"):
@@ -206,22 +238,57 @@ func _open_review_window() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var place: String = str(_student.place)
+	_infractions = _load_infractions(place)
 	_header_lbl.text = "Проверка работы: %s (%s) · Вариант %d" % [
 		str(_student.name), place, int(_student.variant)
 	]
+	if _infractions.is_empty():
+		_infractions_lbl.text = "Нарушений за урок не зафиксировано"
+		_infractions_lbl.add_theme_color_override("font_color", Color(0.58, 0.92, 0.68))
+	else:
+		_infractions_lbl.text = "Проколы за урок: %s" % ", ".join(_infractions)
+		_infractions_lbl.add_theme_color_override("font_color", Color(1.0, 0.68, 0.42))
 
 	var sim := get_tree().get_first_node_in_group("student_screens_sim")
 	if sim != null and sim.has_method("get_screen_texture"):
 		_screen_tex = sim.get_screen_texture(place)
 	_preview_rect.texture = _screen_tex
 
-	_gpt_btn.disabled = false
+	_check_cond_btn.disabled = false
+	_check_cond_btn.text = "Проверить условие"
+	_gpt_btn.disabled = true
 	_gpt_btn.text = "Отправить скрин в ChatGPT за вопросами"
+	_pass_btn.disabled = true
+	_send_back_btn.visible = not _infractions.is_empty()
+	_blind_pass_btn.visible = false
 	for i in range(_q_buttons.size()):
 		_q_buttons[i].visible = false
 		_q_buttons[i].disabled = false
-	_qa_lbl.text = "Отправьте скриншот кода в ChatGPT, чтобы получить проверочные вопросы для ученика."
+	_qa_lbl.text = "Сначала нажмите «Проверить условие», чтобы сверить решение с заданием."
 	_refresh_status_and_extra_btn()
+
+
+func _on_check_condition() -> void:
+	if _student == null or _condition_checked:
+		return
+	_condition_checked = true
+	_check_cond_btn.disabled = true
+
+	var has_mismatch: bool = bool(_student.lab_has_mismatch)
+	if has_mismatch:
+		_check_cond_btn.text = "Найдены несостыковки!"
+		_send_back_btn.visible = true
+		_blind_pass_btn.visible = true
+		_blind_pass_btn.disabled = not _infractions.is_empty()
+		if _infractions.is_empty():
+			_qa_lbl.text = "[color=#ffbb66][b]Найдена несостыковка с условием задачи![/b][/color]\nТак как ученик ничем не отличился, вы можете либо отправить его доделывать, либо закрыть глаза и зачесть."
+		else:
+			_qa_lbl.text = "[color=#ff7766][b]Найдена несостыковка с условием задачи![/b][/color]\nУ ученика уже есть проколы за урок, поэтому закрыть глаза нельзя - отправьте доделывать."
+	else:
+		_check_cond_btn.text = "Условие выполнено"
+		_gpt_btn.disabled = false
+		_pass_btn.disabled = false
+		_qa_lbl.text = "[color=#77ee99][b]Условие задания выполнено![/b][/color]\nТеперь можете отправить скриншот в ChatGPT за вопросами или зачесть работу."
 
 
 func _on_send_to_gpt() -> void:
@@ -272,10 +339,11 @@ func _on_ask_question(idx: int) -> void:
 			var session := get_tree().get_first_node_in_group("game_session")
 			var t_left: float = float(session.time_left) if session != null else 0.0
 			if store != null:
-				store.add(str(_student.place), "observation", t_left, _screen_tex, "Ученик не смог объяснить свой код на защите! Улика зафиксирована.", "lab_check")
-			status_note = "\n[color=#ff7766]Провал защиты (%d): ученик плавает в своём коде! Улика записана в Excel.[/color]" % _fail_count
+				store.add(str(_student.place), "lab_check", t_left, _screen_tex, "Ученик не смог объяснить свой код на защите!", "lab_check")
+			_send_back_btn.visible = true
+			status_note = "\n[color=#ff7766]Провал защиты (%d): ученик плавает в своём коде! Запись добавлена на Доску почета.[/color]" % _fail_count
 		elif _fail_count == 1:
-			status_note = "\n[color=#ffbb66]Ответ неуверенный (%d/2). Задайте ещё один вопрос для фиксации улики.[/color]" % _fail_count
+			status_note = "\n[color=#ffbb66]Ответ неуверенный (%d/2). Задайте ещё один вопрос для записи нарушения.[/color]" % _fail_count
 	else:
 		status_note = "\n[color=#77ee99]Ученик уверенно объяснил логику своего кода.[/color]"
 
@@ -298,7 +366,8 @@ func _refresh_status_and_extra_btn() -> void:
 		var perm: Dictionary = session.check_extra_variant_permission(place)
 		can_extra = bool(perm.get("allowed", false))
 
-	_status_lbl.text = "Улик в Excel: %d · Неудачных ответов: %d" % [ev_count, _fail_count]
+	_status_lbl.text = "Доска почета: %d · Неудачных ответов: %d" % [ev_count, _fail_count]
+	_extra_btn.visible = can_extra
 	_extra_btn.disabled = not can_extra
 
 
@@ -413,11 +482,11 @@ func _build_ui() -> void:
 	yes_btn.pressed.connect(_on_accept_request)
 	p_btns.add_child(yes_btn)
 
-	var no_btn := Button.new()
-	no_btn.text = "[N] Не сейчас"
-	no_btn.focus_mode = Control.FOCUS_NONE
-	no_btn.pressed.connect(_on_decline_request)
-	p_btns.add_child(no_btn)
+	_no_btn = Button.new()
+	_no_btn.text = "[N] Отказать"
+	_no_btn.focus_mode = Control.FOCUS_NONE
+	_no_btn.pressed.connect(_on_decline_request)
+	p_btns.add_child(_no_btn)
 
 	# 2. Полноценное окно проверки работы.
 	_review_root = Control.new()
@@ -455,6 +524,11 @@ func _build_ui() -> void:
 	_header_lbl.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
 	main_v.add_child(_header_lbl)
 
+	_infractions_lbl = Label.new()
+	_infractions_lbl.add_theme_font_size_override("font_size", 12)
+	_infractions_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	main_v.add_child(_infractions_lbl)
+
 	var body_h := HBoxContainer.new()
 	body_h.add_theme_constant_override("separation", 16)
 	body_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -475,9 +549,16 @@ func _build_ui() -> void:
 	_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
 	left_v.add_child(_status_lbl)
 
+	_check_cond_btn = Button.new()
+	_check_cond_btn.text = "Проверить условие"
+	_check_cond_btn.custom_minimum_size = Vector2(340.0, 36.0)
+	_check_cond_btn.focus_mode = Control.FOCUS_NONE
+	_check_cond_btn.pressed.connect(_on_check_condition)
+	left_v.add_child(_check_cond_btn)
+
 	_gpt_btn = Button.new()
 	_gpt_btn.text = "Отправить скрин в ChatGPT за вопросами"
-	_gpt_btn.custom_minimum_size = Vector2(340.0, 38.0)
+	_gpt_btn.custom_minimum_size = Vector2(340.0, 36.0)
 	_gpt_btn.focus_mode = Control.FOCUS_NONE
 	_gpt_btn.pressed.connect(_on_send_to_gpt)
 	left_v.add_child(_gpt_btn)
@@ -520,12 +601,20 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 10)
 	main_v.add_child(footer)
 
-	var back_btn := Button.new()
-	back_btn.text = "Отправить доделывать"
-	back_btn.custom_minimum_size = Vector2(180.0, 36.0)
-	back_btn.focus_mode = Control.FOCUS_NONE
-	back_btn.pressed.connect(_on_send_back)
-	footer.add_child(back_btn)
+	_send_back_btn = Button.new()
+	_send_back_btn.text = "Отправить доделывать"
+	_send_back_btn.custom_minimum_size = Vector2(180.0, 36.0)
+	_send_back_btn.focus_mode = Control.FOCUS_NONE
+	_send_back_btn.pressed.connect(_on_send_back)
+	footer.add_child(_send_back_btn)
+
+	_blind_pass_btn = Button.new()
+	_blind_pass_btn.text = "Закрыть глаза и зачесть"
+	_blind_pass_btn.custom_minimum_size = Vector2(190.0, 36.0)
+	_blind_pass_btn.visible = false
+	_blind_pass_btn.focus_mode = Control.FOCUS_NONE
+	_blind_pass_btn.pressed.connect(_on_grade_pass)
+	footer.add_child(_blind_pass_btn)
 
 	_extra_btn = Button.new()
 	_extra_btn.text = "+ Доп. вариант"
@@ -534,9 +623,9 @@ func _build_ui() -> void:
 	_extra_btn.pressed.connect(_on_give_extra_variant)
 	footer.add_child(_extra_btn)
 
-	var pass_btn := Button.new()
-	pass_btn.text = "Зачесть работу"
-	pass_btn.custom_minimum_size = Vector2(160.0, 36.0)
-	pass_btn.focus_mode = Control.FOCUS_NONE
-	pass_btn.pressed.connect(_on_grade_pass)
-	footer.add_child(pass_btn)
+	_pass_btn = Button.new()
+	_pass_btn.text = "Зачесть работу"
+	_pass_btn.custom_minimum_size = Vector2(150.0, 36.0)
+	_pass_btn.focus_mode = Control.FOCUS_NONE
+	_pass_btn.pressed.connect(_on_grade_pass)
+	footer.add_child(_pass_btn)

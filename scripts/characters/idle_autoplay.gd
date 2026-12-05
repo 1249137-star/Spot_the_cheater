@@ -1,6 +1,7 @@
 extends Node3D
-## Запускает встроенную Idle-анимацию сидящего студента и поверх неё
-## опускает голову и правую руку под парту при списывании с телефона (левая остаётся на клавиатуре).
+## Запускает встроенную Idle-анимацию сидящего студента и поверх неё:
+## - при CHEAT_PHONE опускает голову и правую руку с телефоном под парту (левая на клавиатуре);
+## - при SLEEP опускает корпус и голову на парту (ученик спит).
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
@@ -13,12 +14,17 @@ var _skeleton: Skeleton3D = null
 var _manager: Node = null
 var _phone_node: Node3D = null
 var _phone_blend: float = 0.0
+var _sleep_blend: float = 0.0
 
+var _idx_spine: int = -1
+var _idx_chest: int = -1
 var _idx_neck: int = -1
 var _idx_head: int = -1
 var _idx_ua_r: int = -1
 var _idx_fa_r: int = -1
 
+var _rest_spine: Quaternion = Quaternion.IDENTITY
+var _rest_chest: Quaternion = Quaternion.IDENTITY
 var _rest_neck: Quaternion = Quaternion.IDENTITY
 var _rest_head: Quaternion = Quaternion.IDENTITY
 var _rest_ua_r: Quaternion = Quaternion.IDENTITY
@@ -47,7 +53,7 @@ func _ready() -> void:
 				if anim.length > 0.0:
 					player.seek(randf() * anim.length, true)
 
-	_setup_phone_rig()
+	_setup_skeleton_rig()
 
 
 func _process(delta: float) -> void:
@@ -59,12 +65,27 @@ func _process(delta: float) -> void:
 			return
 
 	var student = _manager.by_place(_place)
-	var is_phone: bool = student != null and int(student.state) == StudentStateScript.State.CHEAT_PHONE
-	var target_blend: float = 1.0 if is_phone else 0.0
-	_phone_blend = move_toward(_phone_blend, target_blend, delta * 4.0)
+	var st_val: int = int(student.state) if student != null else StudentStateScript.State.WORK
+	var is_phone: bool = student != null and st_val == StudentStateScript.State.CHEAT_PHONE
+	var is_sleep: bool = student != null and st_val == StudentStateScript.State.SLEEP
+
+	_phone_blend = move_toward(_phone_blend, 1.0 if is_phone else 0.0, delta * 4.0)
+	_sleep_blend = move_toward(_sleep_blend, 1.0 if is_sleep else 0.0, delta * 3.0)
 
 	if _phone_node != null:
-		_phone_node.visible = _phone_blend > 0.25
+		_phone_node.visible = _phone_blend > 0.25 and _sleep_blend < 0.2
+
+	if _sleep_blend > 0.001:
+		if _idx_spine >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_spine, _rest_spine * Quaternion(Vector3.RIGHT, deg_to_rad(24.0) * _sleep_blend))
+		if _idx_chest >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_chest, _rest_chest * Quaternion(Vector3.RIGHT, deg_to_rad(18.0) * _sleep_blend))
+		if _idx_neck >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_neck, _rest_neck * Quaternion(Vector3.RIGHT, deg_to_rad(18.0) * _sleep_blend))
+		if _idx_head >= 0:
+			var sleep_head := Quaternion(Vector3.RIGHT, deg_to_rad(22.0) * _sleep_blend) * Quaternion(Vector3.FORWARD, deg_to_rad(16.0) * _sleep_blend)
+			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * sleep_head)
+		return
 
 	if _phone_blend <= 0.001:
 		return
@@ -80,16 +101,22 @@ func _process(delta: float) -> void:
 		_skeleton.set_bone_pose_rotation(_idx_fa_r, _rest_fa_r.slerp(target_fa, _phone_blend))
 
 
-func _setup_phone_rig() -> void:
+func _setup_skeleton_rig() -> void:
 	_skeleton = _find_skeleton(self)
 	if _skeleton == null:
 		return
 
+	_idx_spine = _skeleton.find_bone("spine")
+	_idx_chest = _skeleton.find_bone("chest")
 	_idx_neck = _skeleton.find_bone("neck")
 	_idx_head = _skeleton.find_bone("head")
 	_idx_ua_r = _skeleton.find_bone("upper_arm.R")
 	_idx_fa_r = _skeleton.find_bone("forearm.R")
 
+	if _idx_spine >= 0:
+		_rest_spine = _skeleton.get_bone_rest(_idx_spine).basis.get_rotation_quaternion()
+	if _idx_chest >= 0:
+		_rest_chest = _skeleton.get_bone_rest(_idx_chest).basis.get_rotation_quaternion()
 	if _idx_neck >= 0:
 		_rest_neck = _skeleton.get_bone_rest(_idx_neck).basis.get_rotation_quaternion()
 	if _idx_head >= 0:

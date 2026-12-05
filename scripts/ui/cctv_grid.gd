@@ -18,7 +18,6 @@ const COL_TEXT := Color(0.12, 0.12, 0.14)
 
 var _selected_idx: int = 0
 var _single_view: bool = false
-var _blocked: Dictionary = {}
 
 var _cards: Array[PanelContainer] = []
 var _card_textures: Array[TextureRect] = []
@@ -31,7 +30,6 @@ var _single_tex: TextureRect = null
 
 var _btn_monitor: Button = null
 var _btn_view: Button = null
-var _btn_lock: Button = null
 var _btn_shot: Button = null
 var _status_lbl: Label = null
 
@@ -105,10 +103,6 @@ func _build_ui() -> void:
 	_btn_view = _make_tool_btn("Удалённый просмотр")
 	_btn_view.pressed.connect(_on_view_pressed)
 	hbox.add_child(_btn_view)
-
-	_btn_lock = _make_tool_btn("Заблокировать")
-	_btn_lock.pressed.connect(_on_lock_pressed)
-	hbox.add_child(_btn_lock)
 
 	_btn_shot = _make_tool_btn("Скрин → в GPT")
 	_btn_shot.pressed.connect(_on_shot_pressed)
@@ -248,7 +242,6 @@ func _on_card_gui_input(event: InputEvent, idx: int) -> void:
 func _refresh_selection() -> void:
 	var info := STUDENTS[_selected_idx]
 	var place: String = info["place"]
-	var is_locked: bool = _blocked.get(place, false)
 
 	for i in range(_cards.size()):
 		var st := StyleBoxFlat.new()
@@ -261,7 +254,6 @@ func _refresh_selection() -> void:
 			st.set_border_width_all(1)
 		_cards[i].add_theme_stylebox_override("panel", st)
 
-	_btn_lock.text = "Разблокировать" if is_locked else "Заблокировать"
 	_status_lbl.text = "Выбран: %s (%s)" % [info["name"], place]
 
 	if _single_view:
@@ -283,18 +275,6 @@ func _on_view_pressed() -> void:
 	_refresh_selection()
 
 
-func _on_lock_pressed() -> void:
-	var place: String = STUDENTS[_selected_idx]["place"]
-	var next_state := not bool(_blocked.get(place, false))
-	_blocked[place] = next_state
-
-	var sim := _get_screens_sim()
-	if sim != null and sim.has_method("set_locked"):
-		sim.set_locked(place, next_state)
-
-	_refresh_selection()
-
-
 func _on_shot_pressed() -> void:
 	var info := STUDENTS[_selected_idx]
 	var place: String = info["place"]
@@ -308,7 +288,3 @@ func _on_shot_pressed() -> void:
 			snapshot = ImageTexture.create_from_image(img)
 
 	screenshot_to_gpt.emit(place, student_name, snapshot)
-
-
-func is_place_blocked(place: String) -> bool:
-	return bool(_blocked.get(place, false))
