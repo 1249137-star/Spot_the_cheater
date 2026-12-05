@@ -5,23 +5,9 @@ extends Control
 
 signal screenshot_to_gpt(place: String, student_name: String, tex: Texture2D)
 
-const STUDENTS: Array[Dictionary] = [
-	{"place": "T1", "name": "Аня К."},
-	{"place": "T3", "name": "Марк Т."},
-	{"place": "L1", "name": "Лиза В."},
-	{"place": "L2", "name": "Дима С."},
-	{"place": "L3", "name": "Настя Р."},
-	{"place": "L4", "name": "Артём Ж."},
-	{"place": "R1", "name": "Соня Л."},
-	{"place": "R2", "name": "Кирилл П."},
-	{"place": "R3", "name": "Вера М."},
-	{"place": "R4", "name": "Егор Н."},
-	{"place": "C1", "name": "Полина Г."},
-	{"place": "C2", "name": "Тимур А."},
-	{"place": "C3", "name": "Даша Ф."},
-	{"place": "C4", "name": "Максим И."},
-	{"place": "C5", "name": "Оля Ш."},
-]
+const StudentRegistry = preload("res://scripts/students/student_registry.gd")
+
+var STUDENTS: Array[Dictionary] = []
 
 const COL_TOOLBAR := Color(0.88, 0.89, 0.90)
 const COL_BG := Color(0.94, 0.94, 0.95)
@@ -51,6 +37,7 @@ var _status_lbl: Label = null
 
 
 func _ready() -> void:
+	STUDENTS = StudentRegistry.all()
 	for child in get_children():
 		child.queue_free()
 
