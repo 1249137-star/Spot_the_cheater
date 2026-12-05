@@ -50,7 +50,9 @@ func _get_manager():
 
 
 func _setup_screens() -> void:
-	var root := get_tree().current_scene
+	var root: Node = get_tree().current_scene
+	if root == null and get_parent() != null:
+		root = get_parent().get_parent()
 	if root == null:
 		return
 
@@ -553,32 +555,24 @@ func _overlay_label(parent: Control, text: String, x: float, y: float, w: float,
 	return label
 
 
+const Win10BootScript = preload("res://scripts/ui/win10_boot_screen.gd")
+
+
 func _make_off_overlay(parent: Control) -> ColorRect:
-	return _make_overlay(parent, Color(0.015, 0.015, 0.02))
+	return _make_overlay(parent, Color(0.0, 0.0, 0.0, 1.0))
 
 
 func _make_boot_overlay(parent: Control) -> ColorRect:
-	var bg := _make_overlay(parent, Color(0.02, 0.025, 0.035))
-	var logo_color := Color(0.18, 0.62, 0.95)
-	for r in range(2):
-		for c in range(2):
-			var sq := ColorRect.new()
-			sq.color = logo_color
-			sq.position = Vector2(216 + c * 25, 72 + r * 25)
-			sq.size = Vector2(21, 21)
-			bg.add_child(sq)
-	var lbl := _overlay_label(bg, "Загрузка Windows...", 0, 148, 480, 26, 13, Color(0.85, 0.88, 0.92))
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bg := _make_overlay(parent, Color(0.0, 0.0, 0.0, 1.0))
+	var win_boot := Win10BootScript.new()
+	win_boot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(win_boot)
 	return bg
 
 
 func _make_boot_fail_overlay(parent: Control) -> ColorRect:
-	var bg := _make_overlay(parent, Color(0.06, 0.24, 0.48))
-	var t1 := _overlay_label(bg, "Подготовка Windows (не выключайте ПК)...", 30, 96, 420, 48, 14, Color(0.95, 0.97, 1.0))
-	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var t2 := _overlay_label(bg, "Профиль не загрузился", 30, 150, 420, 24, 12, Color(0.75, 0.86, 0.98))
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return bg
+	# Если ПК на уроке не включился/сломан, экран остаётся просто чёрным.
+	return _make_overlay(parent, Color(0.0, 0.0, 0.0, 1.0))
 
 
 func _make_ide_loading_overlay(parent: Control, student_name: String) -> Dictionary:
@@ -615,23 +609,30 @@ func _make_desktop_overlay(parent: Control, student_name: String) -> ColorRect:
 		wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg.add_child(wall)
 
+	var badge := ColorRect.new()
+	badge.color = Color(0.04, 0.05, 0.08, 0.78)
+	badge.position = Vector2(10, 14)
+	badge.size = Vector2(88, 66)
+	bg.add_child(badge)
+
 	var icon := ColorRect.new()
-	icon.color = Color(0.36, 0.18, 0.65, 0.95)
-	icon.position = Vector2(18, 18)
-	icon.size = Vector2(36, 36)
+	icon.color = Color(0.36, 0.18, 0.65, 0.98)
+	icon.position = Vector2(36, 20)
+	icon.size = Vector2(36, 34)
 	bg.add_child(icon)
-	_overlay_label(bg, "VS", 22, 23, 30, 24, 16, Color.WHITE)
-	_overlay_label(bg, "Visual Studio", 10, 56, 84, 18, 10, Color.WHITE)
+	_overlay_label(bg, "VS", 42, 24, 30, 24, 16, Color.WHITE)
+	var vs_lbl := _overlay_label(bg, "Visual Studio", 12, 57, 84, 18, 10, Color.WHITE)
+	vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	var taskbar := ColorRect.new()
-	taskbar.color = Color(0.05, 0.05, 0.07, 0.94)
+	taskbar.color = Color(0.05, 0.05, 0.07, 0.96)
 	taskbar.anchor_top = 1.0
 	taskbar.anchor_right = 1.0
 	taskbar.anchor_bottom = 1.0
-	taskbar.offset_top = -22.0
+	taskbar.offset_top = -24.0
 	bg.add_child(taskbar)
 
-	_overlay_label(bg, "Запуск среды разработки... (%s)" % student_name, 14, 250, 440, 18, 11, Color(0.88, 0.92, 0.96))
+	_overlay_label(bg, "Запуск среды разработки... (%s)" % student_name, 14, 249, 440, 18, 11, Color(0.92, 0.95, 0.98))
 	return bg
 
 

@@ -77,9 +77,9 @@ func _process(_delta: float) -> void:
 		student.variant, int(student.lab_target), evidence_count, extra_suffix
 	]
 	if int(student.state) == StudentStateScript.State.SLEEP:
-		action_label.text = "[E] Разбудить   [F] на Доску почета   [V] + вариант"
+		action_label.text = "[E] Разбудить   [V] + вариант"
 	else:
-		action_label.text = "[F] на Доску почета     [V] + вариант"
+		action_label.text = "[V] + вариант"
 	visible = true
 
 
@@ -99,10 +99,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if place.is_empty():
 		return
 
-	if event.physical_keycode == KEY_F:
-		_open_note(place)
-		get_viewport().set_input_as_handled()
-	elif event.physical_keycode == KEY_V:
+	if event.physical_keycode == KEY_V:
 		_open_variant(place)
 		get_viewport().set_input_as_handled()
 
@@ -119,10 +116,6 @@ func _aimed_place() -> String:
 	return ""
 
 
-func _open_note(place: String) -> void:
-	_open_dialog(place, DIALOG_EVIDENCE)
-
-
 func _open_variant(place: String) -> void:
 	var session := get_tree().get_first_node_in_group("game_session")
 	if session != null and session.has_method("check_extra_variant_permission"):
@@ -130,7 +123,7 @@ func _open_variant(place: String) -> void:
 		if not bool(perm.get("allowed", false)):
 			var fb := get_tree().get_first_node_in_group("action_feedback")
 			if fb != null and fb.has_method("show_toast"):
-				fb.show_toast("Нельзя выдать доп. вариант без записи на Доске почета!", "warn", 2.5)
+				fb.show_toast("Нельзя выдать доп. вариант без нарушения!", "warn", 2.5)
 			return
 	_open_dialog(place, DIALOG_VARIANT)
 

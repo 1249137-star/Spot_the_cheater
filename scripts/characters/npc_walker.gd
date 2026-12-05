@@ -321,26 +321,32 @@ static func build_entry_route(classroom: Node3D, place: String, door_pos: Vector
 static func build_desk_to_point_route(classroom: Node3D, place: String, target_pos: Vector3) -> Array[Vector3]:
 	var desk_pos := get_desk_pos(classroom, place)
 	var seat_pos := get_seat_pos(classroom, place)
-	var front_z: float = 1.30
 	var route: Array[Vector3] = [seat_pos]
 
-	if place.begins_with("L"):
-		route.append(Vector3(-2.45, 0.0, desk_pos.z))
-		route.append(Vector3(-2.45, 0.0, front_z))
-	elif place.begins_with("R"):
-		route.append(Vector3(2.45, 0.0, desk_pos.z))
-		route.append(Vector3(2.45, 0.0, front_z))
+	# Определяем свободный вертикальный коридор у старта (-2.45 слева или +2.45 справа)
+	var start_aisle: float = -2.45
+	var start_z: float = desk_pos.z
+	if place.begins_with("R"):
+		start_aisle = 2.45
 	elif place.begins_with("T"):
-		var aisle_x: float = -2.45 if desk_pos.x < 0.0 else 2.45
+		start_aisle = -2.45 if desk_pos.x < 0.0 else 2.45
+		start_z = -3.85
 		route.append(Vector3(desk_pos.x, 0.0, -3.85))
-		route.append(Vector3(aisle_x, 0.0, -3.85))
-		route.append(Vector3(aisle_x, 0.0, front_z))
-	else:
-		var aisle_x: float = 2.45 if desk_pos.x > 0.0 else -2.45
-		route.append(Vector3(aisle_x, 0.0, desk_pos.z))
-		route.append(Vector3(aisle_x, 0.0, front_z))
+	elif not place.begins_with("L"):
+		# Центральные парты C1..C6 выходят к ближайшему боковому проходу
+		start_aisle = 2.45 if desk_pos.x > 0.0 else -2.45
 
-	route.append(Vector3(target_pos.x, 0.0, front_z))
+	route.append(Vector3(start_aisle, 0.0, start_z))
+
+	# Свободный коридор у целевой точки (справа +2.45 или слева -2.45 от учительского стола)
+	var target_aisle: float = 2.45 if target_pos.x >= 0.0 else -2.45
+	if absf(start_aisle - target_aisle) > 0.5:
+		# Переходим с одного прохода на другой через передний (-3.85) или задний (+3.35) коридор, не режа парты C и стол учителя
+		var cross_z: float = -3.85 if start_z < -1.0 else 3.35
+		route.append(Vector3(start_aisle, 0.0, cross_z))
+		route.append(Vector3(target_aisle, 0.0, cross_z))
+
+	route.append(Vector3(target_aisle, 0.0, target_pos.z))
 	route.append(Vector3(target_pos.x, 0.0, target_pos.z))
 	return route
 

@@ -20,6 +20,7 @@ const VoiceManagerScript = preload("res://scripts/core/voice_manager.gd")
 signal session_started
 signal time_changed(seconds_left: float)
 signal session_finished
+signal lab_published_changed(published: bool)
 
 @export var duration_seconds: float = 300.0
 @export var auto_start: bool = true
@@ -30,6 +31,7 @@ var time_left: float = 0.0
 var running: bool = false
 var finished: bool = false
 var lesson_started: bool = false
+var lab_published: bool = false
 var lesson_elapsed: float = 0.0
 var cutscene_active: bool = false
 var student_manager = null
@@ -87,6 +89,7 @@ func _ready() -> void:
 
 func _prepare_empty_classroom(show_toast: bool = true) -> void:
 	lesson_started = false
+	lab_published = false
 	running = false
 	_set_classroom_students_visible(false)
 	_set_screens_powered(false)
@@ -135,6 +138,8 @@ func begin_lesson_with_fade(preset: String = "normal") -> void:
 		_screens_sim.configure_for_difficulty(preset, is_tut)
 
 	lesson_started = true
+	lab_published = false
+	lab_published_changed.emit(false)
 	lesson_elapsed = 0.0
 	cutscene_active = false
 	for pc in get_tree().get_nodes_in_group("pc_desktop"):
@@ -169,7 +174,17 @@ func begin_lesson_with_fade(preset: String = "normal") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	if _action_feedback != null:
-		_action_feedback.show_toast("Урок начался! Ученики заходят и включают ПК", "good", 4.0)
+		_action_feedback.show_toast("Ученики заходят! Соберите и проверьте телефоны, затем отправьте ЛР в Google Класс", "good", 4.5)
+
+
+func publish_lab_assignment() -> bool:
+	if not lesson_started or lab_published:
+		return false
+	lab_published = true
+	lab_published_changed.emit(true)
+	if _action_feedback != null:
+		_action_feedback.show_toast("Лабораторная отправлена в Google Класс! Время пары пошло!", "good", 4.0)
+	return true
 
 
 func _assign_student_greetings() -> void:
@@ -225,6 +240,9 @@ func check_extra_variant_permission(place: String) -> Dictionary:
 	if int(student.state) == StudentStateScript.State.SLEEP:
 		return {"allowed": true, "reason": "sleep"}
 
+	if int(student.state) == StudentStateScript.State.CHEAT_PHONE:
+		return {"allowed": true, "reason": "phone_cheat"}
+
 	return {"allowed": false, "reason": "no_evidence"}
 
 
@@ -240,6 +258,10 @@ func consume_extra_variant_permission(place: String, reason: String) -> void:
 		student.evidence_variants_given += 1
 	elif reason == "sleep":
 		student.wake_up()
+	elif reason == "phone_cheat":
+		student.evidence_variants_given += 1
+		if evidence_store != null:
+			evidence_store.add(place, "phone", time_left, null, "Списывал со второго телефона", "observation")
 
 
 func get_student_infractions(place: String) -> Array[String]:
@@ -472,6 +494,25 @@ func _setup_world_props_and_dialogs() -> void:
 	_cheater_markers = CheaterMarkersScript.new()
 	_cheater_markers.name = "CheaterMarkers"
 	host.add_child.call_deferred(_cheater_markers)
+	_setup_board_text.call_deferred()
+
+
+func _setup_board_text() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var board_face := host.find_child("BoardFace", true, false) as Node3D
+	if board_face == null or board_face.get_node_or_null("BoardTrpoText") != null:
+		return
+	var lbl := Label3D.new()
+	lbl.name = "BoardTrpoText"
+	lbl.text = "ТРПО · Группа ПО-2409\nЛабораторная работа N 23: Паттерны проектирования\nПорождающие: Singleton, Factory Method, Builder\nСтруктурные: Adapter, Decorator, Facade\nПринципы SOLID и архитектура в Google Класс"
+	lbl.font_size = 34
+	lbl.pixel_size = 0.0042
+	lbl.outline_size = 0
+	lbl.modulate = Color(0.08, 0.22, 0.46, 0.96)
+	lbl.position = Vector3(0.0, 0.02, 0.015)
+	board_face.add_child(lbl)
 
 
 func _setup_evidence_store() -> void:
@@ -563,6 +604,12 @@ func reset_session() -> void:
 
 func _process(delta: float) -> void:
 	if not running:
+		return
+
+	var is_tut: bool = student_manager != null and bool(student_manager.tutorial_mode)
+	if not lab_published and not is_tut:
+		if not get_tree().paused:
+			lesson_elapsed += delta
 		return
 
 	var sim_dt := delta
@@ -669,7 +716,7 @@ func _start_lab_check_for(student) -> void:
 	walker.setup_model(NpcWalkerScript.model_for_place(place), "%s (%s)" % [str(student.name), place])
 	_active_lab_walker = walker
 
-	var route_to: Array[Vector3] = NpcWalkerScript.build_desk_to_point_route(classroom, place, Vector3(-0.55, 0.0, 1.38))
+	var route_to: Array[Vector3] = NpcWalkerScript.build_desk_to_point_route(classroom, place, Vector3(-1.55, 0.0, 1.92))
 	await walker.walk_route(route_to, 1.95)
 
 	if finished or not is_inside_tree() or _active_lab_student != student:
@@ -700,7 +747,7 @@ func _on_lab_check_resolved(student, accepted: bool) -> void:
 		var classroom := get_parent().get_node_or_null("Classroom") as Node3D
 		if is_instance_valid(walker):
 			var route_back := NpcWalkerScript.reverse_route(
-				NpcWalkerScript.build_desk_to_point_route(classroom, place, Vector3(-0.55, 0.0, 1.38))
+				NpcWalkerScript.build_desk_to_point_route(classroom, place, Vector3(-1.55, 0.0, 1.92))
 			)
 			_return_lab_walker(walker, classroom, place, route_back)
 		else:
@@ -864,7 +911,7 @@ func _build_loss_tips(culprit) -> Array:
 		_:
 			return [
 				"Регулярно открывайте Veyon Master (клавиша C), чтобы вовремя замечать окна браузера и ChatGPT.",
-				"Создавайте улику (F или Скрин в GPT) и выдавайте дополнительный вариант (V), чтобы очистить списанный прогресс.",
+				"Сделайте скриншот из Veyon в ChatGPT (или нажмите V у парты при телефоне), чтобы обнулить списанный прогресс.",
 			]
 
 
