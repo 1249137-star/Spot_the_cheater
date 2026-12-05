@@ -19,6 +19,7 @@ var _fullscreen_check: CheckBox = null
 
 
 func _ready() -> void:
+	add_to_group("pause_menu")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	_apply_style()
@@ -32,6 +33,12 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
+		var tut := get_tree().get_first_node_in_group("tutorial_phone")
+		if tut != null and bool(tut.get("is_open")):
+			return
+		var prep := get_tree().get_first_node_in_group("prep_overlay")
+		if prep != null and bool(prep.get("is_open")):
+			return
 		if get_tree().paused:
 			_resume()
 		else:
@@ -108,8 +115,16 @@ func _apply_style() -> void:
 		btn.add_theme_font_size_override("font_size", 18)
 
 
+func open_pause() -> void:
+	if not get_tree().paused:
+		_pause()
+
+
 func _pause() -> void:
 	get_tree().paused = true
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("set_paused"):
+		session.set_paused(true)
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main_vbox.visible = true
@@ -133,8 +148,15 @@ func _resume() -> void:
 	await tw.finished
 
 	get_tree().paused = false
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("set_paused"):
+		session.set_paused(false)
 	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if overlay != null and bool(overlay.get("is_open")):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _on_play_pressed() -> void:
@@ -201,6 +223,55 @@ func _build_settings_panel() -> void:
 	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	_settings_box.add_child(_fullscreen_check)
 
+	var sep := HSeparator.new()
+	_settings_box.add_child(sep)
+
+	var debug_lbl := Label.new()
+	debug_lbl.text = "  Отладка (временно):"
+	debug_lbl.add_theme_font_size_override("font_size", 14)
+	debug_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
+	_settings_box.add_child(debug_lbl)
+
+	var time_row := HBoxContainer.new()
+	time_row.add_theme_constant_override("separation", 8)
+	_settings_box.add_child(time_row)
+
+	var skip_btn := Button.new()
+	skip_btn.text = "Промотать -60 сек"
+	skip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skip_btn.custom_minimum_size = Vector2(0, 38)
+	skip_btn.focus_mode = Control.FOCUS_NONE
+	skip_btn.pressed.connect(_on_debug_skip_60)
+	time_row.add_child(skip_btn)
+
+	var near_end_btn := Button.new()
+	near_end_btn.text = "До конца (0:05)"
+	near_end_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	near_end_btn.custom_minimum_size = Vector2(0, 38)
+	near_end_btn.focus_mode = Control.FOCUS_NONE
+	near_end_btn.pressed.connect(_on_debug_near_end)
+	time_row.add_child(near_end_btn)
+
+	var result_row := HBoxContainer.new()
+	result_row.add_theme_constant_override("separation", 8)
+	_settings_box.add_child(result_row)
+
+	var win_btn := Button.new()
+	win_btn.text = "Тест: Победа"
+	win_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	win_btn.custom_minimum_size = Vector2(0, 38)
+	win_btn.focus_mode = Control.FOCUS_NONE
+	win_btn.pressed.connect(_on_debug_force_result.bind(true))
+	result_row.add_child(win_btn)
+
+	var lose_btn := Button.new()
+	lose_btn.text = "Тест: Поражение"
+	lose_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lose_btn.custom_minimum_size = Vector2(0, 38)
+	lose_btn.focus_mode = Control.FOCUS_NONE
+	lose_btn.pressed.connect(_on_debug_force_result.bind(false))
+	result_row.add_child(lose_btn)
+
 	var back_btn := Button.new()
 	back_btn.text = "Назад"
 	back_btn.custom_minimum_size = Vector2(0, 50)
@@ -233,3 +304,26 @@ func _on_fullscreen_toggled(pressed: bool) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func _on_debug_skip_60() -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("debug_skip_time"):
+		session.debug_skip_time(60.0)
+	_resume()
+
+
+func _on_debug_near_end() -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("debug_set_time_left"):
+		session.debug_set_time_left(5.0)
+	_resume()
+
+
+func _on_debug_force_result(win: bool) -> void:
+	get_tree().paused = false
+	visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("debug_force_result"):
+		session.debug_force_result(win)

@@ -16,8 +16,13 @@ const DESKTOP_SIZE := Vector2(800, 480)
 @onready var desktop: Control = $Root/Frame/DesktopHolder/Desktop
 
 var is_open: bool = false
+var pc_powered_on: bool = false
 
 var _player: Node = null
+var _pc_booting: bool = false
+var _power_overlay: ColorRect = null
+var _power_btn: Button = null
+var _boot_lbl: Label = null
 
 
 func _ready() -> void:
@@ -27,6 +32,7 @@ func _ready() -> void:
 	dim.gui_input.connect(_on_dim_gui_input)
 	desktop.app_changed.connect(_on_desktop_app_changed)
 	frame.resized.connect(_fit_desktop)
+	_build_power_overlay()
 	_fit_desktop.call_deferred()
 
 
@@ -61,6 +67,8 @@ func open() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_fit_desktop()
 	_sync_from_monitor()
+	if _power_overlay != null:
+		_power_overlay.visible = not pc_powered_on
 
 	if _player != null and _player.has_method("set_controls_enabled"):
 		_player.set_controls_enabled(false)
@@ -121,3 +129,55 @@ func _on_desktop_app_changed(app: String) -> void:
 func _on_dim_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		close()
+
+
+func _build_power_overlay() -> void:
+	_power_overlay = ColorRect.new()
+	_power_overlay.color = Color(0.025, 0.03, 0.045, 1.0)
+	_power_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_power_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_power_overlay.visible = not pc_powered_on
+	frame.add_child(_power_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_power_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 16)
+	center.add_child(vbox)
+
+	_boot_lbl = Label.new()
+	_boot_lbl.text = "Компьютер преподавателя выключен"
+	_boot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boot_lbl.add_theme_font_size_override("font_size", 18)
+	_boot_lbl.add_theme_color_override("font_color", Color(0.85, 0.9, 0.96))
+	vbox.add_child(_boot_lbl)
+
+	_power_btn = Button.new()
+	_power_btn.text = "Включить ПК"
+	_power_btn.custom_minimum_size = Vector2(220.0, 52.0)
+	_power_btn.focus_mode = Control.FOCUS_NONE
+	_power_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_power_btn.pressed.connect(_on_power_btn_pressed)
+	vbox.add_child(_power_btn)
+
+
+func _on_power_btn_pressed() -> void:
+	if pc_powered_on or _pc_booting:
+		return
+	_pc_booting = true
+	_power_btn.visible = false
+	_boot_lbl.text = "Загрузка Windows..."
+	if UiFx != null:
+		UiFx.play_click()
+
+	await get_tree().create_timer(2.0, true).timeout
+	if not is_inside_tree():
+		return
+	_pc_booting = false
+	pc_powered_on = true
+	if _power_overlay != null:
+		_power_overlay.visible = false
+	if UiFx != null:
+		UiFx.play_click()

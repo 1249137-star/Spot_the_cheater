@@ -10,10 +10,8 @@ const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const APP_NONE := "none"
 const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
-const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Статус"]
-const EXCEL_STATUSES: PackedStringArray = [
-	"работает", "зач", "отч", "списал?", "не сдал", "доп. работа"
-]
+const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Доска почета"]
+const BOARD_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Причина", "Детали"]
 
 const EX_GREEN := Color(0.129, 0.451, 0.275)
 const EX_RIBBON := Color(0.953, 0.949, 0.945)
@@ -51,14 +49,16 @@ var _excel_grid: GridContainer = null
 var _excel_formula_lbl: Label = null
 var _excel_info_lbl: Label = null
 var _extra_btn: Button = null
-var _status_btn: Button = null
+var _preset_btn: OptionButton = null
+var _shuffle_btn: Button = null
+var _start_lesson_btn: Button = null
+var _lesson_started: bool = false
 var _excel_cells: Dictionary = {}
+var _excel_sheet: int = 0
+var _sheet_journal_btn: Button = null
+var _sheet_board_btn: Button = null
 var _variant_editor: LineEdit = null
 var _variant_edit_row: int = -1
-var _status_dim: ColorRect = null
-var _status_panel: PanelContainer = null
-var _status_title: Label = null
-var _status_row: int = -1
 
 var _gpt_scroll: ScrollContainer = null
 var _gpt_box: VBoxContainer = null
@@ -71,6 +71,7 @@ var _start_menu: Panel = null
 
 
 func _ready() -> void:
+	add_to_group("pc_desktop")
 	windows = {
 		"cctv": $CCTVWindow,
 		"excel": $ExcelWindow,
@@ -107,6 +108,15 @@ func _ready() -> void:
 	if feed != null and feed.has_signal("screenshot_to_gpt"):
 		feed.screenshot_to_gpt.connect(_on_veyon_screenshot_to_gpt)
 
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		if bus.has_signal("variant_changed"):
+			bus.variant_changed.connect(_on_bus_variant_changed)
+		if bus.has_signal("evidence_added"):
+			bus.evidence_added.connect(_on_bus_evidence_added)
+		if bus.has_signal("sanction_applied"):
+			bus.sanction_applied.connect(func(_p: String, _k: String, _ok: bool, _r: String) -> void: refresh_excel_state())
+
 	if UiFx != null:
 		UiFx.bind_controls(self)
 
@@ -130,13 +140,16 @@ func apply_app(app: String) -> void:
 	if _start_menu != null:
 		_start_menu.visible = false
 
+	if active_app == "excel":
+		refresh_excel_state()
+
 
 # --- РАБОЧИЙ СТОЛ И ПАНЕЛЬ ЗАДАЧ WINDOWS 10 ---
 
 func _style_windows10_desktop() -> void:
 	$TopBar.visible = false
 
-	var wp_tex := load("res://assets/ui/win10_wallpaper.png") as Texture2D
+	var wp_tex := load("res://assets/ui/carpet_wallpaper.jpg") as Texture2D
 	if wp_tex != null:
 		$Wallpaper.texture = wp_tex
 
@@ -526,7 +539,7 @@ func _setup_excel_ui() -> void:
 	sheet.offset_left = 8.0
 	sheet.offset_top = 62.0
 	sheet.offset_right = 772.0
-	sheet.offset_bottom = 382.0
+	sheet.offset_bottom = 358.0
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -539,6 +552,31 @@ func _setup_excel_ui() -> void:
 	_excel_grid.add_theme_constant_override("h_separation", 0)
 	_excel_grid.add_theme_constant_override("v_separation", 0)
 	scroll.add_child(_excel_grid)
+
+	var sheet_tabs := HBoxContainer.new()
+	sheet_tabs.offset_left = 8.0
+	sheet_tabs.offset_top = 360.0
+	sheet_tabs.offset_right = 420.0
+	sheet_tabs.offset_bottom = 382.0
+	sheet_tabs.add_theme_constant_override("separation", 4)
+	win.add_child(sheet_tabs)
+
+	_sheet_journal_btn = Button.new()
+	_sheet_journal_btn.text = "Лист 1: Журнал"
+	_sheet_journal_btn.focus_mode = Control.FOCUS_NONE
+	_sheet_journal_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sheet_journal_btn.add_theme_font_size_override("font_size", 11)
+	_sheet_journal_btn.pressed.connect(_switch_excel_sheet.bind(0))
+	sheet_tabs.add_child(_sheet_journal_btn)
+
+	_sheet_board_btn = Button.new()
+	_sheet_board_btn.text = "Лист 2: Доска почета"
+	_sheet_board_btn.focus_mode = Control.FOCUS_NONE
+	_sheet_board_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sheet_board_btn.add_theme_font_size_override("font_size", 11)
+	_sheet_board_btn.pressed.connect(_switch_excel_sheet.bind(1))
+	sheet_tabs.add_child(_sheet_board_btn)
+	_update_sheet_tabs_style()
 
 	var bottom_bg := ColorRect.new()
 	bottom_bg.color = EX_RIBBON
@@ -557,10 +595,10 @@ func _setup_excel_ui() -> void:
 	win.add_child(footer)
 
 	_excel_info_lbl = Label.new()
-	_excel_info_lbl.text = "Выберите строку ученика"
+	_excel_info_lbl.text = "Настройте варианты и сложность, затем Начать урок"
 	_excel_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_excel_info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_excel_info_lbl.add_theme_font_size_override("font_size", 12)
+	_excel_info_lbl.add_theme_font_size_override("font_size", 11)
 	_excel_info_lbl.add_theme_color_override("font_color", EX_BLACK)
 	footer.add_child(_excel_info_lbl)
 
@@ -572,21 +610,45 @@ func _setup_excel_ui() -> void:
 	btn_st.content_margin_left = 10.0
 	btn_st.content_margin_right = 10.0
 
-	_status_btn = Button.new()
-	_status_btn.text = "Статус ▾"
-	_status_btn.disabled = true
-	_status_btn.focus_mode = Control.FOCUS_NONE
-	_status_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_status_btn.add_theme_stylebox_override("normal", btn_st)
-	_status_btn.add_theme_stylebox_override("disabled", btn_st)
-	_status_btn.add_theme_color_override("font_color", EX_BLACK)
-	_status_btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.55, 0.55))
-	_status_btn.pressed.connect(_open_status_chooser_for_selected)
-	footer.add_child(_status_btn)
+	_preset_btn = OptionButton.new()
+	_preset_btn.add_item("Спокойно", 0)
+	_preset_btn.add_item("Обычно", 1)
+	_preset_btn.add_item("Жёстко", 2)
+	_preset_btn.selected = 1
+	_preset_btn.focus_mode = Control.FOCUS_NONE
+	_preset_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	footer.add_child(_preset_btn)
+
+	_shuffle_btn = Button.new()
+	_shuffle_btn.text = "Случайно"
+	_shuffle_btn.focus_mode = Control.FOCUS_NONE
+	_shuffle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_shuffle_btn.add_theme_stylebox_override("normal", btn_st)
+	_shuffle_btn.add_theme_color_override("font_color", EX_BLACK)
+	_shuffle_btn.pressed.connect(_on_shuffle_variants_pressed)
+	footer.add_child(_shuffle_btn)
+
+	var start_st := StyleBoxFlat.new()
+	start_st.bg_color = EX_GREEN
+	start_st.border_color = EX_GREEN
+	start_st.set_border_width_all(1)
+	start_st.set_corner_radius_all(3)
+	start_st.content_margin_left = 12.0
+	start_st.content_margin_right = 12.0
+
+	_start_lesson_btn = Button.new()
+	_start_lesson_btn.text = "Начать урок"
+	_start_lesson_btn.focus_mode = Control.FOCUS_NONE
+	_start_lesson_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_start_lesson_btn.add_theme_stylebox_override("normal", start_st)
+	_start_lesson_btn.add_theme_color_override("font_color", EX_WHITE)
+	_start_lesson_btn.pressed.connect(_on_start_lesson_pressed)
+	footer.add_child(_start_lesson_btn)
 
 	_extra_btn = Button.new()
 	_extra_btn.text = "+ Доп. вариант"
 	_extra_btn.disabled = true
+	_extra_btn.visible = false
 	_extra_btn.focus_mode = Control.FOCUS_NONE
 	_extra_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_extra_btn.add_theme_stylebox_override("normal", btn_st)
@@ -596,8 +658,24 @@ func _setup_excel_ui() -> void:
 	_extra_btn.pressed.connect(_on_add_extra_variant)
 	footer.add_child(_extra_btn)
 
-	_build_status_chooser(win)
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and bool(session.get("lesson_started")):
+		set_lesson_started(true)
 	_rebuild_excel_rows()
+
+
+func set_lesson_started(started: bool) -> void:
+	_lesson_started = started
+	if _preset_btn != null:
+		_preset_btn.visible = not started
+	if _shuffle_btn != null:
+		_shuffle_btn.visible = not started
+	if _start_lesson_btn != null:
+		_start_lesson_btn.visible = not started
+	if _extra_btn != null:
+		_extra_btn.visible = started
+	if _excel_info_lbl != null:
+		_excel_info_lbl.text = "Выберите ученика для + Доп. варианта или просмотра Доски почета" if started else "Настройте варианты и сложность, затем Начать урок"
 
 
 func _build_excel_rows() -> Array:
@@ -609,10 +687,81 @@ func _build_excel_rows() -> Array:
 			str(student.get("place", "")),
 			str(student.get("name", "")),
 			str(student.get("variant", 0)),
-			str(student.get("status", "работает")),
+			"0",
 		])
 		index += 1
 	return rows
+
+
+func get_excel_sheet() -> int:
+	return _excel_sheet
+
+
+func _switch_excel_sheet(sheet_idx: int) -> void:
+	_excel_sheet = sheet_idx
+	if _variant_editor != null:
+		_cancel_variant_edit()
+	_update_sheet_tabs_style()
+	refresh_excel_state()
+
+
+func _update_sheet_tabs_style() -> void:
+	var active_st := StyleBoxFlat.new()
+	active_st.bg_color = EX_WHITE
+	active_st.border_color = EX_GREEN
+	active_st.border_width_bottom = 2
+	active_st.content_margin_left = 10.0
+	active_st.content_margin_right = 10.0
+
+	var idle_st := StyleBoxFlat.new()
+	idle_st.bg_color = EX_HEAD_BG
+	idle_st.border_color = EX_GRID
+	idle_st.set_border_width_all(1)
+	idle_st.content_margin_left = 10.0
+	idle_st.content_margin_right = 10.0
+
+	if _sheet_journal_btn != null:
+		_sheet_journal_btn.add_theme_stylebox_override("normal", active_st if _excel_sheet == 0 else idle_st)
+		_sheet_journal_btn.add_theme_color_override("font_color", EX_GREEN if _excel_sheet == 0 else EX_BLACK)
+	if _sheet_board_btn != null:
+		_sheet_board_btn.add_theme_stylebox_override("normal", active_st if _excel_sheet == 1 else idle_st)
+		_sheet_board_btn.add_theme_color_override("font_color", EX_GREEN if _excel_sheet == 1 else EX_BLACK)
+
+
+func refresh_excel_state() -> void:
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	for i in range(_excel_rows.size()):
+		var row: Array = _excel_rows[i]
+		var place := str(row[1])
+		var cnt: int = 0
+		var last_m: String = ""
+		if store != null:
+			for e in store.entries:
+				if str(e.get("student_id", "")) == place:
+					cnt += 1
+					last_m = str(e.get("method", ""))
+
+		var no_greet: bool = false
+		if manager != null:
+			var st = manager.by_place(place)
+			if st != null:
+				no_greet = float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher)
+				var var_text: String = str(st.variant)
+				for extra in st.extra_variant_labels:
+					var_text += "+" + str(extra)
+				row[3] = var_text
+
+		if cnt == 0 and not no_greet:
+			row[4] = "0"
+		elif cnt == 0 and no_greet:
+			row[4] = "без приветствия"
+		elif no_greet:
+			row[4] = "%d (%s), без прив." % [cnt, _method_title(last_m)]
+		else:
+			row[4] = "%d (%s)" % [cnt, _method_title(last_m)]
+
+	_rebuild_excel_rows()
 
 
 func _rebuild_excel_rows() -> void:
@@ -622,17 +771,62 @@ func _rebuild_excel_rows() -> void:
 
 	for letter in ["A", "B", "C", "D", "E"]:
 		_excel_grid.add_child(_make_excel_cell(letter, 2, false, -1, -1))
+
+	if _excel_sheet == 1:
+		for header in BOARD_HEADERS:
+			_excel_grid.add_child(_make_excel_cell(header, 1, false, -1, -1))
+		_build_honor_board_rows()
+		return
+
 	for header in EXCEL_HEADERS:
 		_excel_grid.add_child(_make_excel_cell(header, 1, false, -1, -1))
 
 	for i in range(_excel_rows.size()):
 		var row: Array = _excel_rows[i]
-		var is_alert: bool = (row[4] == "списал?" or row[4] == "не сдал")
+		var ev_text := str(row[4])
+		var has_ev := ev_text != "0" and not ev_text.is_empty()
 		for col_idx in range(row.size()):
 			var value: String = str(row[col_idx])
-			var cell := _make_excel_cell(value, 0, is_alert and col_idx == 4, i, col_idx)
+			var cell := _make_excel_cell(value, 0, has_ev and col_idx == 4, i, col_idx)
 			_excel_cells["%d:%d" % [i, col_idx]] = cell
 			_excel_grid.add_child(cell)
+
+
+func _build_honor_board_rows() -> void:
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var names_map := StudentRegistry.names()
+	var idx: int = 1
+	var any_added: bool = false
+
+	if store != null:
+		for entry in store.entries:
+			var pl := str(entry.get("student_id", ""))
+			var st_name := str(names_map.get(pl, pl))
+			var method := _method_title(str(entry.get("method", "")))
+			var note := str(entry.get("note", ""))
+			if note.is_empty():
+				note = "Зафиксировано (%s)" % method
+			var row_vals := [str(idx), pl, st_name, method, note]
+			for col_idx in range(row_vals.size()):
+				_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+			idx += 1
+			any_added = true
+
+	if manager != null:
+		for st in manager.students:
+			if float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher):
+				var detail := "Выдан доп. вариант" if bool(st.greeting_penalty_used) else "Не поздоровался (доп. вариант 30 с)"
+				var row_vals := [str(idx), str(st.place), str(st.name), "Без приветствия", detail]
+				for col_idx in range(row_vals.size()):
+					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+				idx += 1
+				any_added = true
+
+	if not any_added:
+		var empty_vals := ["-", "-", "Записей пока нет", "-", "Нарушений не зафиксировано"]
+		for col_idx in range(empty_vals.size()):
+			_excel_grid.add_child(_make_excel_cell(empty_vals[col_idx], 0, false, -1, col_idx))
 
 
 func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_idx: int) -> Control:
@@ -643,7 +837,7 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_id
 	if row_idx >= 0:
 		cell.mouse_filter = Control.MOUSE_FILTER_STOP
 		cell.mouse_default_cursor_shape = (
-			Control.CURSOR_IBEAM if col_idx == 3 else Control.CURSOR_POINTING_HAND
+			Control.CURSOR_IBEAM if (col_idx == 3 and not _lesson_started) else Control.CURSOR_POINTING_HAND
 		)
 		cell.gui_input.connect(_on_excel_cell_click.bind(row_idx, col_idx))
 	else:
@@ -674,8 +868,6 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_id
 	label.add_theme_font_size_override("font_size", 12)
 	if alert:
 		label.add_theme_color_override("font_color", EX_ALERT)
-	elif text == "зач":
-		label.add_theme_color_override("font_color", EX_OK)
 	elif kind == 2:
 		label.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
 	else:
@@ -693,29 +885,23 @@ func _input(event: InputEvent) -> void:
 	if _variant_editor != null:
 		_cancel_variant_edit()
 		get_viewport().set_input_as_handled()
-	elif _status_panel != null and _status_panel.visible:
-		_close_status_chooser()
-		get_viewport().set_input_as_handled()
 
 
 func is_editing() -> bool:
-	return _variant_editor != null or (_status_panel != null and _status_panel.visible)
+	return _variant_editor != null
 
 
 func _on_excel_cell_click(event: InputEvent, row_idx: int, col_idx: int) -> void:
 	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed):
 		return
 
-	# Незавершённую правку варианта фиксируем перед перестройкой таблицы.
 	if _variant_editor != null and _variant_edit_row >= 0:
 		_commit_variant_edit(_variant_edit_row, _variant_editor)
 
 	_select_excel_row(row_idx)
 
-	if col_idx == 3:
+	if col_idx == 3 and not _lesson_started:
 		_start_variant_edit.call_deferred(row_idx)
-	elif col_idx == 4:
-		_open_status_chooser.call_deferred(row_idx)
 	accept_event()
 
 
@@ -724,11 +910,34 @@ func _select_excel_row(row_idx: int) -> void:
 		return
 	_selected_row = row_idx
 	var row: Array = _excel_rows[row_idx]
-	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s (%s)" % [row_idx + 2, row[2], row[3], row[4]]
-	_excel_info_lbl.text = "%s (%s) · «Вариант» — править, «Статус» — выбрать" % [row[2], row[1]]
-	_extra_btn.disabled = false
-	_status_btn.disabled = false
+	var place := str(row[1])
+	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s · Доска почета: %s" % [row_idx + 2, row[2], row[3], row[4]]
+
+	if _lesson_started:
+		_excel_info_lbl.text = _evidence_summary_for(place, str(row[2]))
+		_extra_btn.disabled = false
+	else:
+		_excel_info_lbl.text = "%s (%s) · клик по Варианту чтобы изменить" % [row[2], place]
+		_extra_btn.disabled = true
 	_rebuild_excel_rows()
+
+
+func _evidence_summary_for(place: String, student_name: String) -> String:
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	if store == null:
+		return "%s (%s): записей нет" % [student_name, place]
+	var count := 0
+	var last_note := ""
+	var last_method := ""
+	for entry in store.entries:
+		if str(entry.get("student_id", "")) == place:
+			count += 1
+			last_method = str(entry.get("method", ""))
+			last_note = str(entry.get("note", ""))
+	if count == 0:
+		return "%s (%s): на Доске почета записей нет" % [student_name, place]
+	var tail := last_note if not last_note.is_empty() else _method_title(last_method)
+	return "%s (%s): на Доске почета %d (%s)" % [student_name, place, count, tail]
 
 
 func _start_variant_edit(row_idx: int) -> void:
@@ -743,7 +952,7 @@ func _start_variant_edit(row_idx: int) -> void:
 
 	var editor := LineEdit.new()
 	editor.text = str(_excel_rows[row_idx][3])
-	editor.max_length = 40
+	editor.max_length = 12
 	editor.add_theme_font_size_override("font_size", 12)
 	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	editor.offset_left = 2.0
@@ -766,16 +975,17 @@ func _commit_variant_edit(row_idx: int, editor: LineEdit) -> void:
 	_variant_editor = null
 	_variant_edit_row = -1
 	var value := editor.text.strip_edges()
-	if value.is_empty():
+	if value.is_empty() or not value.is_valid_int():
 		editor.queue_free()
 		return
 
-	_excel_rows[row_idx][3] = value
+	var num := clampi(int(value), 1, 99)
+	_excel_rows[row_idx][3] = str(num)
 	var student = _student_for_row(row_idx)
-	if student != null and value.is_valid_int():
-		student.variant = int(value)
-	_excel_formula_lbl.text = "D%d   |   fx   %s" % [row_idx + 2, value]
-	_excel_info_lbl.text = "%s: вариант «%s»" % [_excel_rows[row_idx][2], value]
+	if student != null:
+		student.variant = num
+	_excel_formula_lbl.text = "D%d   |   fx   %d" % [row_idx + 2, num]
+	_excel_info_lbl.text = "%s: вариант %d" % [_excel_rows[row_idx][2], num]
 	_rebuild_excel_rows()
 
 
@@ -788,131 +998,42 @@ func _cancel_variant_edit() -> void:
 	editor.queue_free()
 
 
-func _build_status_chooser(win: Control) -> void:
-	_status_dim = ColorRect.new()
-	_status_dim.color = Color(0.0, 0.0, 0.0, 0.25)
-	_status_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_status_dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_status_dim.visible = false
-	_status_dim.gui_input.connect(_on_status_dim_input)
-	win.add_child(_status_dim)
-
-	_status_panel = PanelContainer.new()
-	_status_panel.visible = false
-	_status_panel.anchor_left = 0.5
-	_status_panel.anchor_top = 0.5
-	_status_panel.anchor_right = 0.5
-	_status_panel.anchor_bottom = 0.5
-	_status_panel.offset_left = 0.0
-	_status_panel.offset_top = 0.0
-	_status_panel.offset_right = 0.0
-	_status_panel.offset_bottom = 0.0
-	_status_panel.grow_horizontal = 2
-	_status_panel.grow_vertical = 2
-	_status_panel.custom_minimum_size = Vector2(300.0, 0.0)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = EX_WHITE
-	style.border_color = EX_GREEN
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(4)
-	style.set_content_margin_all(12)
-	_status_panel.add_theme_stylebox_override("panel", style)
-	win.add_child(_status_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
-	_status_panel.add_child(vbox)
-
-	_status_title = Label.new()
-	_status_title.add_theme_font_size_override("font_size", 14)
-	_status_title.add_theme_color_override("font_color", EX_BLACK)
-	vbox.add_child(_status_title)
-
-	for status in EXCEL_STATUSES:
-		var button := Button.new()
-		button.text = status
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(0.0, 26.0)
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var normal := StyleBoxFlat.new()
-		normal.bg_color = EX_WHITE
-		normal.border_color = EX_GRID
-		normal.set_border_width_all(1)
-		normal.set_corner_radius_all(2)
-		normal.content_margin_left = 8.0
-		var hover := normal.duplicate() as StyleBoxFlat
-		hover.bg_color = EX_SEL_BG
-		hover.border_color = EX_GREEN
-		button.add_theme_stylebox_override("normal", normal)
-		button.add_theme_stylebox_override("hover", hover)
-		button.add_theme_stylebox_override("pressed", hover)
-		button.add_theme_color_override("font_color", EX_BLACK)
-		button.pressed.connect(_apply_status.bind(status))
-		vbox.add_child(button)
-
-	var cancel := Button.new()
-	cancel.text = "Отмена"
-	cancel.focus_mode = Control.FOCUS_NONE
-	cancel.custom_minimum_size = Vector2(0.0, 26.0)
-	cancel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var cancel_normal := StyleBoxFlat.new()
-	cancel_normal.bg_color = EX_RIBBON
-	cancel_normal.border_color = EX_GRID
-	cancel_normal.set_border_width_all(1)
-	cancel_normal.set_corner_radius_all(2)
-	var cancel_hover := cancel_normal.duplicate() as StyleBoxFlat
-	cancel_hover.bg_color = Color(0.9, 0.9, 0.9)
-	cancel.add_theme_stylebox_override("normal", cancel_normal)
-	cancel.add_theme_stylebox_override("hover", cancel_hover)
-	cancel.add_theme_stylebox_override("pressed", cancel_hover)
-	cancel.add_theme_color_override("font_color", EX_BLACK)
-	cancel.pressed.connect(_close_status_chooser)
-	vbox.add_child(cancel)
-
-
-func _open_status_chooser_for_selected() -> void:
-	_open_status_chooser(_selected_row)
-
-
-func _open_status_chooser(row_idx: int) -> void:
-	if row_idx < 0 or row_idx >= _excel_rows.size():
-		return
-	_status_row = row_idx
-	var row: Array = _excel_rows[row_idx]
-	_status_title.text = "Статус: %s (%s)" % [row[2], row[1]]
-	_status_dim.visible = true
-	_status_panel.visible = true
-
-
-func _close_status_chooser() -> void:
-	_status_row = -1
-	if _status_dim != null:
-		_status_dim.visible = false
-	if _status_panel != null:
-		_status_panel.visible = false
-
-
-func _on_status_dim_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		_close_status_chooser()
-
-
-func _apply_status(status: String) -> void:
-	if _status_row < 0 or _status_row >= _excel_rows.size():
-		_close_status_chooser()
-		return
-
-	var row: Array = _excel_rows[_status_row]
-	row[4] = status
-	var student = _student_for_row(_status_row)
-	if student != null:
-		student.status = status
-	_excel_formula_lbl.text = "E%d   |   fx   %s" % [_status_row + 2, status]
-	_excel_info_lbl.text = "%s: статус «%s»" % [row[2], status]
-	_close_status_chooser()
+func _on_shuffle_variants_pressed() -> void:
+	var pool: Array[int] = []
+	for i in range(1, _excel_rows.size() + 1):
+		pool.append(i)
+	pool.shuffle()
+	for i in range(_excel_rows.size()):
+		_excel_rows[i][3] = str(pool[i])
+		var st = _student_for_row(i)
+		if st != null:
+			st.variant = pool[i]
+	_excel_info_lbl.text = "Варианты перемешаны случайно (1-15)"
 	_rebuild_excel_rows()
+
+
+func _on_start_lesson_pressed() -> void:
+	if _variant_editor != null and _variant_edit_row >= 0:
+		_commit_variant_edit(_variant_edit_row, _variant_editor)
+
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	if manager != null:
+		for row in _excel_rows:
+			var st = manager.by_place(str(row[1]))
+			if st != null and str(row[3]).is_valid_int():
+				st.variant = int(row[3])
+
+	var presets := ["calm", "normal", "hard"]
+	var idx := _preset_btn.selected if _preset_btn != null else 1
+	var chosen: String = str(presets[clampi(idx, 0, presets.size() - 1)])
+
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.emit_signal("variant_changed", "")
+
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("begin_lesson_with_fade"):
+		session.begin_lesson_with_fade(chosen)
 
 
 func _student_for_row(row_idx: int):
@@ -925,10 +1046,23 @@ func _student_for_row(row_idx: int):
 
 
 func _on_add_extra_variant() -> void:
-	if _selected_row < 0 or _selected_row >= _excel_rows.size():
+	if not _lesson_started or _selected_row < 0 or _selected_row >= _excel_rows.size():
 		return
 
 	var row: Array = _excel_rows[_selected_row]
+	var place := str(row[1])
+	var session := get_tree().get_first_node_in_group("game_session")
+	var perm_reason := ""
+	if session != null and session.has_method("check_extra_variant_permission"):
+		var perm: Dictionary = session.check_extra_variant_permission(place)
+		if not bool(perm.get("allowed", false)):
+			_excel_info_lbl.text = "Нужна запись на Доске почета для доп. варианта"
+			var fb := get_tree().get_first_node_in_group("action_feedback")
+			if fb != null and fb.has_method("show_toast"):
+				fb.show_toast("Нельзя выдать доп. вариант без записи на Доске почета!", "warn", 2.5)
+			return
+		perm_reason = str(perm.get("reason", ""))
+
 	var current_var := str(row[3])
 	var parts := current_var.split("+")
 	if parts.size() >= 11:
@@ -939,13 +1073,29 @@ func _on_add_extra_variant() -> void:
 	var base_num := last_part.to_int() if last_part.is_valid_int() else 0
 	var next_num := ((base_num + 3) % 15) + 1
 	row[3] = current_var + "+" + str(next_num)
-	row[4] = "доп. работа"
 	var student = _student_for_row(_selected_row)
+	var was_cheating := false
 	if student != null:
+		was_cheating = float(student.copied) > 0.0 or bool(student.is_cheating())
 		student.apply_extra_variant(str(next_num))
-		student.status = "доп. работа"
+	if session != null and session.has_method("consume_extra_variant_permission"):
+		session.consume_extra_variant_permission(place, perm_reason)
 	_excel_info_lbl.text = "Назначен доп. вариант %d" % next_num
 	_rebuild_excel_rows()
+
+	var emit_reason := "no_greeting" if perm_reason == "no_greeting" else ("valid" if was_cheating else "clean")
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.emit_signal("sanction_applied", place, "extra_variant", true, emit_reason)
+		bus.emit_signal("variant_changed", place)
+
+
+func _on_bus_variant_changed(_place: String) -> void:
+	refresh_excel_state()
+
+
+func _on_bus_evidence_added(_entry: Dictionary) -> void:
+	refresh_excel_state()
 
 
 # --- CHATGPT В ТЁМНОЙ ТЕМЕ (РОВНАЯ ВЁРСТКА БЕЗ ЗАПЛЫВОВ) ---
@@ -1160,6 +1310,46 @@ func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Textu
 	_scroll_gpt_bottom.call_deferred()
 
 
+func append_lab_questions(place: String, student_name: String, tex: Texture2D, questions: Array) -> void:
+	if _gpt_box == null:
+		return
+	if _gpt_welcome != null:
+		_gpt_welcome.visible = false
+
+	var shot_card := PanelContainer.new()
+	shot_card.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var sc_style := StyleBoxFlat.new()
+	sc_style.bg_color = GPT_INPUT
+	sc_style.set_corner_radius_all(10)
+	sc_style.set_content_margin_all(8)
+	shot_card.add_theme_stylebox_override("panel", sc_style)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	shot_card.add_child(vbox)
+
+	if tex != null:
+		var preview := TextureRect.new()
+		preview.texture = tex
+		preview.custom_minimum_size = Vector2(220.0, 124.0)
+		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		vbox.add_child(preview)
+
+	var cap := Label.new()
+	cap.text = "Защита работы: %s (%s)" % [student_name, place]
+	cap.add_theme_font_size_override("font_size", 12)
+	cap.add_theme_color_override("font_color", GPT_TEXT)
+	vbox.add_child(cap)
+	_gpt_box.add_child(shot_card)
+
+	var q_lines: String = "Вопросы для проверки кода %s (%s):" % [student_name, place]
+	for i in range(questions.size()):
+		q_lines += "\n%d. %s" % [i + 1, str(questions[i])]
+	_gpt_box.add_child(_make_bubble("gpt", q_lines))
+	_scroll_gpt_bottom.call_deferred()
+
+
 func _evidence_method(place: String) -> String:
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	if manager == null:
@@ -1187,6 +1377,16 @@ func _method_title(method: String) -> String:
 			return "поиск"
 		"classroom":
 			return "Classroom"
+		"phone":
+			return "телефон"
+		"fake_phone":
+			return "муляж тел."
+		"sleep":
+			return "сон"
+		"lab_check":
+			return "защита лабы"
+		"observation":
+			return "наблюдение"
 		_:
 			return "нет"
 

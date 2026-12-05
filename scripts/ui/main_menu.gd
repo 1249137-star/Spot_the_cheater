@@ -268,13 +268,14 @@ func build_3d_menu() -> void:
 	root_box.add_child(main_vbox)
 
 	var menu_items := [
+		{"text": "Обучение", "action": _on_tutorial_pressed},
 		{"text": "Играть", "action": _on_play_pressed},
 		{"text": "Настройки", "action": _on_options_pressed},
 		{"text": "Выход", "action": _on_exit_pressed}
 	]
 
 	for item in menu_items:
-		var btn := create_styled_button(item["text"], 74)
+		var btn := create_styled_button(item["text"], 60)
 		btn.pressed.connect(item["action"])
 		main_vbox.add_child(btn)
 
@@ -401,9 +402,28 @@ func _on_menu_input_event(_cam: Node, event: InputEvent, click_pos: Vector3, _no
 			cloned_event.relative = Vector2.ZERO
 		viewport.push_input(cloned_event)
 
-func _on_play_pressed() -> void:
+func _on_tutorial_pressed() -> void:
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.start_in_tutorial = true
 	if game_scene_path != "":
-		get_tree().change_scene_to_file(game_scene_path)
+		if UiFx != null and UiFx.has_method("fade_to_scene"):
+			UiFx.fade_to_scene(game_scene_path)
+		else:
+			get_tree().change_scene_to_file(game_scene_path)
+	else:
+		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
+
+
+func _on_play_pressed() -> void:
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.start_in_tutorial = false
+	if game_scene_path != "":
+		if UiFx != null and UiFx.has_method("fade_to_scene"):
+			UiFx.fade_to_scene(game_scene_path)
+		else:
+			get_tree().change_scene_to_file(game_scene_path)
 	else:
 		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
 
