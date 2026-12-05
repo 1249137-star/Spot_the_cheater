@@ -23,6 +23,9 @@ func add(student_id: String, method: String, time_left: float, texture: Texture2
 	}
 	entries.append(entry)
 	evidence_added.emit(entry)
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.emit_signal("evidence_added", entry)
 	print("[Улика] %s · %s · осталось %.0f с" % [student_id, method, time_left])
 	return entry
 

@@ -115,7 +115,7 @@ func _test_config_loader() -> void:
 	var methods: Dictionary = ConfigLoaderScript.load_methods()
 	var sanctions: Dictionary = ConfigLoaderScript.load_sanctions()
 
-	_check(is_equal_approx(float(bal.get("session_duration_seconds", 0.0)), 600.0), "ConfigLoader: загружен balance.json")
+	_check(is_equal_approx(float(bal.get("session_duration_seconds", 0.0)), 300.0), "ConfigLoader: загружен balance.json (300 с)")
 	_check(methods.has("gpt") and methods.has("google") and methods.has("classroom") and methods.has("phone"), "ConfigLoader: загружен methods.json")
 	_check(sanctions.size() == 6 and sanctions.has("extra_variant"), "ConfigLoader: загружен sanctions.json")
 

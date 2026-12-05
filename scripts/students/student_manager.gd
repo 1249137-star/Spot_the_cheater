@@ -6,13 +6,18 @@ extends Node
 
 const StudentRegistry = preload("res://scripts/students/student_registry.gd")
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
+const ConfigLoaderScript = preload("res://scripts/core/config_loader.gd")
 
 var students: Array = []
 var teacher: Node3D = null
 var classroom: Node3D = null
 var rng_service = null
+var tutorial_mode: bool = false
 
 var _desk_positions: Dictionary = {}
+var _elapsed: float = 0.0
+var _grace_period: float = 15.0
+var _max_concurrent_cheaters: int = 2
 
 
 func _ready() -> void:
@@ -24,12 +29,24 @@ func _ready() -> void:
 func setup(custom_rng_service = null) -> void:
 	if custom_rng_service != null:
 		rng_service = custom_rng_service
+	var balance_cfg: Dictionary = ConfigLoaderScript.load_balance()
+	var methods_cfg: Dictionary = ConfigLoaderScript.load_methods()
+	_elapsed = 0.0
+	_grace_period = float(balance_cfg.get("grace_period_seconds", 15.0))
+	_max_concurrent_cheaters = int(balance_cfg.get("max_concurrent_cheaters", 2))
 	students.clear()
 	for data in StudentRegistry.all():
 		var custom_rng: RandomNumberGenerator = null
 		if rng_service != null:
 			custom_rng = rng_service.stream("student_" + str(data.get("place", "")))
-		students.append(StudentStateScript.new(data, custom_rng))
+		students.append(StudentStateScript.new(data, custom_rng, balance_cfg, methods_cfg))
+
+
+func check_invariants() -> bool:
+	for student in students:
+		if not student.check_invariants():
+			return false
+	return true
 
 
 func set_teacher(teacher_node: Node3D, classroom_node: Node3D) -> void:
@@ -39,10 +56,22 @@ func set_teacher(teacher_node: Node3D, classroom_node: Node3D) -> void:
 
 
 func tick(delta: float, context: Dictionary = {}) -> void:
-	var time_left := float(context.get("time_left", 600.0))
+	_elapsed += delta
+	var time_left := float(context.get("time_left", 300.0))
 	var teacher_info := _teacher_info()
+	var active_cheaters := 0
 	for student in students:
-		student.tick(delta, _student_context(student, teacher_info, time_left))
+		if student.is_cheating():
+			active_cheaters += 1
+
+	for student in students:
+		var blocked: bool = tutorial_mode or (_elapsed <= _grace_period) or (active_cheaters >= _max_concurrent_cheaters)
+		var was_cheating: bool = student.is_cheating()
+		var s_ctx := _student_context(student, teacher_info, time_left)
+		s_ctx["cheat_blocked"] = blocked
+		student.tick(delta, s_ctx)
+		if not was_cheating and student.is_cheating():
+			active_cheaters += 1
 
 
 func by_place(place: String):

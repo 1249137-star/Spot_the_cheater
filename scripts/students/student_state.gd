@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Состояние одного ученика: прогресс работы, списывание, FSM и санкции.
 
+const ConfigLoaderScript = preload("res://scripts/core/config_loader.gd")
+
 signal state_changed(state: int)
 signal cheat_started(method: String)
 signal submit_started
@@ -67,13 +69,29 @@ var state: int = State.WORK
 var state_timer: float = 0.0
 var risk_cooldown: float = 0.0
 var cheat_method: String = ""
+var last_cheat_method: String = ""
+var cheat_visible_elapsed: float = 0.0
+var cheat_attempts: int = 0
+var speed_multiplier: float = 1.0
+var greeted_teacher: bool = true
+var greeting_penalty_used: bool = false
+var evidence_variants_given: int = 0
+var entered_at: float = 0.0
+var phone_surrendered: bool = false
+var has_second_phone: bool = false
+var pc_broken: bool = false
+var difficulty_preset: String = "normal"
+var awaiting_lab_check: bool = false
 
 var _decision_timer: float = 1.0
 var _seen_time: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _balance: Dictionary = {}
+var _methods_cfg: Dictionary = {}
+var _classroom_applied: bool = false
 
 
-func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null) -> void:
+func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, custom_balance: Dictionary = {}, custom_methods: Dictionary = {}) -> void:
 	place = str(data.get("place", ""))
 	name = str(data.get("name", place))
 	variant = int(data.get("variant", 0))
@@ -84,6 +102,9 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null) -> v
 	attention = int(data.get("attention", 1))
 	sociability = int(data.get("sociability", 1))
 	methods = (data.get("methods", []) as Array).duplicate()
+	has_second_phone = int(data.get("phones_hidden", 0)) > 0
+	_balance = custom_balance if not custom_balance.is_empty() else ConfigLoaderScript.load_balance()
+	_methods_cfg = custom_methods if not custom_methods.is_empty() else ConfigLoaderScript.load_methods()
 	if custom_rng != null:
 		_rng = custom_rng
 	else:
@@ -97,12 +118,15 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 
 	match state:
 		State.WORK:
-			lab_progress += honest_rate() * delta
+			if pc_broken:
+				return
+			var room_left := maxf(lab_target - lab_progress, 0.0)
+			lab_progress += minf(honest_rate() * delta, room_left)
 			_decision_timer -= delta
 			if _decision_timer <= 0.0:
 				_decision_timer = 0.5
 				_consider_cheating(context)
-			if lab_progress >= lab_target:
+			if _can_submit_now():
 				begin_submit()
 		State.CHEAT_GPT:
 			_process_cheat(delta, "gpt")
@@ -119,6 +143,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 		State.QUESTION:
 			_tick_timer(delta, State.WORK)
 		State.SUBMIT:
+			if awaiting_lab_check:
+				return
 			state_timer -= delta
 			if state_timer <= 0.0:
 				_complete_submit()
@@ -135,7 +161,8 @@ func set_state(value: int, duration: float = 0.0) -> void:
 func begin_submit() -> void:
 	if state == State.SUBMIT or state == State.DONE:
 		return
-	set_state(State.SUBMIT, SUBMIT_SECONDS)
+	var submit_sec := float(_balance.get("submit_window_seconds", SUBMIT_SECONDS))
+	set_state(State.SUBMIT, submit_sec)
 	submit_started.emit()
 
 
@@ -143,6 +170,9 @@ func start_cheat(method: String) -> void:
 	if not methods.has(method):
 		return
 	cheat_method = method
+	last_cheat_method = method
+	cheat_attempts += 1
+	_classroom_applied = false
 	var target_state: int = State.PEEK
 	match method:
 		"gpt":
@@ -153,14 +183,17 @@ func start_cheat(method: String) -> void:
 			target_state = State.CHEAT_CLASSROOM
 		"phone":
 			target_state = State.CHEAT_PHONE
-	set_state(target_state, float(CHEAT_SECONDS.get(method, 10.0)))
+	var cycle := float(_methods_cfg.get(method, {}).get("cycle_seconds", CHEAT_SECONDS.get(method, 10.0)))
+	set_state(target_state, cycle)
 	cheat_started.emit(method)
 
 
 func hide() -> void:
 	if not is_cheating():
 		return
-	set_state(State.HIDE, HIDE_SECONDS)
+	cheat_method = ""
+	risk_cooldown = maxf(risk_cooldown, float(_balance.get("post_cheat_cooldown_seconds", 20.0)))
+	set_state(State.HIDE, float(_balance.get("hide_seconds", HIDE_SECONDS)))
 
 
 func ask_question(duration: float = 3.0) -> void:
@@ -174,19 +207,19 @@ func apply_sanction(kind: String) -> void:
 			risk_cooldown = 30.0
 		"return_to_work":
 			lab_progress = maxf(0.0, lab_progress - copied)
-			copied = 0.0
+			_clear_copied()
 			risk_cooldown = 60.0
 		"confiscate":
 			methods.erase("phone")
 			lab_progress = maxf(0.0, lab_progress - copied)
-			copied = 0.0
+			_clear_copied()
 			risk_cooldown = 60.0
 		"extra_variant":
 			apply_extra_variant()
 			risk_cooldown = 90.0
 		"wipe":
 			lab_progress = 0.0
-			copied = 0.0
+			_clear_copied()
 			risk_cooldown = 60.0
 
 	cheat_method = ""
@@ -194,15 +227,40 @@ func apply_sanction(kind: String) -> void:
 
 
 func apply_extra_variant(label: String = "") -> void:
-	lab_target += 100.0
+	var max_extra := int(_balance.get("extra_variant_max", 10))
+	if extra_variants.size() >= max_extra:
+		return
+	lab_target += float(_balance.get("extra_variant_target_add", 100.0))
 	lab_progress = maxf(0.0, lab_progress - copied)
-	copied = 0.0
+	_clear_copied()
 	var next_num := extra_variants.size() + 1
 	extra_variants.append(next_num)
 	var text := label.strip_edges()
 	if text.is_empty():
 		text = str(next_num)
 	extra_variant_labels.append(text)
+
+
+func _clear_copied() -> void:
+	copied = 0.0
+	cheat_visible_elapsed = 0.0
+	last_cheat_method = ""
+
+
+func _can_submit_now() -> bool:
+	if lab_progress < lab_target:
+		return false
+	if copied <= 0.0:
+		return true
+	var min_window := float(_balance.get("min_reaction_window_seconds", 12.0))
+	return cheat_visible_elapsed >= min_window
+
+
+func check_invariants() -> bool:
+	var i1 := (copied >= -0.0001) and (copied <= lab_progress + 0.0001) and (lab_progress <= lab_target + 0.0001)
+	var max_extra := int(_balance.get("extra_variant_max", 10))
+	var i2 := extra_variants.size() <= max_extra
+	return i1 and i2
 
 
 func _update_observation(delta: float, context: Dictionary) -> void:
@@ -222,6 +280,8 @@ func _update_observation(delta: float, context: Dictionary) -> void:
 
 
 func _consider_cheating(context: Dictionary) -> void:
+	if bool(context.get("cheat_blocked", false)):
+		return
 	if methods.is_empty():
 		return
 	if risk_cooldown > 0.0:
@@ -253,8 +313,17 @@ func _consider_cheating(context: Dictionary) -> void:
 	)
 
 	if score > threshold:
-		var method: String = methods[_rng.randi_range(0, methods.size() - 1)]
-		start_cheat(method)
+		var pool: Array[String] = []
+		for m in methods:
+			var m_str := str(m)
+			if m_str == "phone":
+				var can_phone: bool = (not phone_surrendered) or (difficulty_preset == "hard" and has_second_phone)
+				if not can_phone:
+					continue
+			pool.append(m_str)
+		if not pool.is_empty():
+			var method: String = pool[_rng.randi_range(0, pool.size() - 1)]
+			start_cheat(method)
 
 
 func _reaction_delay() -> float:
@@ -279,33 +348,56 @@ func state_name() -> String:
 
 
 func honest_rate() -> float:
-	return 0.05 + float(skill) * 0.04
+	var base := float(_balance.get("honest_rate_base", 0.05))
+	var per_skill := float(_balance.get("honest_rate_per_skill", 0.04))
+	return base + float(skill) * per_skill
 
 
 func cheat_rate(method: String) -> float:
+	if _methods_cfg.has(method):
+		return float(_methods_cfg[method].get("rate", 0.0))
 	match method:
 		"gpt":
-			return 0.22
+			return 1.8
 		"google":
-			return 0.12
+			return 1.2
 		"classroom":
-			return 0.20
+			return 0.0
 		"phone":
-			return 0.14
+			return 0.9
 		_:
 			return 0.0
 
 
 func _process_cheat(delta: float, method: String) -> void:
-	var rate := cheat_rate(method)
-	lab_progress = minf(lab_target, lab_progress + rate * delta)
-	copied = minf(lab_target, copied + rate * delta)
+	if method == "classroom":
+		if not _classroom_applied:
+			_classroom_applied = true
+			var jump := float(_methods_cfg.get("classroom", {}).get("instant_leaked_min", 25.0)) * speed_multiplier
+			var room_left := maxf(lab_target - lab_progress, 0.0)
+			var added := minf(jump, room_left)
+			lab_progress += added
+			copied += added
+	else:
+		var rate := cheat_rate(method) * speed_multiplier
+		var room_left := maxf(lab_target - lab_progress, 0.0)
+		var added := minf(rate * delta, room_left)
+		lab_progress += added
+		copied += added
+
+	if copied > 0.0:
+		cheat_visible_elapsed += delta
+
 	state_timer -= delta
-	if state_timer <= 0.0:
-		cheat_method = ""
-		set_state(State.WORK)
-	elif lab_progress >= lab_target:
+	if _can_submit_now():
 		begin_submit()
+	elif state_timer <= 0.0:
+		# Если 100% уже набрано, но окно реакции не вышло, остаёмся в видимом нарушении.
+		if lab_progress >= lab_target and copied > 0.0:
+			return
+		cheat_method = ""
+		risk_cooldown = maxf(risk_cooldown, float(_balance.get("post_cheat_cooldown_seconds", 20.0)))
+		set_state(State.WORK)
 
 
 func _tick_timer(delta: float, next_state: int) -> void:
@@ -317,3 +409,13 @@ func _tick_timer(delta: float, next_state: int) -> void:
 func _complete_submit() -> void:
 	set_state(State.DONE)
 	submitted.emit(copied)
+
+
+func complete_lab_check(accepted: bool) -> void:
+	awaiting_lab_check = false
+	if accepted:
+		_complete_submit()
+	else:
+		lab_progress = minf(lab_progress, lab_target * 0.82)
+		risk_cooldown = maxf(risk_cooldown, 8.0)
+		set_state(State.WORK)

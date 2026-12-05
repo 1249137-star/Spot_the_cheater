@@ -3,6 +3,8 @@ extends Node
 ## Глобальная шина событий (автозагрузка Bus).
 ## Нужна для связи домена и интерфейса без прямых ссылок.
 
+var start_in_tutorial: bool = false
+
 @warning_ignore("unused_signal")
 signal phase_changed(old_phase: String, new_phase: String)
 @warning_ignore("unused_signal")
