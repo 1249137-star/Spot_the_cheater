@@ -4,7 +4,8 @@ extends CharacterBody3D
 ## WASD + мышь, гравитация, луч взаимодействия из камеры,
 ## посадка на стул преподавателя по E / правой кнопке мыши.
 
-@export var speed: float = 1.6
+@export var speed: float = 3.0
+@export var sprint_speed: float = 4.6
 @export var mouse_sensitivity: float = 0.002
 @export var gravity: float = 9.8
 @export var fall_gravity_scale: float = 1.6
@@ -71,13 +72,20 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
+	var current_speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else speed
 
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
+	velocity.x = direction.x * current_speed
+	velocity.z = direction.z * current_speed
 	move_and_slide()
 
 
 func _try_interact() -> void:
+	if ray.is_colliding():
+		var aimed := ray.get_collider()
+		if aimed != null and aimed.is_in_group("phone_box") and aimed.has_method("interact"):
+			aimed.interact()
+			return
+
 	if _is_seated:
 		_stand()
 		return
@@ -159,6 +167,9 @@ func _on_right_click() -> void:
 	if ray.is_colliding():
 		var target := ray.get_collider()
 		if target != null:
+			if target.is_in_group("phone_box") and target.has_method("interact"):
+				target.interact()
+				return
 			if target.is_in_group("cctv_monitor"):
 				_open_cctv()
 				return

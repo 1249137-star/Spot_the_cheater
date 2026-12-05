@@ -26,6 +26,7 @@ var _dialog_status: Label
 
 
 func _ready() -> void:
+	add_to_group("student_card")
 	visible = false
 	_player = get_tree().get_first_node_in_group("player")
 	_build_dialog()
@@ -33,6 +34,11 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if _dialog_open:
+		return
+
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and not bool(session.get("lesson_started")):
+		visible = false
 		return
 
 	if _player == null:
@@ -82,6 +88,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _player == null or not bool(_player.get("_controls_enabled")):
 		return
 
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and not bool(session.get("lesson_started")):
+		return
+
 	var place := _aimed_place()
 	if place.is_empty():
 		return
@@ -111,6 +121,14 @@ func _open_note(place: String) -> void:
 
 
 func _open_variant(place: String) -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("check_extra_variant_permission"):
+		var perm: Dictionary = session.check_extra_variant_permission(place)
+		if not bool(perm.get("allowed", false)):
+			var fb := get_tree().get_first_node_in_group("action_feedback")
+			if fb != null and fb.has_method("show_toast"):
+				fb.show_toast("Нельзя выдать доп. вариант без улики!", "warn", 2.5)
+			return
 	_open_dialog(place, DIALOG_VARIANT)
 
 
@@ -149,6 +167,11 @@ func _open_dialog(place: String, mode: String) -> void:
 	_dialog_input.call_deferred("grab_focus")
 
 
+func close_if_open() -> void:
+	if _dialog_open:
+		_close_dialog()
+
+
 func _close_dialog() -> void:
 	_dialog_open = false
 	_dialog.visible = false
@@ -180,10 +203,30 @@ func _save_note() -> void:
 
 
 func _save_variant() -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	var perm_reason := ""
+	if session != null and session.has_method("check_extra_variant_permission"):
+		var perm: Dictionary = session.check_extra_variant_permission(_dialog_place)
+		if not bool(perm.get("allowed", false)):
+			var fb := get_tree().get_first_node_in_group("action_feedback")
+			if fb != null and fb.has_method("show_toast"):
+				fb.show_toast("Нельзя выдать доп. вариант без улики!", "warn", 2.5)
+			_close_dialog()
+			return
+		perm_reason = str(perm.get("reason", ""))
+
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	var student = manager.by_place(_dialog_place) if manager != null else null
 	if student != null:
+		var was_cheating: bool = float(student.copied) > 0.0 or bool(student.is_cheating())
 		student.apply_extra_variant(_dialog_input.text)
+		if session != null and session.has_method("consume_extra_variant_permission"):
+			session.consume_extra_variant_permission(_dialog_place, perm_reason)
+		var emit_reason := "no_greeting" if perm_reason == "no_greeting" else ("valid" if was_cheating else "clean")
+		var bus := get_node_or_null("/root/Bus")
+		if bus != null:
+			bus.emit_signal("sanction_applied", _dialog_place, "extra_variant", true, emit_reason)
+			bus.emit_signal("variant_changed", _dialog_place)
 
 	_close_dialog()
 

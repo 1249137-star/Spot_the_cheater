@@ -1,4 +1,4 @@
-[gd_scene load_steps=134 format=3 uid="uid://bgqqeqq4pjgex"]
+[gd_scene load_steps=137 format=3 uid="uid://bgqqeqq4pjgex"]
 
 [ext_resource type="PackedScene" uid="uid://vk0e2j13xxl3" path="res://assets/models/chair.glb" id="7_chair"]
 [ext_resource type="PackedScene" uid="uid://d2mn57tw037al" path="res://assets/models/student_sitting_anim.glb" id="8_student"]
@@ -9,6 +9,9 @@
 [ext_resource type="PackedScene" uid="uid://cdss7lrm14ee8" path="res://assets/models/student_vlad_anim.glb" id="13_vlad"]
 [ext_resource type="Script" path="res://scripts/characters/idle_autoplay.gd" id="14_idle"]
 [ext_resource type="PackedScene" uid="uid://c0mbgrh662r3d" path="res://assets/models/monoblock.glb" id="15_monoblock"]
+[ext_resource type="PackedScene" uid="uid://om5vuvbi4u3j" path="res://assets/models/student_revenko_anim.glb" id="18_revenko"]
+[ext_resource type="PackedScene" uid="uid://s161wjkyago5" path="res://assets/models/student_rakhlin_anim.glb" id="17_rakhlin"]
+[ext_resource type="PackedScene" uid="uid://l81b72b1gbvx" path="res://assets/models/student_chizhik_anim.glb" id="16_chizhik"]
 [ext_resource type="Texture2D" uid="uid://botn1vtyv5h58" path="res://assets/textures/room/ceiling_tile.png" id="tex_ceiling"]
 [ext_resource type="Texture2D" uid="uid://dsqpl7s74bvre" path="res://assets/textures/room/ceiling_tile_normal.png" id="tex_ceiling_normal"]
 [ext_resource type="Texture2D" uid="uid://dl42afqs0vl8u" path="res://assets/textures/room/desk_wood.png" id="tex_desk"]
@@ -1576,8 +1579,20 @@ script = ExtResource("14_idle")
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.9, 0, 3)
 script = ExtResource("14_idle")
 
-[node name="Student_R2_Vlad" parent="Desks" instance=ExtResource("13_vlad")]
+[node name="Student_R3_Vlad" parent="Desks" instance=ExtResource("13_vlad")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.9, 0, 0.6)
+script = ExtResource("14_idle")
+
+[node name="Student_R2_Chizhik" parent="Desks" instance=ExtResource("16_chizhik")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.9, 0, -1.8)
+script = ExtResource("14_idle")
+
+[node name="Student_C3_Rakhlin" parent="Desks" instance=ExtResource("17_rakhlin")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.05, 0, -0.72)
+script = ExtResource("14_idle")
+
+[node name="Student_T3_Revenko" parent="Desks" instance=ExtResource("18_revenko")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3, 0, -4.9)
 script = ExtResource("14_idle")
 
 [node name="Teacher" type="Node3D" parent="."]

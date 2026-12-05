@@ -1,11 +1,14 @@
 {
-	"session_duration_seconds": 600.0,
+	"session_duration_seconds": 300.0,
 	"prep_duration_seconds": 90.0,
-	"submit_window_seconds": 2.5,
-	"min_reaction_window_seconds": 12.0,
+	"grace_period_seconds": 15.0,
+	"max_concurrent_cheaters": 2,
+	"submit_window_seconds": 4.0,
+	"min_reaction_window_seconds": 15.0,
+	"post_cheat_cooldown_seconds": 20.0,
 	"hide_seconds": 2.0,
-	"honest_rate_base": 0.05,
-	"honest_rate_per_skill": 0.04,
+	"honest_rate_base": 0.10,
+	"honest_rate_per_skill": 0.07,
 	"trust_start": 70,
 	"trust_min": 0,
 	"trust_max": 100,
@@ -17,11 +20,11 @@
 	"presets": {
 		"calm": {
 			"cheat_speed_mult": 0.75,
-			"min_reaction_window_seconds": 16.0
+			"min_reaction_window_seconds": 18.0
 		},
 		"normal": {
 			"cheat_speed_mult": 1.0,
-			"min_reaction_window_seconds": 12.0
+			"min_reaction_window_seconds": 15.0
 		},
 		"hard": {
 			"cheat_speed_mult": 1.25,

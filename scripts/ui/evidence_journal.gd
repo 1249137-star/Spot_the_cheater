@@ -19,7 +19,11 @@ var _button: Control
 
 
 func _ready() -> void:
+	add_to_group("evidence_journal")
 	_build()
+	if _button != null:
+		# Учёт улик перенесён в Excel, отдельную кнопку на HUD скрываем.
+		_button.visible = false
 	_player = get_tree().get_first_node_in_group("player")
 	_connect_store()
 
@@ -136,19 +140,6 @@ func _connect_store() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_Q:
-			# Не перехватываем Q, пока игрок печатает комментарий к улике.
-			var focus_owner := get_viewport().gui_get_focus_owner()
-			if focus_owner is LineEdit or focus_owner is TextEdit:
-				return
-			if _is_open:
-				close()
-			else:
-				open()
-			get_viewport().set_input_as_handled()
-			return
-
 	if _is_open and event.is_action_pressed("pause"):
 		close()
 		get_viewport().set_input_as_handled()
@@ -190,7 +181,6 @@ func close() -> void:
 	_is_open = false
 	_dim.visible = false
 	_panel.visible = false
-	_button.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	if _player != null and _player.has_method("set_controls_enabled"):
