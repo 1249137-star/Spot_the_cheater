@@ -1,0 +1,29 @@
+{
+	"gpt": {
+		"title": "GPT",
+		"rate": 1.8,
+		"cycle_seconds": 14.0,
+		"visible_in_cctv": true
+	},
+	"google": {
+		"title": "поиск",
+		"rate": 1.2,
+		"cycle_seconds": 8.0,
+		"visible_in_cctv": true
+	},
+	"classroom": {
+		"title": "Classroom",
+		"rate": 0.0,
+		"instant_unique": 30.0,
+		"instant_leaked_min": 60.0,
+		"instant_leaked_max": 100.0,
+		"cycle_seconds": 16.0,
+		"visible_in_cctv": true
+	},
+	"phone": {
+		"title": "телефон",
+		"rate": 0.9,
+		"cycle_seconds": 20.0,
+		"visible_in_cctv": false
+	}
+}

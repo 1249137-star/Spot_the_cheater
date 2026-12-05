@@ -73,7 +73,7 @@ var _seen_time: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-func _init(data: Dictionary = {}) -> void:
+func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null) -> void:
 	place = str(data.get("place", ""))
 	name = str(data.get("name", place))
 	variant = int(data.get("variant", 0))
@@ -84,7 +84,10 @@ func _init(data: Dictionary = {}) -> void:
 	attention = int(data.get("attention", 1))
 	sociability = int(data.get("sociability", 1))
 	methods = (data.get("methods", []) as Array).duplicate()
-	_rng.seed = place.hash()
+	if custom_rng != null:
+		_rng = custom_rng
+	else:
+		_rng.seed = place.hash()
 	_decision_timer = _rng.randf_range(0.8, 2.5)
 
 

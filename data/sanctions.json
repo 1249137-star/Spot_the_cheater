@@ -1,0 +1,50 @@
+{
+	"warning": {
+		"title": "Замечание",
+		"requirement": "suspicion",
+		"duration_seconds": 1.5,
+		"cooldown_seconds": 20.0,
+		"false_trust_cost": 5,
+		"risk_cooldown_seconds": 30.0
+	},
+	"return_to_work": {
+		"title": "Вернуть к работе",
+		"requirement": "proof",
+		"duration_seconds": 2.0,
+		"cooldown_seconds": 30.0,
+		"false_trust_cost": 10,
+		"risk_cooldown_seconds": 60.0
+	},
+	"confiscate": {
+		"title": "Конфискация",
+		"requirement": "phone_proof",
+		"duration_seconds": 3.0,
+		"cooldown_seconds": 0.0,
+		"false_trust_cost": 10,
+		"risk_cooldown_seconds": 60.0
+	},
+	"search_desk": {
+		"title": "Обыск парты",
+		"requirement": "near",
+		"duration_seconds": 8.0,
+		"cooldown_seconds": 60.0,
+		"false_trust_cost": 3,
+		"risk_cooldown_seconds": 0.0
+	},
+	"extra_variant": {
+		"title": "Доп. вариант",
+		"requirement": "proof",
+		"duration_seconds": 4.0,
+		"cooldown_seconds": 90.0,
+		"false_trust_cost": 15,
+		"risk_cooldown_seconds": 90.0
+	},
+	"wipe": {
+		"title": "Овайп",
+		"requirement": "repeat_proof",
+		"duration_seconds": 4.0,
+		"cooldown_seconds": 0.0,
+		"false_trust_cost": 20,
+		"risk_cooldown_seconds": 60.0
+	}
+}

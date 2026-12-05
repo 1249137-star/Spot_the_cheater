@@ -19,6 +19,7 @@ var _fullscreen_check: CheckBox = null
 
 
 func _ready() -> void:
+	add_to_group("pause_menu")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	_apply_style()
@@ -108,8 +109,16 @@ func _apply_style() -> void:
 		btn.add_theme_font_size_override("font_size", 18)
 
 
+func open_pause() -> void:
+	if not get_tree().paused:
+		_pause()
+
+
 func _pause() -> void:
 	get_tree().paused = true
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("set_paused"):
+		session.set_paused(true)
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main_vbox.visible = true
@@ -133,8 +142,15 @@ func _resume() -> void:
 	await tw.finished
 
 	get_tree().paused = false
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("set_paused"):
+		session.set_paused(false)
 	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if overlay != null and bool(overlay.get("is_open")):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _on_play_pressed() -> void:
