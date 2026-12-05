@@ -4,29 +4,8 @@ extends Node
 ## печатает свой уникальный код на C# в интерфейсе Visual Studio (тёмная тема).
 ## Единые текстуры SubViewport выводятся на 3D-мониторы и напрямую в Veyon Master.
 
-const PLACES: PackedStringArray = [
-	"T1", "T3", "L1", "L2", "L3",
-	"L4", "R1", "R2", "R3", "R4",
-	"C1", "C2", "C3", "C4", "C5",
-]
-
-const STUDENT_NAMES: Dictionary = {
-	"T1": "Аня К.",
-	"T3": "Марк Т.",
-	"L1": "Лиза В.",
-	"L2": "Дима С.",
-	"L3": "Настя Р.",
-	"L4": "Артём Ж.",
-	"R1": "Соня Л.",
-	"R2": "Кирилл П.",
-	"R3": "Вера М.",
-	"R4": "Егор Н.",
-	"C1": "Полина Г.",
-	"C2": "Тимур А.",
-	"C3": "Даша Ф.",
-	"C4": "Максим И.",
-	"C5": "Оля Ш.",
-}
+const StudentRegistry = preload("res://scripts/students/student_registry.gd")
+const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const AI_PLACES: PackedStringArray = ["T3", "L3", "R2", "C1", "C3"]
 
@@ -51,6 +30,7 @@ const SNIPPETS_BY_PLACE: Dictionary = {
 var _screens: Array[Dictionary] = []
 var _screen_by_place: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
+var _manager = null
 
 
 func _ready() -> void:
@@ -59,22 +39,29 @@ func _ready() -> void:
 	_setup_screens.call_deferred()
 
 
+func _get_manager():
+	if _manager == null:
+		_manager = get_tree().get_first_node_in_group("student_manager")
+	return _manager
+
+
 func _setup_screens() -> void:
 	var root := get_tree().current_scene
 	if root == null:
 		return
 
-	for place in PLACES:
+	for place in StudentRegistry.places():
 		var vp := SubViewport.new()
 		vp.name = "Viewport_" + place
 		vp.size = Vector2i(480, 270)
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
 
-		var student_name: String = STUDENT_NAMES.get(place, place)
+		var student_name: String = StudentRegistry.by_place(place).get("name", place)
 		var ui_refs := _build_vs_ui(vp, place, student_name)
 		var code_label: RichTextLabel = ui_refs["code_label"]
 		var lock_overlay: ColorRect = ui_refs["lock_overlay"]
+		var overlays: Dictionary = ui_refs["overlays"]
 
 		var screen_node := root.find_child("ScreenFace_" + place, true, false) as MeshInstance3D
 		if screen_node != null:
@@ -93,6 +80,8 @@ func _setup_screens() -> void:
 			"texture": vp.get_texture(),
 			"label": code_label,
 			"lock_overlay": lock_overlay,
+			"overlays": overlays,
+			"state": -1,
 			"code": full_code,
 			"pos": start_pos,
 			"is_ai": is_ai,
@@ -110,6 +99,12 @@ func _setup_screens() -> void:
 func _process(delta: float) -> void:
 	for item in _screens:
 		if item["locked"]:
+			continue
+
+		var state := _current_state(item["place"])
+		_sync_state_overlays(item, state)
+
+		if state != StudentStateScript.State.WORK:
 			continue
 
 		var code: String = item["code"]
@@ -135,6 +130,38 @@ func _process(delta: float) -> void:
 		item["pos"] = pos
 		var lbl: RichTextLabel = item["label"]
 		lbl.text = _highlight_csharp(code.substr(0, pos)) + "[color=#dcdcaa]|[/color]"
+
+
+func _current_state(place: String) -> int:
+	var manager = _get_manager()
+	if manager == null:
+		return StudentStateScript.State.WORK
+	var student = manager.by_place(place)
+	if student == null:
+		return StudentStateScript.State.WORK
+	return student.state
+
+
+func _sync_state_overlays(item: Dictionary, state: int) -> void:
+	if int(item["state"]) == state:
+		return
+	item["state"] = state
+
+	var overlays: Dictionary = item["overlays"]
+	for key in overlays:
+		(overlays[key] as Control).visible = false
+
+	match state:
+		StudentStateScript.State.CHEAT_GPT:
+			overlays["gpt"].visible = true
+		StudentStateScript.State.CHEAT_SEARCH:
+			overlays["search"].visible = true
+		StudentStateScript.State.CHEAT_CLASSROOM:
+			overlays["classroom"].visible = true
+		StudentStateScript.State.SUBMIT:
+			overlays["submit"].visible = true
+		StudentStateScript.State.DONE:
+			overlays["done"].visible = true
 
 
 func get_screen_texture(place: String) -> Texture2D:
@@ -278,6 +305,20 @@ func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dicti
 	code_lbl.add_theme_font_size_override("normal_font_size", 11)
 	root.add_child(code_lbl)
 
+	# Состояния ученика: GPT, поиск, Classroom, сдача, готово
+	var state_layer := Control.new()
+	state_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	state_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(state_layer)
+
+	var overlays := {
+		"gpt": _make_gpt_overlay(state_layer),
+		"search": _make_search_overlay(state_layer),
+		"classroom": _make_classroom_overlay(state_layer),
+		"submit": _make_submit_overlay(state_layer),
+		"done": _make_done_overlay(state_layer),
+	}
+
 	# Оверлей блокировки ПК (синхронно отображается и на 3D-мониторе, и в Veyon)
 	var lock_overlay := ColorRect.new()
 	lock_overlay.visible = false
@@ -297,7 +338,80 @@ func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dicti
 	return {
 		"code_label": code_lbl,
 		"lock_overlay": lock_overlay,
+		"overlays": overlays,
 	}
+
+
+func _make_overlay(parent: Control, color: Color) -> ColorRect:
+	var bg := ColorRect.new()
+	bg.color = color
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.visible = false
+	parent.add_child(bg)
+	return bg
+
+
+func _overlay_label(parent: Control, text: String, x: float, y: float, w: float, h: float, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = Vector2(x, y)
+	label.size = Vector2(w, h)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+
+func _make_gpt_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.129, 0.129, 0.129))
+	_overlay_label(bg, "ChatGPT", 12, 6, 220, 24, 15, Color(0.9, 0.9, 0.9))
+	_overlay_label(bg, "Ты: объясни, как работает рекурсия", 12, 34, 440, 20, 11, Color(0.6, 0.8, 1.0))
+	_overlay_label(bg, "GPT: рекурсия – это когда функция вызывает саму себя. Главное – условие выхода, иначе будет переполнение стека.", 12, 60, 440, 60, 11, Color(0.85, 0.85, 0.85))
+	_overlay_label(bg, "Ты: приведи пример на C#", 12, 128, 440, 20, 11, Color(0.6, 0.8, 1.0))
+	_overlay_label(bg, "GPT: int Fact(int n) { if (n <= 1) return 1; return n * Fact(n - 1); }", 12, 154, 440, 40, 11, Color(0.85, 0.85, 0.85))
+	return bg
+
+
+func _make_search_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.97, 0.97, 0.97))
+	_overlay_label(bg, "Google", 12, 6, 220, 24, 15, Color(0.2, 0.35, 0.7))
+	_overlay_label(bg, "рекурсия c# пример функции", 12, 36, 440, 22, 12, Color(0.15, 0.15, 0.15))
+	_overlay_label(bg, "Пример рекурсивной функции в C#", 12, 70, 440, 20, 12, Color(0.1, 0.3, 0.8))
+	_overlay_label(bg, "stackoverflow.com › questions › recursion", 12, 92, 440, 16, 10, Color(0.2, 0.5, 0.2))
+	_overlay_label(bg, "Рекурсия в C#: примеры и объяснение", 12, 116, 440, 20, 12, Color(0.1, 0.3, 0.8))
+	_overlay_label(bg, "metanit.com › sharp › recursion", 12, 138, 440, 16, 10, Color(0.2, 0.5, 0.2))
+	return bg
+
+
+func _make_classroom_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.97, 0.98, 0.97))
+	_overlay_label(bg, "Google Classroom", 12, 6, 260, 24, 15, Color(0.15, 0.4, 0.25))
+	_overlay_label(bg, "Лабораторная 3 · готовое решение", 12, 36, 440, 20, 12, Color(0.15, 0.15, 0.15))
+	_overlay_label(bg, "Вариант 12 · 100%", 12, 58, 440, 18, 10, Color(0.45, 0.45, 0.45))
+	var code_bg := ColorRect.new()
+	code_bg.color = Color(0.12, 0.12, 0.12)
+	code_bg.position = Vector2(12, 84)
+	code_bg.size = Vector2(440, 130)
+	code_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(code_bg)
+	_overlay_label(code_bg, "using System;\n\nclass Program {\n    static void Main() {\n        int n = int.Parse(Console.ReadLine());\n        Console.WriteLine(Fact(n));\n    }\n}", 10, 8, 420, 120, 10, Color(0.8, 0.85, 0.8))
+	return bg
+
+
+func _make_submit_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.05, 0.06, 0.09, 0.92))
+	_overlay_label(bg, "СДАЧА РАБОТЫ", 0, 95, 480, 28, 18, Color(0.95, 0.8, 0.3))
+	_overlay_label(bg, "Отправка файла...", 0, 128, 480, 20, 11, Color(0.8, 0.8, 0.8))
+	return bg
+
+
+func _make_done_overlay(parent: Control) -> ColorRect:
+	var bg := _make_overlay(parent, Color(0.04, 0.1, 0.06, 0.92))
+	_overlay_label(bg, "РАБОТА СДАНА", 0, 110, 480, 28, 18, Color(0.4, 0.95, 0.5))
+	return bg
 
 
 func _highlight_csharp(src: String) -> String:
