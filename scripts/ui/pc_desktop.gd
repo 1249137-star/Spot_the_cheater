@@ -9,7 +9,7 @@ const StudentRegistry = preload("res://scripts/students/student_registry.gd")
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const APP_NONE := "none"
-const APPS: PackedStringArray = ["cctv", "excel", "gpt"]
+const APPS: PackedStringArray = ["cctv", "excel", "gpt", "google"]
 const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Доска почета"]
 const BOARD_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Причина", "Детали"]
 
@@ -66,41 +66,57 @@ var _gpt_welcome: VBoxContainer = null
 var _gpt_input: LineEdit = null
 var _gpt_send_btn: Button = null
 
+var _google_win: Panel = null
+var _google_status_lbl: Label = null
+var _google_send_btn: Button = null
+var _google_hint_lbl: Label = null
+var _google_icon_tex: Texture2D = null
+var _photo_viewer: PanelContainer = null
+var _photo_viewer_tex: TextureRect = null
+var _photo_viewer_cap: Label = null
+
 var _start_panel: Panel = null
 var _start_menu: Panel = null
 
 
 func _ready() -> void:
 	add_to_group("pc_desktop")
+	_google_icon_tex = _make_google_icon_tex()
+	_create_google_desktop_nodes()
 	windows = {
 		"cctv": $CCTVWindow,
 		"excel": $ExcelWindow,
 		"gpt": $GptWindow,
+		"google": _google_win,
 	}
 	tabs = {
 		"cctv": $Taskbar/Apps/AppCCTV,
 		"excel": $Taskbar/Apps/AppExcel,
 		"gpt": $Taskbar/Apps/AppGPT,
+		"google": $Taskbar/Apps/AppGoogle,
 	}
 	active_bars = {
 		"cctv": $Taskbar/Apps/AppCCTV/Active,
 		"excel": $Taskbar/Apps/AppExcel/Active,
 		"gpt": $Taskbar/Apps/AppGPT/Active,
+		"google": $Taskbar/Apps/AppGoogle/Active,
 	}
 	icons = {
 		"cctv": $Icons/ShortcutCCTV/Icon,
 		"excel": $Icons/ShortcutExcel/Icon,
 		"gpt": $Icons/ShortcutGPT/Icon,
+		"google": $Icons/ShortcutGoogle/Icon,
 	}
 
 	_start_panel = $Taskbar/Start
 	_style_windows10_desktop()
 	_style_veyon_window()
-	_connect_clicks()
 	_setup_start_menu()
 	_excel_rows = _build_excel_rows()
 	_setup_excel_ui()
 	_setup_gpt_ui()
+	_setup_google_ui()
+	_connect_clicks()
 	apply_app(APP_NONE)
 	_update_clock()
 
@@ -142,6 +158,8 @@ func apply_app(app: String) -> void:
 
 	if active_app == "excel":
 		refresh_excel_state()
+	elif active_app == "google":
+		_refresh_google_state()
 
 
 # --- РАБОЧИЙ СТОЛ И ПАНЕЛЬ ЗАДАЧ WINDOWS 10 ---
@@ -153,15 +171,17 @@ func _style_windows10_desktop() -> void:
 	if wp_tex != null:
 		$Wallpaper.texture = wp_tex
 
-	# Ровный столбик иконок слева: одинаковая ширина, квадратные 40x40, без белого фона
+	# Ровный столбик иконок слева на заметных полупрозрачных плашках
 	$Icons.offset_left = 10.0
-	$Icons.offset_top = 14.0
-	$Icons.offset_right = 86.0
-	$Icons.add_theme_constant_override("separation", 12)
+	$Icons.offset_top = 12.0
+	$Icons.offset_right = 102.0
+	$Icons.offset_bottom = 426.0
+	$Icons.add_theme_constant_override("separation", 8)
 
 	_setup_desktop_shortcut($Icons/ShortcutCCTV, "Veyon", "res://assets/ui/veyon_icon.png")
 	_setup_desktop_shortcut($Icons/ShortcutExcel, "Excel", "res://assets/ui/excel_icon.png")
 	_setup_desktop_shortcut($Icons/ShortcutGPT, "ChatGPT", "res://assets/ui/gpt_icon.png")
+	_setup_desktop_shortcut($Icons/ShortcutGoogle, "Google", "", _google_icon_tex)
 
 	for key in APPS:
 		var win: Panel = windows[key]
@@ -215,6 +235,8 @@ func _style_windows10_desktop() -> void:
 	var lbl_excel: Label = $Taskbar/Apps/AppExcel/Label
 	var tab_gpt: Panel = $Taskbar/Apps/AppGPT
 	var lbl_gpt: Label = $Taskbar/Apps/AppGPT/Label
+	var tab_google: Panel = $Taskbar/Apps/AppGoogle
+	var lbl_google: Label = $Taskbar/Apps/AppGoogle/Label
 
 	$Taskbar.remove_child(apps_node)
 	apps_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -224,6 +246,7 @@ func _style_windows10_desktop() -> void:
 	_style_taskbar_tab(tab_cctv, lbl_cctv, "res://assets/ui/veyon_icon.png")
 	_style_taskbar_tab(tab_excel, lbl_excel, "res://assets/ui/excel_icon.png")
 	_style_taskbar_tab(tab_gpt, lbl_gpt, "res://assets/ui/gpt_icon.png")
+	_style_taskbar_tab(tab_google, lbl_google, "", _google_icon_tex)
 
 	# Распорка до правого трея
 	var spacer := Control.new()
@@ -273,27 +296,37 @@ func _style_windows10_desktop() -> void:
 	clock_box.add_child(_tb_date_lbl)
 
 
-func _setup_desktop_shortcut(box: VBoxContainer, title_text: String, tex_path: String) -> void:
-	box.custom_minimum_size = Vector2(72, 0)
+func _setup_desktop_shortcut(box: VBoxContainer, title_text: String, tex_path: String, direct_tex: Texture2D = null) -> void:
+	box.custom_minimum_size = Vector2(86, 0)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 4)
 
 	var icon_panel := box.get_node("Icon") as Panel
-	icon_panel.custom_minimum_size = Vector2(40, 40)
+	icon_panel.custom_minimum_size = Vector2(46, 46)
 	icon_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	st.bg_color = Color(0.05, 0.06, 0.09, 0.80)
+	st.border_color = Color(1.0, 1.0, 1.0, 0.28)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
 	icon_panel.add_theme_stylebox_override("panel", st)
 
 	var letter := icon_panel.get_node_or_null("Letter") as Label
 	if letter != null:
 		letter.visible = false
 
-	var tex := load(tex_path) as Texture2D
+	var tex: Texture2D = direct_tex
+	if tex == null and not tex_path.is_empty():
+		tex = load(tex_path) as Texture2D
 	if tex != null:
 		var img := TextureRect.new()
 		img.texture = tex
 		img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		img.offset_left = 5.0
+		img.offset_top = 5.0
+		img.offset_right = -5.0
+		img.offset_bottom = -5.0
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -301,10 +334,24 @@ func _setup_desktop_shortcut(box: VBoxContainer, title_text: String, tex_path: S
 
 	var name_lbl := box.get_node("Name") as Label
 	name_lbl.text = title_text
-	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
+	name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
+	name_lbl.add_theme_constant_override("outline_size", 4)
+	var lbl_bg := StyleBoxFlat.new()
+	lbl_bg.bg_color = Color(0.03, 0.04, 0.07, 0.88)
+	lbl_bg.border_color = Color(1.0, 1.0, 1.0, 0.18)
+	lbl_bg.set_border_width_all(1)
+	lbl_bg.set_corner_radius_all(4)
+	lbl_bg.content_margin_left = 6.0
+	lbl_bg.content_margin_right = 6.0
+	lbl_bg.content_margin_top = 2.0
+	lbl_bg.content_margin_bottom = 2.0
+	name_lbl.add_theme_stylebox_override("normal", lbl_bg)
 
 
-func _style_taskbar_tab(tab_panel: Panel, tab_lbl: Label, tex_path: String) -> void:
+func _style_taskbar_tab(tab_panel: Panel, tab_lbl: Label, tex_path: String, direct_tex: Texture2D = null) -> void:
 	tab_panel.custom_minimum_size = Vector2(38, 34)
 	tab_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var st := StyleBoxFlat.new()
@@ -312,7 +359,9 @@ func _style_taskbar_tab(tab_panel: Panel, tab_lbl: Label, tex_path: String) -> v
 	tab_panel.add_theme_stylebox_override("panel", st)
 	tab_lbl.visible = false
 
-	var tex := load(tex_path) as Texture2D
+	var tex: Texture2D = direct_tex
+	if tex == null and not tex_path.is_empty():
+		tex = load(tex_path) as Texture2D
 	if tex == null:
 		return
 	var img := TextureRect.new()
@@ -434,6 +483,7 @@ func _setup_start_menu() -> void:
 		["Veyon Master", "cctv"],
 		["Microsoft Excel", "excel"],
 		["ChatGPT", "gpt"],
+		["Google Класс", "google"],
 		["Свернуть все окна", APP_NONE],
 	]
 	for item in items:
@@ -468,6 +518,7 @@ func _setup_start_menu() -> void:
 		["Veyon", "cctv", Color(0.0, 0.45, 0.78)],
 		["Excel", "excel", Color(0.13, 0.45, 0.27)],
 		["ChatGPT", "gpt", Color(0.16, 0.18, 0.21)],
+		["Google", "google", Color(0.12, 0.56, 0.32)],
 	]
 	for tl in tiles:
 		var tbtn := Button.new()
@@ -803,13 +854,18 @@ func _build_honor_board_rows() -> void:
 		for entry in store.entries:
 			var pl := str(entry.get("student_id", ""))
 			var st_name := str(names_map.get(pl, pl))
-			var method := _method_title(str(entry.get("method", "")))
+			var method_raw := str(entry.get("method", ""))
+			var method := _method_title(method_raw)
 			var note := str(entry.get("note", ""))
 			if note.is_empty():
 				note = "Зафиксировано (%s)" % method
+			var ev_tex := entry.get("texture") as Texture2D
 			var row_vals := [str(idx), pl, st_name, method, note]
 			for col_idx in range(row_vals.size()):
-				_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+				if col_idx == 4 and method_raw == "gpt" and ev_tex != null:
+					_excel_grid.add_child(_make_excel_photo_cell(ev_tex, "%s (%s) · %s" % [st_name, pl, method]))
+				else:
+					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
 			idx += 1
 			any_added = true
 
@@ -1253,13 +1309,19 @@ func _scroll_gpt_bottom() -> void:
 
 
 func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Texture2D) -> void:
+	var saved_tex: Texture2D = tex
+	if tex != null:
+		var img: Image = tex.get_image()
+		if img != null and not img.is_empty():
+			saved_tex = ImageTexture.create_from_image(img)
+
 	var method := _evidence_method(place)
 	if method != "":
 		var store := get_tree().get_first_node_in_group("evidence_store")
 		if store != null:
 			var session := get_tree().get_first_node_in_group("game_session")
 			var time_left: float = session.time_left if session != null else 0.0
-			store.add(place, method, time_left, tex)
+			store.add(place, method, time_left, saved_tex)
 
 	apply_app("gpt")
 	app_changed.emit("gpt")
@@ -1434,3 +1496,467 @@ func _make_bubble(author: String, text: String) -> Control:
 	bubble.add_child(label)
 
 	return bubble
+
+
+# --- ДОСКА ПОЧЕТА: ПРОСМОТР ФОТО ИЗ CHATGPT ---
+
+func _make_excel_photo_cell(tex: Texture2D, caption: String) -> Control:
+	var cell := Panel.new()
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cell.custom_minimum_size = Vector2(0.0, 28.0)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1.0, 0.96, 0.96)
+	style.border_color = EX_GRID
+	style.set_border_width_all(1)
+	cell.add_theme_stylebox_override("panel", style)
+
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 4.0
+	hbox.offset_right = -4.0
+	hbox.offset_top = 2.0
+	hbox.offset_bottom = -2.0
+	hbox.add_theme_constant_override("separation", 6)
+	cell.add_child(hbox)
+
+	var thumb := TextureRect.new()
+	thumb.texture = tex
+	thumb.custom_minimum_size = Vector2(40.0, 22.0)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hbox.add_child(thumb)
+
+	var btn := Button.new()
+	btn.text = "Фото"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_size_override("font_size", 11)
+	btn.add_theme_color_override("font_color", EX_ALERT)
+	btn.pressed.connect(_open_photo_viewer.bind(tex, caption))
+	hbox.add_child(btn)
+
+	return cell
+
+
+func _open_photo_viewer(tex: Texture2D, caption: String) -> void:
+	if _photo_viewer == null:
+		var excel_win: Panel = $ExcelWindow
+		_photo_viewer = PanelContainer.new()
+		_photo_viewer.offset_left = 110.0
+		_photo_viewer.offset_top = 42.0
+		_photo_viewer.offset_right = 670.0
+		_photo_viewer.offset_bottom = 382.0
+
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.10, 0.12, 0.16, 0.98)
+		st.border_color = Color(0.24, 0.65, 0.38)
+		st.set_border_width_all(2)
+		st.set_corner_radius_all(8)
+		st.set_content_margin_all(12)
+		_photo_viewer.add_theme_stylebox_override("panel", st)
+		excel_win.add_child(_photo_viewer)
+
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 8)
+		_photo_viewer.add_child(vb)
+
+		var top := HBoxContainer.new()
+		vb.add_child(top)
+
+		_photo_viewer_cap = Label.new()
+		_photo_viewer_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_photo_viewer_cap.add_theme_font_size_override("font_size", 13)
+		_photo_viewer_cap.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
+		top.add_child(_photo_viewer_cap)
+
+		var close_p := Button.new()
+		close_p.text = "Закрыть"
+		close_p.focus_mode = Control.FOCUS_NONE
+		close_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		close_p.pressed.connect(func() -> void: _photo_viewer.visible = false)
+		top.add_child(close_p)
+
+		_photo_viewer_tex = TextureRect.new()
+		_photo_viewer_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_photo_viewer_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_photo_viewer_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		vb.add_child(_photo_viewer_tex)
+
+	_photo_viewer_cap.text = caption
+	_photo_viewer_tex.texture = tex
+	_photo_viewer.visible = true
+
+
+# --- ПРИЛОЖЕНИЕ GOOGLE (GOOGLE КЛАСС) ---
+
+func _make_google_icon_tex() -> Texture2D:
+	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	var border_col := Color(0.96, 0.72, 0.14, 1.0)
+	var board_col := Color(0.08, 0.54, 0.30, 1.0)
+	var head_col := Color(1.0, 1.0, 1.0, 1.0)
+	for y in range(48):
+		for x in range(48):
+			if x < 4 or x >= 44 or y < 6 or y >= 42:
+				img.set_pixel(x, y, border_col)
+			else:
+				img.set_pixel(x, y, board_col)
+	# Силуэты людей в классе
+	for y in range(18, 26):
+		for x in range(20, 28):
+			if Vector2(x - 24, y - 22).length() <= 3.6:
+				img.set_pixel(x, y, head_col)
+	for y in range(27, 36):
+		for x in range(16, 32):
+			img.set_pixel(x, y, head_col)
+	return ImageTexture.create_from_image(img)
+
+
+func _create_google_desktop_nodes() -> void:
+	# Ярлык на рабочем столе
+	var sc := VBoxContainer.new()
+	sc.name = "ShortcutGoogle"
+	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Icons.add_child(sc)
+
+	var icon_p := Panel.new()
+	icon_p.name = "Icon"
+	icon_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	sc.add_child(icon_p)
+
+	var name_l := Label.new()
+	name_l.name = "Name"
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_l.text = "Google"
+	sc.add_child(name_l)
+
+	# Вкладка в панели задач
+	var tab := Panel.new()
+	tab.name = "AppGoogle"
+	tab.custom_minimum_size = Vector2(38, 34)
+	tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	$Taskbar/Apps.add_child(tab)
+
+	var tab_lbl := Label.new()
+	tab_lbl.name = "Label"
+	tab_lbl.text = "Google"
+	tab.add_child(tab_lbl)
+
+	var act := ColorRect.new()
+	act.name = "Active"
+	act.visible = false
+	act.anchor_top = 1.0
+	act.anchor_right = 1.0
+	act.anchor_bottom = 1.0
+	act.offset_left = 8.0
+	act.offset_top = -3.0
+	act.offset_right = -8.0
+	act.offset_bottom = -1.0
+	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	act.color = Color(0.29, 0.64, 1.0, 1.0)
+	tab.add_child(act)
+
+	# Окно Google Класс
+	_google_win = Panel.new()
+	_google_win.name = "GoogleWindow"
+	_google_win.visible = false
+	_google_win.offset_left = 10.0
+	_google_win.offset_top = 8.0
+	_google_win.offset_right = 790.0
+	_google_win.offset_bottom = 434.0
+	add_child(_google_win)
+
+
+func _setup_google_ui() -> void:
+	var win := _google_win
+	var win_st := StyleBoxFlat.new()
+	win_st.bg_color = Color(1.0, 1.0, 1.0, 1.0)
+	win_st.border_color = Color(0.75, 0.78, 0.82, 1.0)
+	win_st.set_border_width_all(1)
+	win.add_theme_stylebox_override("panel", win_st)
+
+	# Полоса браузера сверху
+	var browser_bar := ColorRect.new()
+	browser_bar.color = Color(0.14, 0.16, 0.20, 1.0)
+	browser_bar.offset_left = 1.0
+	browser_bar.offset_top = 1.0
+	browser_bar.offset_right = 779.0
+	browser_bar.offset_bottom = 32.0
+	win.add_child(browser_bar)
+
+	var url_pill := Panel.new()
+	url_pill.offset_left = 14.0
+	url_pill.offset_top = 5.0
+	url_pill.offset_right = 720.0
+	url_pill.offset_bottom = 27.0
+	var url_st := StyleBoxFlat.new()
+	url_st.bg_color = Color(0.22, 0.24, 0.29, 1.0)
+	url_st.set_corner_radius_all(10)
+	url_pill.add_theme_stylebox_override("panel", url_st)
+	win.add_child(url_pill)
+
+	var url_lbl := Label.new()
+	url_lbl.text = "  https://classroom.google.com  |  ЛР № 23 ( шаблоны ) - Класс"
+	url_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	url_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	url_lbl.add_theme_font_size_override("font_size", 11)
+	url_lbl.add_theme_color_override("font_color", Color(0.88, 0.91, 0.96))
+	url_pill.add_child(url_lbl)
+
+	var close_btn := Button.new()
+	close_btn.name = "CloseButton"
+	close_btn.text = "×"
+	close_btn.offset_left = 742.0
+	close_btn.offset_top = 3.0
+	close_btn.offset_right = 774.0
+	close_btn.offset_bottom = 29.0
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
+	win.add_child(close_btn)
+
+	# Шапка Google Класс
+	var hdr := ColorRect.new()
+	hdr.color = Color(0.98, 0.985, 0.99, 1.0)
+	hdr.offset_left = 1.0
+	hdr.offset_top = 32.0
+	hdr.offset_right = 779.0
+	hdr.offset_bottom = 78.0
+	win.add_child(hdr)
+
+	var hdr_line := ColorRect.new()
+	hdr_line.color = Color(0.86, 0.88, 0.90, 1.0)
+	hdr_line.offset_left = 1.0
+	hdr_line.offset_top = 77.0
+	hdr_line.offset_right = 779.0
+	hdr_line.offset_bottom = 78.0
+	win.add_child(hdr_line)
+
+	if _google_icon_tex != null:
+		var logo_rect := TextureRect.new()
+		logo_rect.texture = _google_icon_tex
+		logo_rect.offset_left = 20.0
+		logo_rect.offset_top = 42.0
+		logo_rect.offset_right = 46.0
+		logo_rect.offset_bottom = 68.0
+		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		win.add_child(logo_rect)
+
+	var crumb := Label.new()
+	crumb.text = "Класс  >  ТРПО ПО-2409"
+	crumb.offset_left = 56.0
+	crumb.offset_top = 43.0
+	crumb.add_theme_font_size_override("font_size", 16)
+	crumb.add_theme_color_override("font_color", Color(0.24, 0.26, 0.29))
+	win.add_child(crumb)
+
+	# Левое мини-меню
+	var nav := VBoxContainer.new()
+	nav.offset_left = 14.0
+	nav.offset_top = 96.0
+	nav.offset_right = 112.0
+	nav.offset_bottom = 410.0
+	nav.add_theme_constant_override("separation", 10)
+	win.add_child(nav)
+	for nav_txt in ["Главная", "Календарь", "Задания", "Курсы", "Настройки"]:
+		var nl := Label.new()
+		nl.text = nav_txt
+		nl.add_theme_font_size_override("font_size", 12)
+		nl.add_theme_color_override("font_color", Color(0.11, 0.42, 0.85) if nav_txt == "Задания" else Color(0.38, 0.40, 0.44))
+		nav.add_child(nl)
+
+	# Центральная карточка задания (ЛР № 23)
+	var main_box := VBoxContainer.new()
+	main_box.offset_left = 128.0
+	main_box.offset_top = 96.0
+	main_box.offset_right = 510.0
+	main_box.offset_bottom = 410.0
+	main_box.add_theme_constant_override("separation", 10)
+	win.add_child(main_box)
+
+	var lab_title := Label.new()
+	lab_title.text = "ЛР № 23 ( шаблоны )"
+	lab_title.add_theme_font_size_override("font_size", 22)
+	lab_title.add_theme_color_override("font_color", Color(0.15, 0.17, 0.20))
+	main_box.add_child(lab_title)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "Преподаватель · 100 баллов · Группа ПО-2409"
+	sub_lbl.add_theme_font_size_override("font_size", 12)
+	sub_lbl.add_theme_color_override("font_color", Color(0.42, 0.45, 0.50))
+	main_box.add_child(sub_lbl)
+
+	var sep := ColorRect.new()
+	sep.color = Color(0.84, 0.86, 0.89, 1.0)
+	sep.custom_minimum_size = Vector2(0.0, 1.0)
+	main_box.add_child(sep)
+
+	var doc_card := PanelContainer.new()
+	var doc_st := StyleBoxFlat.new()
+	doc_st.bg_color = Color(0.98, 0.99, 1.0, 1.0)
+	doc_st.border_color = Color(0.82, 0.85, 0.89, 1.0)
+	doc_st.set_border_width_all(1)
+	doc_st.set_corner_radius_all(8)
+	doc_st.set_content_margin_all(12)
+	doc_card.add_theme_stylebox_override("panel", doc_st)
+	main_box.add_child(doc_card)
+
+	var doc_vb := VBoxContainer.new()
+	doc_vb.add_theme_constant_override("separation", 2)
+	doc_card.add_child(doc_vb)
+
+	var doc_name := Label.new()
+	doc_name.text = "лр 23 порожд структ паттерны.docx"
+	doc_name.add_theme_font_size_override("font_size", 13)
+	doc_name.add_theme_color_override("font_color", Color(0.14, 0.16, 0.20))
+	doc_vb.add_child(doc_name)
+
+	var doc_type := Label.new()
+	doc_type.text = "Microsoft Word · Методические указания по ТРПО"
+	doc_type.add_theme_font_size_override("font_size", 11)
+	doc_type.add_theme_color_override("font_color", Color(0.45, 0.48, 0.52))
+	doc_vb.add_child(doc_type)
+
+	_google_hint_lbl = Label.new()
+	_google_hint_lbl.text = "Перед отправкой соберите и проверьте все телефоны у группы."
+	_google_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_google_hint_lbl.add_theme_font_size_override("font_size", 12)
+	_google_hint_lbl.add_theme_color_override("font_color", Color(0.55, 0.35, 0.08))
+	main_box.add_child(_google_hint_lbl)
+
+	# Правая карточка управления выдачей задания
+	var side_card := PanelContainer.new()
+	side_card.offset_left = 528.0
+	side_card.offset_top = 96.0
+	side_card.offset_right = 762.0
+	side_card.offset_bottom = 326.0
+	var side_st := StyleBoxFlat.new()
+	side_st.bg_color = Color(1.0, 1.0, 1.0, 1.0)
+	side_st.border_color = Color(0.84, 0.86, 0.89, 1.0)
+	side_st.set_border_width_all(1)
+	side_st.set_corner_radius_all(10)
+	side_st.set_content_margin_all(14)
+	side_card.add_theme_stylebox_override("panel", side_st)
+	win.add_child(side_card)
+
+	var side_vb := VBoxContainer.new()
+	side_vb.add_theme_constant_override("separation", 10)
+	side_card.add_child(side_vb)
+
+	var side_top := HBoxContainer.new()
+	side_vb.add_child(side_top)
+
+	var side_title := Label.new()
+	side_title.text = "Задание группе"
+	side_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_title.add_theme_font_size_override("font_size", 15)
+	side_title.add_theme_color_override("font_color", Color(0.15, 0.17, 0.20))
+	side_top.add_child(side_title)
+
+	_google_status_lbl = Label.new()
+	_google_status_lbl.text = "Не отправлено"
+	_google_status_lbl.add_theme_font_size_override("font_size", 12)
+	_google_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.32, 0.10))
+	side_top.add_child(_google_status_lbl)
+
+	var file_box := PanelContainer.new()
+	var file_st := StyleBoxFlat.new()
+	file_st.bg_color = Color(0.96, 0.97, 0.98, 1.0)
+	file_st.border_color = Color(0.84, 0.86, 0.89, 1.0)
+	file_st.set_border_width_all(1)
+	file_st.set_corner_radius_all(6)
+	file_st.set_content_margin_all(8)
+	file_box.add_theme_stylebox_override("panel", file_st)
+	side_vb.add_child(file_box)
+
+	var file_lbl := Label.new()
+	file_lbl.text = "ЛР23_ТРПО.docx\nMicrosoft Word"
+	file_lbl.add_theme_font_size_override("font_size", 12)
+	file_lbl.add_theme_color_override("font_color", Color(0.20, 0.22, 0.26))
+	file_box.add_child(file_lbl)
+
+	_google_send_btn = Button.new()
+	_google_send_btn.text = "Отправить лабораторную"
+	_google_send_btn.custom_minimum_size = Vector2(0.0, 42.0)
+	_google_send_btn.focus_mode = Control.FOCUS_NONE
+	_google_send_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var sbtn_st := StyleBoxFlat.new()
+	sbtn_st.bg_color = Color(0.10, 0.45, 0.91, 1.0)
+	sbtn_st.set_corner_radius_all(6)
+	_google_send_btn.add_theme_stylebox_override("normal", sbtn_st)
+	var sbtn_dis := StyleBoxFlat.new()
+	sbtn_dis.bg_color = Color(0.82, 0.85, 0.89, 1.0)
+	sbtn_dis.set_corner_radius_all(6)
+	_google_send_btn.add_theme_stylebox_override("disabled", sbtn_dis)
+	_google_send_btn.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	_google_send_btn.add_theme_color_override("font_disabled_color", Color(0.35, 0.38, 0.44))
+	_google_send_btn.pressed.connect(_on_google_send_lab_pressed)
+	side_vb.add_child(_google_send_btn)
+
+	_refresh_google_state()
+
+
+func _refresh_google_state() -> void:
+	if _google_send_btn == null or _google_status_lbl == null:
+		return
+	var session := get_tree().get_first_node_in_group("game_session")
+	var phone_box := get_tree().get_first_node_in_group("phone_box")
+	var started: bool = session != null and bool(session.get("lesson_started"))
+	var published: bool = session != null and bool(session.get("lab_published"))
+	var phones_ok: bool = phone_box != null and bool(phone_box.call("is_inspection_done"))
+
+	if published:
+		_google_status_lbl.text = "Сдано / Выдано"
+		_google_status_lbl.add_theme_color_override("font_color", EX_OK)
+		_google_send_btn.text = "Лабораторная отправлена"
+		_google_send_btn.disabled = true
+		if _google_hint_lbl != null:
+			_google_hint_lbl.text = "Задание открыто для группы ПО-2409. Отсчёт времени пары запущен!"
+			_google_hint_lbl.add_theme_color_override("font_color", EX_OK)
+	elif not started:
+		_google_status_lbl.text = "Ожидание урока"
+		_google_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.48, 0.52))
+		_google_send_btn.text = "Отправить лабораторную"
+		_google_send_btn.disabled = true
+		if _google_hint_lbl != null:
+			_google_hint_lbl.text = "Сначала начните пару в Excel."
+			_google_hint_lbl.add_theme_color_override("font_color", Color(0.55, 0.35, 0.08))
+	elif not phones_ok:
+		_google_status_lbl.text = "Не отправлено"
+		_google_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.32, 0.10))
+		_google_send_btn.text = "Отправить лабораторную"
+		_google_send_btn.disabled = false
+		if _google_hint_lbl != null:
+			_google_hint_lbl.text = "Сначала соберите и проверьте все телефоны в коробке на столе!"
+			_google_hint_lbl.add_theme_color_override("font_color", Color(0.75, 0.25, 0.10))
+	else:
+		_google_status_lbl.text = "Готово к отправке"
+		_google_status_lbl.add_theme_color_override("font_color", Color(0.10, 0.45, 0.91))
+		_google_send_btn.text = "Отправить лабораторную"
+		_google_send_btn.disabled = false
+		if _google_hint_lbl != null:
+			_google_hint_lbl.text = "Все телефоны проверены. Нажмите кнопку справа, чтобы выдать задание и запустить таймер."
+			_google_hint_lbl.add_theme_color_override("font_color", Color(0.12, 0.40, 0.72))
+
+
+func _on_google_send_lab_pressed() -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	var phone_box := get_tree().get_first_node_in_group("phone_box")
+	var fb := get_tree().get_first_node_in_group("action_feedback")
+
+	if session == null or not bool(session.get("lesson_started")):
+		if fb != null and fb.has_method("show_toast"):
+			fb.show_toast("Сначала начните урок в Excel!", "warn", 2.5)
+		return
+
+	if phone_box != null and not bool(phone_box.call("is_inspection_done")):
+		if fb != null and fb.has_method("show_toast"):
+			fb.show_toast("Сначала соберите и проверьте все телефоны в коробке!", "warn", 3.0)
+		_refresh_google_state()
+		return
+
+	if session.has_method("publish_lab_assignment"):
+		session.call("publish_lab_assignment")
+	_refresh_google_state()

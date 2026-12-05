@@ -1,15 +1,26 @@
 class_name CheaterMarkers
 extends Node3D
 
-## Показывает заметный 3D-маркер над партой спаленного ученика (просвечивает через класс),
-## пока ему не выдадут дополнительный вариант по этой улике.
+## Показывает над партами учеников заметные 3D-индикаторы:
+## - красный маркер для пойманных через Veyon, пока не выдан доп. вариант;
+## - комикс-облачко с телефоном, когда ученик списывает со второго телефона;
+## - комикс-облачко Zzz, когда ученик спит на парте.
+
+const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 var _labels: Dictionary = {}
+var _phone_bubbles: Dictionary = {}
+var _sleep_bubbles: Dictionary = {}
+var _base_y: Dictionary = {}
 var _t: float = 0.0
+var _phone_tex: Texture2D = null
+var _zzz_tex: Texture2D = null
 
 
 func _ready() -> void:
 	add_to_group("cheater_markers")
+	_phone_tex = _build_phone_bubble_tex()
+	_zzz_tex = _build_zzz_bubble_tex()
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		if bus.has_signal("evidence_added"):
@@ -24,10 +35,30 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var pulse: float = 0.78 + 0.22 * sin(_t * 4.5)
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var session := get_tree().get_first_node_in_group("game_session")
+	var show_live: bool = session != null and bool(session.get("lesson_started")) and not bool(session.get("finished"))
+
 	for place in _labels:
 		var lbl: Label3D = _labels[place]
 		if lbl.visible:
 			lbl.modulate = Color(1.0, 0.34, 0.22, pulse)
+
+		var st = manager.by_place(str(place)) if manager != null else null
+		var base_pos: Vector3 = _base_y.get(place, Vector3.ZERO)
+		var ph_sp := _phone_bubbles.get(place) as Sprite3D
+		if ph_sp != null:
+			var is_ph: bool = show_live and st != null and int(st.state) == StudentStateScript.State.CHEAT_PHONE
+			ph_sp.visible = is_ph
+			if is_ph:
+				ph_sp.global_position = base_pos + Vector3(0.0, 1.38 + sin(_t * 3.8) * 0.04, 0.0)
+
+		var sl_sp := _sleep_bubbles.get(place) as Sprite3D
+		if sl_sp != null:
+			var is_sl: bool = show_live and st != null and int(st.state) == StudentStateScript.State.SLEEP
+			sl_sp.visible = is_sl
+			if is_sl:
+				sl_sp.global_position = base_pos + Vector3(0.0, 1.34 + sin(_t * 2.2) * 0.05, 0.0)
 
 
 func _setup_labels() -> void:
@@ -46,6 +77,8 @@ func _setup_labels() -> void:
 		var desk := classroom.find_child("DeskTop_" + place, true, false) as Node3D
 		if desk == null:
 			continue
+		_base_y[place] = desk.global_position
+
 		var lbl := Label3D.new()
 		lbl.name = "CheaterMarker_" + place
 		lbl.text = "! %s (%s)\nСпален - выдайте +вариант" % [str(st.name), place]
@@ -60,6 +93,28 @@ func _setup_labels() -> void:
 		add_child(lbl)
 		lbl.global_position = desk.global_position + Vector3(0.0, 1.55, 0.0)
 		_labels[place] = lbl
+
+		var ph_sp := Sprite3D.new()
+		ph_sp.name = "PhoneBubble_" + place
+		ph_sp.texture = _phone_tex
+		ph_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		ph_sp.no_depth_test = true
+		ph_sp.pixel_size = 0.0048
+		ph_sp.visible = false
+		add_child(ph_sp)
+		ph_sp.global_position = desk.global_position + Vector3(0.0, 1.38, 0.0)
+		_phone_bubbles[place] = ph_sp
+
+		var sl_sp := Sprite3D.new()
+		sl_sp.name = "SleepBubble_" + place
+		sl_sp.texture = _zzz_tex
+		sl_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sl_sp.no_depth_test = true
+		sl_sp.pixel_size = 0.0048
+		sl_sp.visible = false
+		add_child(sl_sp)
+		sl_sp.global_position = desk.global_position + Vector3(0.0, 1.34, 0.0)
+		_sleep_bubbles[place] = sl_sp
 
 	refresh()
 
@@ -86,6 +141,10 @@ func refresh() -> void:
 func hide_all() -> void:
 	for place in _labels:
 		(_labels[place] as Label3D).visible = false
+	for place in _phone_bubbles:
+		(_phone_bubbles[place] as Sprite3D).visible = false
+	for place in _sleep_bubbles:
+		(_sleep_bubbles[place] as Sprite3D).visible = false
 
 
 func _on_bus_event(_arg = null) -> void:
@@ -96,5 +155,94 @@ func _on_bus_event_str(_place: String = "") -> void:
 	refresh()
 
 
-func _on_sanction_event(_place: String = "", _kind: String = "", _ok: bool = false, _reason: String = "") -> void:
+func _on_sanction_event(_p: String, _k: String, _ok: bool, _r: String) -> void:
 	refresh()
+
+
+func _create_comic_bubble_image(w: int, h: int, fill_col: Color) -> Image:
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var cx: float = float(w) * 0.5
+	var cy: float = float(h) * 0.42
+	var rx: float = float(w) * 0.44
+	var ry: float = float(h) * 0.36
+	var border_col := Color(0.10, 0.12, 0.16, 1.0)
+
+	for y in range(h):
+		for x in range(w):
+			var dx: float = (float(x) - cx) / rx
+			var dy: float = (float(y) - cy) / ry
+			var d: float = dx * dx + dy * dy
+			var in_tail: bool = (
+				y >= int(h * 0.68) and y < h - 4
+				and absf(float(x) - (cx - float(y - int(h * 0.68)) * 0.45)) < float(h - 4 - y) * 0.55
+			)
+			if d <= 1.0 or in_tail:
+				if (d > 0.84 and not in_tail) or y >= h - 6:
+					img.set_pixel(x, y, border_col)
+				else:
+					img.set_pixel(x, y, fill_col)
+	return img
+
+
+func _draw_thick_line(img: Image, x0: int, y0: int, x1: int, y1: int, radius: int, col: Color) -> void:
+	var steps: int = maxi(absi(x1 - x0), absi(y1 - y0))
+	if steps == 0:
+		steps = 1
+	for i in range(steps + 1):
+		var t: float = float(i) / float(steps)
+		var px: int = roundi(lerpf(float(x0), float(x1), t))
+		var py: int = roundi(lerpf(float(y0), float(y1), t))
+		for oy in range(-radius, radius + 1):
+			for ox in range(-radius, radius + 1):
+				if ox * ox + oy * oy <= radius * radius:
+					var xx: int = px + ox
+					var yy: int = py + oy
+					if xx >= 0 and xx < img.get_width() and yy >= 0 and yy < img.get_height():
+						img.set_pixel(xx, yy, col)
+
+
+func _build_phone_bubble_tex() -> Texture2D:
+	var w: int = 96
+	var h: int = 84
+	var img := _create_comic_bubble_image(w, h, Color(1.0, 0.98, 0.94, 0.98))
+	# Корпус смартфона по центру облачка
+	var px0: int = 36
+	var px1: int = 60
+	var py0: int = 13
+	var py1: int = 55
+	for y in range(py0, py1):
+		for x in range(px0, px1):
+			var is_border: bool = x < px0 + 2 or x >= px1 - 2 or y < py0 + 3 or y >= py1 - 4
+			if is_border:
+				img.set_pixel(x, y, Color(0.12, 0.14, 0.18, 1.0))
+			else:
+				var glow: float = float(y - py0) / float(py1 - py0)
+				img.set_pixel(x, y, Color(0.16, 0.56 + glow * 0.2, 0.95, 1.0))
+	# Иконка сообщения / экрана и кнопка снизу
+	for y in range(23, 30):
+		for x in range(40, 56):
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, 0.92))
+	img.set_pixel(48, 52, Color(0.75, 0.80, 0.86, 1.0))
+	img.set_pixel(47, 52, Color(0.75, 0.80, 0.86, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+func _build_zzz_bubble_tex() -> Texture2D:
+	var w: int = 96
+	var h: int = 84
+	var img := _create_comic_bubble_image(w, h, Color(0.93, 0.97, 1.0, 0.98))
+	var z_col := Color(0.11, 0.38, 0.82, 1.0)
+	# Первая крупная Z
+	_draw_thick_line(img, 21, 18, 37, 18, 2, z_col)
+	_draw_thick_line(img, 37, 18, 21, 40, 2, z_col)
+	_draw_thick_line(img, 21, 40, 37, 40, 2, z_col)
+	# Вторая средняя z
+	_draw_thick_line(img, 42, 24, 55, 24, 2, z_col)
+	_draw_thick_line(img, 55, 24, 42, 40, 2, z_col)
+	_draw_thick_line(img, 42, 40, 55, 40, 2, z_col)
+	# Третья маленькая z
+	_draw_thick_line(img, 61, 29, 71, 29, 1, z_col)
+	_draw_thick_line(img, 71, 29, 61, 40, 1, z_col)
+	_draw_thick_line(img, 61, 40, 71, 40, 1, z_col)
+	return ImageTexture.create_from_image(img)

@@ -9,6 +9,7 @@ signal opened
 signal closed
 
 const DESKTOP_SIZE := Vector2(800, 480)
+const Win10BootScript = preload("res://scripts/ui/win10_boot_screen.gd")
 
 @onready var dim: ColorRect = $Root/Dim
 @onready var frame: Panel = $Root/Frame
@@ -21,8 +22,10 @@ var pc_powered_on: bool = false
 var _player: Node = null
 var _pc_booting: bool = false
 var _power_overlay: ColorRect = null
+var _power_vbox: Control = null
 var _power_btn: Button = null
 var _boot_lbl: Label = null
+var _win_boot_screen: Control = null
 
 
 func _ready() -> void:
@@ -133,11 +136,16 @@ func _on_dim_gui_input(event: InputEvent) -> void:
 
 func _build_power_overlay() -> void:
 	_power_overlay = ColorRect.new()
-	_power_overlay.color = Color(0.025, 0.03, 0.045, 1.0)
+	_power_overlay.color = Color(0.0, 0.0, 0.0, 1.0)
 	_power_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_power_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_power_overlay.visible = not pc_powered_on
 	frame.add_child(_power_overlay)
+
+	_win_boot_screen = Win10BootScript.new()
+	_win_boot_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_win_boot_screen.visible = false
+	_power_overlay.add_child(_win_boot_screen)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -146,6 +154,7 @@ func _build_power_overlay() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 16)
 	center.add_child(vbox)
+	_power_vbox = vbox
 
 	_boot_lbl = Label.new()
 	_boot_lbl.text = "Компьютер преподавателя выключен"
@@ -167,17 +176,24 @@ func _on_power_btn_pressed() -> void:
 	if pc_powered_on or _pc_booting:
 		return
 	_pc_booting = true
-	_power_btn.visible = false
-	_boot_lbl.text = "Загрузка Windows..."
+	if _power_vbox != null:
+		_power_vbox.visible = false
+	if _win_boot_screen != null:
+		_win_boot_screen.visible = true
 	if UiFx != null:
 		UiFx.play_click()
 
-	await get_tree().create_timer(2.0, true).timeout
+	await get_tree().create_timer(2.4, true).timeout
 	if not is_inside_tree():
 		return
 	_pc_booting = false
 	pc_powered_on = true
+	if _win_boot_screen != null:
+		_win_boot_screen.visible = false
 	if _power_overlay != null:
 		_power_overlay.visible = false
+	var monitor := get_tree().get_first_node_in_group("teacher_monitor")
+	if monitor != null and monitor.has_method("set_powered"):
+		monitor.set_powered(true)
 	if UiFx != null:
 		UiFx.play_click()

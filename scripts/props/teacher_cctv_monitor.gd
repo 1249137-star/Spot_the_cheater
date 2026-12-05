@@ -9,14 +9,28 @@ extends StaticBody3D
 @onready var desktop: Control = $SubViewport/Desktop
 
 var app: String = "none"
+var _off_material: StandardMaterial3D = null
+var _on_material: StandardMaterial3D = null
 
 
 func _ready() -> void:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_texture = viewport.get_texture()
-	screen.material_override = material
+	add_to_group("teacher_monitor")
+	_off_material = StandardMaterial3D.new()
+	_off_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_off_material.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+
+	_on_material = StandardMaterial3D.new()
+	_on_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_on_material.albedo_texture = viewport.get_texture()
+
+	set_powered(false)
 	set_app("none")
+
+
+func set_powered(powered: bool) -> void:
+	if screen == null:
+		return
+	screen.material_override = _on_material if powered else _off_material
 
 
 func set_app(value: String) -> void:

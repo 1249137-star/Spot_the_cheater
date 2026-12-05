@@ -1,29 +1,31 @@
 extends CanvasLayer
 
-## Полное озвученное интерактивное обучение по всем 9 механикам игры:
-## 1) включение ПК, 2) подготовка в Excel, 3) приветствия + коробка телефонов + проверка муляжа,
-## 4) загрузка ПК + Veyon -> GPT, 5) красный маркер + доп. вариант,
-## 6) списывание с телефона под партой (F/V), 7) спящий ученик (E),
-## 8) защита лабы (проверка условия + ChatGPT), 9) Лист 2: Доска почета.
+## Полное озвученное интерактивное обучение по всем 10 механикам игры:
+## 1) включение ПК (Windows 10), 2) подготовка в Excel,
+## 3) приветствия + коробка телефонов + проверка смартфонов и муляжа,
+## 4) отправка ЛР в Google Класс (запуск таймера),
+## 5) загрузка ПК + Veyon -> ChatGPT (фото на Доску почета),
+## 6) красный маркер + доп. вариант, 7) списывание со второго телефона (облачко -> V),
+## 8) спящий ученик (облачко Zzz -> E), 9) защита лабы, 10) Лист 2: Доска почета.
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 const STEP_POWER_PC: int = 0
 const STEP_START_LESSON: int = 1
 const STEP_PHONE_BOX: int = 2
-const STEP_CATCH_VEYON: int = 3
-const STEP_EXTRA_VARIANT: int = 4
-const STEP_PHONE_CHEAT: int = 5
-const STEP_SLEEP_STUDENT: int = 6
-const STEP_LAB_CHECK: int = 7
-const STEP_HONOR_BOARD: int = 8
-const STEP_DONE: int = 9
+const STEP_PUBLISH_LAB: int = 3
+const STEP_CATCH_VEYON: int = 4
+const STEP_EXTRA_VARIANT: int = 5
+const STEP_PHONE_CHEAT: int = 6
+const STEP_SLEEP_STUDENT: int = 7
+const STEP_LAB_CHECK: int = 8
+const STEP_HONOR_BOARD: int = 9
+const STEP_DONE: int = 10
 
 var active: bool = false
 var _step: int = STEP_POWER_PC
 var _initial_evidence_count: int = 0
 var _initial_l3_extras: int = 0
-var _initial_l4_ev: int = 0
 var _initial_l4_extras: int = 0
 var _boot_timer: float = 0.0
 var _cheater_triggered: bool = false
@@ -91,7 +93,13 @@ func _process(delta: float) -> void:
 			var box := get_tree().get_first_node_in_group("phone_box")
 			var insp_done: bool = box != null and box.has_method("is_inspection_done") and bool(box.is_inspection_done())
 			var insp_open: bool = box != null and box.has_method("is_inspect_open") and bool(box.is_inspect_open())
-			if insp_done and not insp_open:
+			var culprit_busy: bool = box != null and bool(box.get("_culprit_scene_active"))
+			if insp_done and not insp_open and not culprit_busy:
+				_advance_to(STEP_PUBLISH_LAB)
+		STEP_PUBLISH_LAB:
+			_refresh_text()
+			var session := get_tree().get_first_node_in_group("game_session")
+			if session != null and bool(session.get("lab_published")):
 				var store := get_tree().get_first_node_in_group("evidence_store")
 				_initial_evidence_count = store.entries.size() if store != null else 0
 				_boot_timer = 0.0
@@ -117,16 +125,11 @@ func _process(delta: float) -> void:
 		STEP_EXTRA_VARIANT:
 			_refresh_text()
 			if _get_extra_count("L3") > _initial_l3_extras:
-				var store := get_tree().get_first_node_in_group("evidence_store")
-				_initial_l4_ev = store.count_for("L4") if store != null else 0
 				_initial_l4_extras = _get_extra_count("L4")
 				_trigger_demo_cheat("L4", "phone")
 				_advance_to(STEP_PHONE_CHEAT)
 		STEP_PHONE_CHEAT:
-			var store := get_tree().get_first_node_in_group("evidence_store")
-			var l4_ev_now: int = store.count_for("L4") if store != null else 0
-			if l4_ev_now <= _initial_l4_ev:
-				_keep_demo_cheat("L4", "phone", StudentStateScript.State.CHEAT_PHONE)
+			_keep_demo_cheat("L4", "phone", StudentStateScript.State.CHEAT_PHONE)
 			_refresh_text()
 			if _get_extra_count("L4") > _initial_l4_extras:
 				_trigger_sleep("C4")
@@ -143,8 +146,16 @@ func _process(delta: float) -> void:
 		STEP_HONOR_BOARD:
 			_refresh_text()
 			if _is_pc_open() and _get_pc_active_app() == "excel":
-				var pc := get_tree().get_first_node_in_group("pc_desktop")
-				if pc != null and pc.has_method("get_excel_sheet") and int(pc.get_excel_sheet()) == 1:
+				var board_opened: bool = false
+				var ov_pc: Node = _get_overlay_desktop()
+				if ov_pc != null and ov_pc.has_method("get_excel_sheet") and int(ov_pc.get_excel_sheet()) == 1:
+					board_opened = true
+				if not board_opened:
+					for pc in get_tree().get_nodes_in_group("pc_desktop"):
+						if pc != null and pc.has_method("get_excel_sheet") and int(pc.get_excel_sheet()) == 1:
+							board_opened = true
+							break
+				if board_opened:
 					_advance_to(STEP_DONE)
 
 
@@ -255,6 +266,9 @@ func _switch_to_normal_game() -> void:
 	var vm := get_tree().get_first_node_in_group("voice_manager")
 	if vm != null and vm.has_method("stop_channel"):
 		vm.stop_channel("tutorial")
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if overlay != null and bool(overlay.get("is_open")) and overlay.has_method("close"):
+		overlay.close()
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		bus.start_in_tutorial = false
@@ -267,8 +281,17 @@ func _is_pc_open() -> bool:
 	return overlay != null and bool(overlay.get("is_open"))
 
 
+func _get_overlay_desktop() -> Node:
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if overlay != null:
+		var ov_pc: Node = overlay.get("desktop") as Node
+		if ov_pc != null:
+			return ov_pc
+	return get_tree().get_first_node_in_group("pc_desktop")
+
+
 func _get_pc_active_app() -> String:
-	var pc := get_tree().get_first_node_in_group("pc_desktop")
+	var pc := _get_overlay_desktop()
 	if pc == null:
 		return ""
 	return str(pc.get("active_app"))
@@ -290,26 +313,26 @@ func _compute_step_texts() -> PackedStringArray:
 		STEP_POWER_PC:
 			if pc_open:
 				return PackedStringArray([
-					"Обучение (1/9): Нажмите Включить ПК и дождитесь загрузки Windows",
-					"Компьютер нужно включать перед началом пары (F9 - пропустить обучение)",
+					"Обучение (1/10): Нажмите Включить ПК и дождитесь загрузки Windows 10",
+					"Монитор выключен до начала пары (F9 - пропустить обучение)",
 				])
 			return PackedStringArray([
-				"Обучение (1/9): Вы у двери. Подойдите к столу преподавателя (WASD), откройте ПК (C / ПКМ) и включите его",
+				"Обучение (1/10): Вы у двери. Подойдите к столу преподавателя (WASD), откройте ПК (C / ПКМ) и включите его",
 				"Перед приходом учеников нужно включить свой ПК и настроить Excel (F9 - пропустить)",
 			])
 		STEP_START_LESSON:
 			if not pc_open:
 				return PackedStringArray([
-					"Обучение (2/9): Откройте ПК (C или ПКМ), чтобы подготовить урок",
+					"Обучение (2/10): Откройте ПК (C или ПКМ), чтобы подготовить урок",
 					"Зайдите в Excel, настройте варианты и сложность, затем Начать урок",
 				])
 			if app != "excel":
 				return PackedStringArray([
-					"Обучение (2/9): На рабочем столе ПК откройте ярлык Excel",
-					"На Спокойном часть ПК не грузится, на Сложном есть вторые телефоны",
+					"Обучение (2/10): На рабочем столе ПК откройте ярлык Excel",
+					"На Спокойном часть ПК остаётся выключенной (чёрный экран), на Сложном есть вторые телефоны",
 				])
 			return PackedStringArray([
-				"Обучение (2/9): Настройте варианты (или Случайно), сложность и нажмите Начать урок",
+				"Обучение (2/10): Настройте варианты (или Случайно), сложность и нажмите Начать урок",
 				"На Спокойном часть ПК не включится, на Сложном ученики прячут вторые телефоны",
 			])
 		STEP_PHONE_BOX:
@@ -318,86 +341,99 @@ func _compute_step_texts() -> PackedStringArray:
 			var insp_open: bool = box != null and box.has_method("is_inspect_open") and bool(box.is_inspect_open())
 			if insp_open:
 				return PackedStringArray([
-					"Обучение (3/9) [Необязательно]: Проверьте телефоны (Проверить все) и нажмите Спросить: Чей это телефон?",
-					"Выдавайте + Доп. вариант сдавшему муляж, затем закройте окно",
+					"Обучение (3/10) [Необязательно]: Проверьте кнопкой питания (Пробел) каждый телефон из 15",
+					"На неработающем телефоне нажмите Спросить: Чей это телефон? Владелец принесёт настоящий!",
 				])
 			match b_state:
 				1:
 					return PackedStringArray([
-						"Обучение (3/9) [Необязательно]: Ученики несут телефоны в коробку (можно свободно ходить)",
-						"Не сказавшие Здравствуйте отмечены в Excel - им 30 с доступен + Доп. вариант без записи!",
+						"Обучение (3/10) [Необязательно]: Ученики несут телефоны в коробку (можно свободно ходить)",
+						"Не сказавшие Здравствуйте отмечены в Excel - им 30 с можно поставить +вариант на V (необязательно)",
 					])
 				2:
 					return PackedStringArray([
-						"Обучение (3/9) [Необязательно]: Наведите прицел на коробку ТЕЛЕФОНЫ и нажмите E - пересчитать",
+						"Обучение (3/10) [Необязательно]: Наведите прицел на коробку ТЕЛЕФОНЫ и нажмите E - пересчитать",
 						"Не поздоровавшиеся уже помечены в Доске почета Excel (штраф 30 с - необязательно)",
 					])
 				3:
 					return PackedStringArray([
-						"Обучение (3/9) [Необязательно]: Телефонов меньше 15! Нажмите E на коробке и прикажите досдать",
+						"Обучение (3/10) [Необязательно]: Телефонов меньше 15! Нажмите E на коробке и прикажите досдать",
 						"Угроза всем выдать доп. вариант заставит сдать телефоны",
 					])
 				4:
 					return PackedStringArray([
-						"Обучение (3/9) [Необязательно]: Все 15 в коробке! Нажмите E на коробке, чтобы проверить включение телефонов",
-						"Среди них есть неработающий муляж! Выясните владельца и выдайте +вариант",
+						"Обучение (3/10) [Необязательно]: Нажмите E на коробке, чтобы проверить включение каждого телефона",
+						"Если попадётся муляж, спросите чей он - муляж останется на столе, а нарушителя отметим в Excel",
+					])
+				5:
+					return PackedStringArray([
+						"Обучение (3/10): Дождитесь, пока виновник с муляжом принесёт настоящий телефон (и выдайте ему V при желании)",
+						"Закройте окно проверки телефонов (Esc), если оно открыто",
 					])
 				_:
 					return PackedStringArray([
-						"Обучение (3/9) [Необязательно]: Подойдите к коробке ТЕЛЕФОНЫ на столе и нажмите E (сдать телефоны)",
-						"Кто не сказал Здравствуйте, тот помечен в Excel - ему 30 с можно + Доп. вариант (необязательно)",
+						"Обучение (3/10) [Необязательно]: Подойдите к коробке ТЕЛЕФОНЫ на столе и нажмите E (сдать телефоны)",
+						"Кто не сказал Здравствуйте, помечен в Excel - можно сразу поставить +вариант (необязательно)",
 					])
+		STEP_PUBLISH_LAB:
+			if not pc_open:
+				return PackedStringArray([
+					"Обучение (4/10): Откройте ПК (C или ПКМ), чтобы отправить лабораторную работу группе",
+					"Таймер пары запустится только после отправки задания в Google Класс!",
+				])
+			if app != "google":
+				return PackedStringArray([
+					"Обучение (4/10): Откройте приложение Google (Google Класс) на рабочем столе",
+					"Без выдачи ЛР № 23 (шаблоны) в Google Классе отсчёт пары не начнётся",
+				])
+			return PackedStringArray([
+				"Обучение (4/10): Нажмите Отправить лабораторную в Google Классе справа",
+				"После проверки всех 15 телефонов задание можно выдать, и время пары пойдёт",
+			])
 		STEP_CATCH_VEYON:
 			if not _cheater_triggered:
 				return PackedStringArray([
-					"Обучение (4/9): ПК учеников загружают Windows -> рабочий стол -> Visual Studio...",
+					"Обучение (5/10): ПК учеников загружают Windows 10 -> рабочий стол -> Visual Studio...",
 					"Откройте ПК -> Veyon Master (C), чтобы следить за экранами учеников",
 				])
 			if not pc_open:
 				return PackedStringArray([
-					"Обучение (4/9): Настя Р. (L3) открыла ChatGPT! Откройте ПК (C или ПКМ)",
-					"Зайдите в Veyon Master и сделайте скрин L3 (блокировка экранов убрана - ловим скриншотом!)",
+					"Обучение (5/10): Настя Р. (L3) открыла ChatGPT! Откройте ПК (C или ПКМ)",
+					"Зайдите в Veyon Master и отправьте скрин L3 в GPT (блокировка экранов убрана!)",
 				])
 			if app != "cctv":
 				return PackedStringArray([
-					"Обучение (4/9): Настя Р. (L3) открыла ChatGPT! Откройте Veyon Master",
+					"Обучение (5/10): Настя Р. (L3) открыла ChatGPT! Откройте Veyon Master",
 					"Нажмите на ярлык Veyon на рабочем столе или нижней панели",
 				])
 			return PackedStringArray([
-				"Обучение (4/9): Выберите L3 (Настя Р.) в Veyon и нажмите Скрин -> в GPT",
-				"Запись сразу попадёт на Доску почета в Excel",
+				"Обучение (5/10): Выберите L3 (Настя Р.) в Veyon и нажмите Скрин -> в GPT",
+				"Скриншот ChatGPT сохранится прямо на Доску почета в Excel!",
 			])
 		STEP_EXTRA_VARIANT:
 			if pc_open and app == "excel":
 				return PackedStringArray([
-					"Обучение (5/9): Нарушение L3 в Excel! Выберите L3 и нажмите + Доп. вариант",
+					"Обучение (6/10): Нарушение L3 в Excel! Выберите L3 и нажмите + Доп. вариант",
 					"Над L3 в классе также горит красный 3D-маркер. Можно закрыть ПК (C) и нажать V у L3",
 				])
 			return PackedStringArray([
-				"Обучение (5/9): Найдите L3 под красным 3D-маркером и нажмите V (или в Excel -> + Доп. вариант)",
-				"Красный 3D-маркер подсвечивает учеников с непотраченным нарушением",
+				"Обучение (6/10): Найдите L3 под красным 3D-маркером и нажмите V (или в Excel -> + Доп. вариант)",
+				"Мы ставим +варианты вручную - на Доску почета нарушения пишутся автоматически",
 			])
 		STEP_PHONE_CHEAT:
-			var store := get_tree().get_first_node_in_group("evidence_store")
-			var l4_ev: int = store.count_for("L4") if store != null else 0
 			if pc_open:
 				return PackedStringArray([
-					"Обучение (6/9): Закройте ПК (C / Esc) и подойдите к парте L4 (Артём Ж.)!",
-					"Он опустил голову и прячет телефон под партой (телефон не виден в Veyon)",
-				])
-			if l4_ev <= _initial_l4_ev:
-				return PackedStringArray([
-					"Обучение (6/9): Подойдите к L4 (голова опущена, 1 рука на клавиатуре)! Нажмите F для Доски почета",
-					"Сначала зафиксируйте списывание с телефона клавишей F",
+					"Обучение (7/10): Закройте ПК (C / Esc) и посмотрите на парту L4 (Артём Ж.)!",
+					"Над головой появилось комикс-облачко с телефоном, ученик списывает со второго телефона",
 				])
 			return PackedStringArray([
-				"Обучение (6/9): Запись сделана! Нажмите V у парты L4, чтобы выдать + Доп. вариант",
-				"На Сложном режиме ученики используют даже вторые спрятанные телефоны!",
+				"Обучение (7/10): Подойдите к L4 (облачко с телефоном над головой) и сразу нажмите V (+ вариант)!",
+				"По телефону в руке можно сразу поставить +вариант, запись попадёт на Доску почета",
 			])
 		STEP_SLEEP_STUDENT:
 			return PackedStringArray([
-				"Обучение (7/9) [Необязательно]: На C4 уснула ученица! Подойдите к парте C4 и нажмите E, чтобы разбудить",
-				"Разбудив на E, вы добавите запись в Доску почета (можно также нажать V для доп. варианта)",
+				"Обучение (8/10) [Необязательно]: На C4 уснула ученица (облачко Zzz)! Подойдите и нажмите E, чтобы разбудить",
+				"Разбудив на E, вы отметите её на Доске почета (затем можно выдать +вариант на V)",
 			])
 		STEP_LAB_CHECK:
 			var dlg := get_tree().get_first_node_in_group("lab_check_dialog")
@@ -407,37 +443,37 @@ func _compute_step_texts() -> PackedStringArray:
 				var cond_ok: bool = bool(dlg.get("_condition_checked"))
 				if not cond_ok:
 					return PackedStringArray([
-						"Обучение (8/9): Нажмите Проверить условие (сверяем код с заданием)",
+						"Обучение (9/10): Нажмите Проверить условие (сверяем код с заданием)",
 						"Без проверки условия вопросы ChatGPT и зачёт заблокированы",
 					])
 				var fails: int = int(dlg.get("_fail_count"))
 				if fails < 2:
 					return PackedStringArray([
-						"Обучение (8/9): Отправьте скрин в ChatGPT и задайте 2 вопроса (он списал - поплывёт!)",
+						"Обучение (9/10): Отправьте скрин в ChatGPT и задайте 2 вопроса (он списал - поплывёт!)",
 						"При несостыковке в условии можно отправить доделывать или закрыть глаза (если без проколов)",
 					])
 				return PackedStringArray([
-					"Обучение (8/9): Запись на Доске почета! Нажмите + Доп. вариант (не жмите Зачесть!)",
+					"Обучение (9/10): Нажмите + Доп. вариант (не жмите Зачесть списанную работу!)",
 					"Если у ученика есть проколы, на подходе [N] позволяет сразу отказать ему",
 				])
 			if prompt_open:
 				return PackedStringArray([
-					"Обучение (8/9): Нажмите Y (Посмотреть работу) для защиты Тимура А. (C2)",
+					"Обучение (9/10): Нажмите Y (Посмотреть работу) для защиты Тимура А. (C2)",
 					"Если у ученика нет проколов, отказать кнопкой N нельзя!",
 				])
 			return PackedStringArray([
-				"Обучение (8/9): Тимур А. (C2) идёт к вашему столу на защиту лабораторной...",
+				"Обучение (9/10): Тимур А. (C2) идёт к вашему столу на защиту лабораторной...",
 				"Закройте ПК (C), если он открыт, и дождитесь запроса [Y / N]",
 			])
 		STEP_HONOR_BOARD:
 			return PackedStringArray([
-				"Обучение (9/9): Откройте ПК (C) -> Excel и выберите внизу Лист 2: Доска почета",
-				"Там хранится полная таблица всех нарушений и не поздоровавшихся за урок",
+				"Обучение (10/10): Откройте ПК (C) -> Excel и выберите внизу Лист 2: Доска почета",
+				"Там видны все нарушения за пару, а по списавшим в ChatGPT открывается скриншот!",
 			])
 		_:
 			return PackedStringArray([
 				"Обучение пройдено! Нажмите Enter, чтобы начать настоящую пару",
-				"На Сложном режиме ищите вторые телефоны под партой. F9 - рестарт, Esc - меню",
+				"Не забудьте в настоящей паре: включить ПК -> начать в Excel -> телефоны -> Google -> пара!",
 			])
 
 
