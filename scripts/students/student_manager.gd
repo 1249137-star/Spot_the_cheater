@@ -10,6 +10,7 @@ const StudentStateScript = preload("res://scripts/students/student_state.gd")
 var students: Array = []
 var teacher: Node3D = null
 var classroom: Node3D = null
+var rng_service = null
 
 var _desk_positions: Dictionary = {}
 
@@ -20,10 +21,15 @@ func _ready() -> void:
 		setup()
 
 
-func setup() -> void:
+func setup(custom_rng_service = null) -> void:
+	if custom_rng_service != null:
+		rng_service = custom_rng_service
 	students.clear()
 	for data in StudentRegistry.all():
-		students.append(StudentStateScript.new(data))
+		var custom_rng: RandomNumberGenerator = null
+		if rng_service != null:
+			custom_rng = rng_service.stream("student_" + str(data.get("place", "")))
+		students.append(StudentStateScript.new(data, custom_rng))
 
 
 func set_teacher(teacher_node: Node3D, classroom_node: Node3D) -> void:
@@ -81,8 +87,13 @@ func _teacher_info() -> Dictionary:
 		info["origin"] = teacher.global_position + Vector3(0.0, 1.6, 0.0)
 		info["forward"] = (-teacher.global_transform.basis.z).normalized()
 
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	var pc_open := overlay != null and bool(overlay.get("is_open"))
+	var busy := bool(teacher.get("_is_seated")) or pc_open
+
 	info["valid"] = true
-	info["at_pc"] = bool(teacher.get("_is_seated"))
+	info["at_pc"] = busy
+	info["teacher_busy"] = busy
 	return info
 
 

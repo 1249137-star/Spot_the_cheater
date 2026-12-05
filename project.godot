@@ -22,6 +22,7 @@ boot_splash/bg_color=Color(0.1, 0.12, 0.14, 1)
 
 [autoload]
 
+Bus="*res://scripts/core/event_bus.gd"
 UiFx="*res://scripts/core/ui_fx.gd"
 
 [display]
