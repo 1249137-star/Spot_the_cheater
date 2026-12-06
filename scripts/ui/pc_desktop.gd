@@ -43,6 +43,13 @@ var _is_muted: bool = false
 var _start_search: LineEdit = null
 var _start_list_btns: Array[Button] = []
 
+var _shortcut_boxes: Dictionary = {}
+var _shortcut_names: Dictionary = {}
+var _selected_shortcut: String = ""
+var _last_shortcut_click_app: String = ""
+var _last_shortcut_click_ms: int = 0
+var _row_needs_variant: Array[bool] = []
+
 var _excel_rows: Array = []
 var _selected_row: int = -1
 var _excel_grid: GridContainer = null
@@ -182,6 +189,23 @@ func _style_windows10_desktop() -> void:
 	_setup_desktop_shortcut($Icons/ShortcutExcel, "Excel", "res://assets/ui/excel_icon.png")
 	_setup_desktop_shortcut($Icons/ShortcutGPT, "ChatGPT", "res://assets/ui/gpt_icon.png")
 	_setup_desktop_shortcut($Icons/ShortcutGoogle, "Google", "", _google_icon_tex)
+	_shortcut_boxes = {
+		"cctv": $Icons/ShortcutCCTV,
+		"excel": $Icons/ShortcutExcel,
+		"gpt": $Icons/ShortcutGPT,
+		"google": $Icons/ShortcutGoogle,
+	}
+	_shortcut_names = {
+		"cctv": $Icons/ShortcutCCTV/Name,
+		"excel": $Icons/ShortcutExcel/Name,
+		"gpt": $Icons/ShortcutGPT/Name,
+		"google": $Icons/ShortcutGoogle/Name,
+	}
+	$Wallpaper.mouse_filter = Control.MOUSE_FILTER_PASS
+	$Wallpaper.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			_select_shortcut("")
+	)
 
 	for key in APPS:
 		var win: Panel = windows[key]
@@ -219,12 +243,26 @@ func _style_windows10_desktop() -> void:
 	tb_row.add_child(start_node)
 
 	var search_btn := Button.new()
-	search_btn.text = "🔍"
-	search_btn.custom_minimum_size = Vector2(34, 34)
+	search_btn.text = ""
+	var search_tex := load("res://assets/ui/search_icon.svg") as Texture2D
+	if search_tex != null:
+		search_btn.icon = search_tex
+	search_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	search_btn.expand_icon = true
+	search_btn.custom_minimum_size = Vector2(36, 34)
 	search_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	search_btn.flat = true
 	search_btn.focus_mode = Control.FOCUS_NONE
 	search_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var sr_norm := StyleBoxFlat.new()
+	sr_norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sr_norm.set_content_margin_all(8)
+	var sr_hov := StyleBoxFlat.new()
+	sr_hov.bg_color = Color(1.0, 1.0, 1.0, 0.14)
+	sr_hov.set_corner_radius_all(3)
+	sr_hov.set_content_margin_all(8)
+	search_btn.add_theme_stylebox_override("normal", sr_norm)
+	search_btn.add_theme_stylebox_override("hover", sr_hov)
+	search_btn.add_theme_stylebox_override("pressed", sr_hov)
 	search_btn.pressed.connect(_on_search_icon_pressed)
 	tb_row.add_child(search_btn)
 
@@ -300,17 +338,15 @@ func _setup_desktop_shortcut(box: VBoxContainer, title_text: String, tex_path: S
 	box.custom_minimum_size = Vector2(86, 0)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 4)
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	var icon_panel := box.get_node("Icon") as Panel
 	icon_panel.custom_minimum_size = Vector2(46, 46)
 	icon_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.06, 0.09, 0.80)
-	st.border_color = Color(1.0, 1.0, 1.0, 0.28)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(8)
-	icon_panel.add_theme_stylebox_override("panel", st)
+	_apply_shortcut_visual(icon_panel, box.get_node("Name") as Label, false)
 
 	var letter := icon_panel.get_node_or_null("Letter") as Label
 	if letter != null:
@@ -334,21 +370,51 @@ func _setup_desktop_shortcut(box: VBoxContainer, title_text: String, tex_path: S
 
 	var name_lbl := box.get_node("Name") as Label
 	name_lbl.text = title_text
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_size_override("font_size", 12)
 	name_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
 	name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
 	name_lbl.add_theme_constant_override("outline_size", 4)
-	var lbl_bg := StyleBoxFlat.new()
-	lbl_bg.bg_color = Color(0.03, 0.04, 0.07, 0.88)
-	lbl_bg.border_color = Color(1.0, 1.0, 1.0, 0.18)
-	lbl_bg.set_border_width_all(1)
-	lbl_bg.set_corner_radius_all(4)
-	lbl_bg.content_margin_left = 6.0
-	lbl_bg.content_margin_right = 6.0
-	lbl_bg.content_margin_top = 2.0
-	lbl_bg.content_margin_bottom = 2.0
-	name_lbl.add_theme_stylebox_override("normal", lbl_bg)
+
+
+func _apply_shortcut_visual(icon_panel: Panel, name_lbl: Label, selected: bool) -> void:
+	if icon_panel != null:
+		var st := StyleBoxFlat.new()
+		if selected:
+			st.bg_color = Color(0.18, 0.48, 0.90, 0.56)
+			st.border_color = Color(0.50, 0.80, 1.0, 0.95)
+			st.set_border_width_all(2)
+		else:
+			st.bg_color = Color(0.05, 0.06, 0.09, 0.80)
+			st.border_color = Color(1.0, 1.0, 1.0, 0.28)
+			st.set_border_width_all(1)
+		st.set_corner_radius_all(8)
+		icon_panel.add_theme_stylebox_override("panel", st)
+
+	if name_lbl != null:
+		var lbl_bg := StyleBoxFlat.new()
+		if selected:
+			lbl_bg.bg_color = Color(0.16, 0.46, 0.88, 0.92)
+			lbl_bg.border_color = Color(0.55, 0.84, 1.0, 0.95)
+		else:
+			lbl_bg.bg_color = Color(0.03, 0.04, 0.07, 0.88)
+			lbl_bg.border_color = Color(1.0, 1.0, 1.0, 0.18)
+		lbl_bg.set_border_width_all(1)
+		lbl_bg.set_corner_radius_all(4)
+		lbl_bg.content_margin_left = 6.0
+		lbl_bg.content_margin_right = 6.0
+		lbl_bg.content_margin_top = 2.0
+		lbl_bg.content_margin_bottom = 2.0
+		name_lbl.add_theme_stylebox_override("normal", lbl_bg)
+
+
+func _select_shortcut(app: String) -> void:
+	_selected_shortcut = app
+	for k in _shortcut_boxes:
+		var ic := icons.get(k) as Panel
+		var nm := _shortcut_names.get(k) as Label
+		_apply_shortcut_visual(ic, nm, str(k) == app)
 
 
 func _style_taskbar_tab(tab_panel: Panel, tab_lbl: Label, tex_path: String, direct_tex: Texture2D = null) -> void:
@@ -396,35 +462,92 @@ func _on_search_icon_pressed() -> void:
 func _style_veyon_window() -> void:
 	var win: Panel = $CCTVWindow
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.92, 0.92, 0.92)
-	st.border_color = Color(0.45, 0.45, 0.45)
+	st.bg_color = Color(0.94, 0.95, 0.97)
+	st.border_color = Color(0.28, 0.34, 0.42)
 	st.set_border_width_all(1)
+	st.set_corner_radius_all(6)
 	win.add_theme_stylebox_override("panel", st)
 
-	$CCTVWindow/TitleBar.color = Color(0.32, 0.32, 0.34)
+	$CCTVWindow/TitleBar.color = Color(0.20, 0.23, 0.28)
 	$CCTVWindow/TitleBar.offset_right = 779.0
 	$CCTVWindow/Title.text = "Veyon Master"
 	$CCTVWindow/Title.add_theme_color_override("font_color", EX_WHITE)
 	$CCTVWindow/TitleHint.visible = false
-	$CCTVWindow/CloseButton.add_theme_color_override("font_color", EX_WHITE)
+	_style_window_close_button($CCTVWindow/CloseButton)
 
 	var feed: Control = $CCTVWindow/Feed
-	feed.offset_left = 2.0
-	feed.offset_top = 32.0
-	feed.offset_right = -2.0
-	feed.offset_bottom = -2.0
+	feed.offset_left = 4.0
+	feed.offset_top = 34.0
+	feed.offset_right = -4.0
+	feed.offset_bottom = -4.0
+
+
+func _style_window_close_button(btn: Button) -> void:
+	if btn == null:
+		return
+	btn.anchor_left = 1.0
+	btn.anchor_right = 1.0
+	btn.anchor_top = 0.0
+	btn.anchor_bottom = 0.0
+	btn.offset_left = -40.0
+	btn.offset_top = 2.0
+	btn.offset_right = -2.0
+	btn.offset_bottom = 29.0
+	btn.text = "×"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	norm.set_corner_radius_all(4)
+	norm.content_margin_left = 0.0
+	norm.content_margin_right = 0.0
+	norm.content_margin_top = 0.0
+	norm.content_margin_bottom = 1.0
+
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.84, 0.14, 0.18, 1.0)
+	var prs := norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color(0.66, 0.10, 0.14, 1.0)
+
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
 
 
 func _connect_clicks() -> void:
 	for app in APPS:
 		tabs[app].gui_input.connect(_on_app_click.bind(app))
-		icons[app].gui_input.connect(_on_app_click.bind(app))
+		var sc_box := _shortcut_boxes.get(app) as Control
+		if sc_box != null:
+			sc_box.gui_input.connect(_on_shortcut_gui_input.bind(app))
 		var close_button: Button = windows[app].get_node("CloseButton")
 		close_button.pressed.connect(_on_close_pressed)
 
 	_start_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_start_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_start_panel.gui_input.connect(_on_start_click)
+
+
+func _on_shortcut_gui_input(event: InputEvent, app: String) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed):
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	var is_double: bool = bool(event.double_click) or (_last_shortcut_click_app == app and (now_ms - _last_shortcut_click_ms) <= 450)
+	_select_shortcut(app)
+	if is_double:
+		_last_shortcut_click_app = ""
+		_last_shortcut_click_ms = 0
+		apply_app(app)
+		app_changed.emit(active_app)
+	else:
+		_last_shortcut_click_app = app
+		_last_shortcut_click_ms = now_ms
+	accept_event()
 
 
 func _on_app_click(event: InputEvent, app: String) -> void:
@@ -561,13 +684,14 @@ func _setup_excel_ui() -> void:
 	win_style.bg_color = EX_WHITE
 	win_style.border_color = EX_GREEN
 	win_style.set_border_width_all(1)
+	win_style.set_corner_radius_all(6)
 	win.add_theme_stylebox_override("panel", win_style)
 
 	$ExcelWindow/TitleBar.color = EX_GREEN
 	$ExcelWindow/TitleBar.offset_right = 779.0
 	$ExcelWindow/Title.text = "Книга1 - Ведомость группы.xlsx · Excel"
 	$ExcelWindow/Title.add_theme_color_override("font_color", EX_WHITE)
-	$ExcelWindow/CloseButton.add_theme_color_override("font_color", EX_WHITE)
+	_style_window_close_button($ExcelWindow/CloseButton)
 
 	var fx_bar := ColorRect.new()
 	fx_bar.color = EX_RIBBON
@@ -782,6 +906,8 @@ func _update_sheet_tabs_style() -> void:
 func refresh_excel_state() -> void:
 	var store := get_tree().get_first_node_in_group("evidence_store")
 	var manager := get_tree().get_first_node_in_group("student_manager")
+	var session := get_tree().get_first_node_in_group("game_session")
+	_row_needs_variant.resize(_excel_rows.size())
 	for i in range(_excel_rows.size()):
 		var row: Array = _excel_rows[i]
 		var place := str(row[1])
@@ -802,6 +928,12 @@ func refresh_excel_state() -> void:
 				for extra in st.extra_variant_labels:
 					var_text += "+" + str(extra)
 				row[3] = var_text
+
+		var needs_var: bool = false
+		if session != null and session.has_method("check_extra_variant_permission"):
+			var perm: Dictionary = session.check_extra_variant_permission(place)
+			needs_var = bool(perm.get("allowed", false))
+		_row_needs_variant[i] = needs_var
 
 		if cnt == 0 and not no_greet:
 			row[4] = "0"
@@ -836,9 +968,10 @@ func _rebuild_excel_rows() -> void:
 		var row: Array = _excel_rows[i]
 		var ev_text := str(row[4])
 		var has_ev := ev_text != "0" and not ev_text.is_empty()
+		var needs_v: bool = i < _row_needs_variant.size() and bool(_row_needs_variant[i])
 		for col_idx in range(row.size()):
 			var value: String = str(row[col_idx])
-			var cell := _make_excel_cell(value, 0, has_ev and col_idx == 4, i, col_idx)
+			var cell := _make_excel_cell(value, 0, needs_v or (has_ev and col_idx == 4), i, col_idx, needs_v)
 			_excel_cells["%d:%d" % [i, col_idx]] = cell
 			_excel_grid.add_child(cell)
 
@@ -885,7 +1018,7 @@ func _build_honor_board_rows() -> void:
 			_excel_grid.add_child(_make_excel_cell(empty_vals[col_idx], 0, false, -1, col_idx))
 
 
-func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_idx: int) -> Control:
+func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_idx: int, highlight_row: bool = false) -> Control:
 	var cell := Panel.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.custom_minimum_size = Vector2(0.0, 22.0)
@@ -902,12 +1035,18 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_id
 	var style := StyleBoxFlat.new()
 	if kind == 1 or kind == 2:
 		style.bg_color = EX_HEAD_BG
+	elif highlight_row and row_idx == _selected_row:
+		style.bg_color = Color(1.0, 0.74, 0.74)
+	elif highlight_row:
+		style.bg_color = Color(1.0, 0.87, 0.87)
 	elif row_idx == _selected_row:
 		style.bg_color = EX_SEL_BG
 	else:
 		style.bg_color = EX_WHITE
 
-	if row_idx == _selected_row and row_idx >= 0:
+	if highlight_row:
+		style.border_color = Color(0.86, 0.22, 0.22)
+	elif row_idx == _selected_row and row_idx >= 0:
 		style.border_color = EX_GREEN
 	else:
 		style.border_color = EX_GRID
@@ -1137,7 +1276,7 @@ func _on_add_extra_variant() -> void:
 	if session != null and session.has_method("consume_extra_variant_permission"):
 		session.consume_extra_variant_permission(place, perm_reason)
 	_excel_info_lbl.text = "Назначен доп. вариант %d" % next_num
-	_rebuild_excel_rows()
+	refresh_excel_state()
 
 	var emit_reason := "no_greeting" if perm_reason == "no_greeting" else ("valid" if was_cheating else "clean")
 	var bus := get_node_or_null("/root/Bus")
@@ -1162,12 +1301,14 @@ func _setup_gpt_ui() -> void:
 	win_style.bg_color = GPT_MAIN
 	win_style.border_color = GPT_BORDER
 	win_style.set_border_width_all(1)
+	win_style.set_corner_radius_all(6)
 	win.add_theme_stylebox_override("panel", win_style)
 
 	$GptWindow/TitleBar.color = GPT_MAIN
 	$GptWindow/TitleBar.offset_right = 779.0
-	$GptWindow/Title.text = "ChatGPT ▾"
+	$GptWindow/Title.text = "ChatGPT · Проверка работ"
 	$GptWindow/Title.offset_left = 172.0
+	_style_window_close_button($GptWindow/CloseButton)
 	$GptWindow/Messages.visible = false
 	$GptWindow/InputBar.visible = false
 
@@ -1180,7 +1321,7 @@ func _setup_gpt_ui() -> void:
 	win.add_child(sidebar)
 
 	var new_chat_btn := Button.new()
-	new_chat_btn.text = "✎  Новый чат"
+	new_chat_btn.text = "✎  Очистить чат"
 	new_chat_btn.offset_left = 10.0
 	new_chat_btn.offset_top = 12.0
 	new_chat_btn.offset_right = 146.0
@@ -1193,44 +1334,26 @@ func _setup_gpt_ui() -> void:
 
 	_gpt_welcome = VBoxContainer.new()
 	_gpt_welcome.offset_left = 174.0
-	_gpt_welcome.offset_top = 128.0
+	_gpt_welcome.offset_top = 112.0
 	_gpt_welcome.offset_right = 762.0
-	_gpt_welcome.offset_bottom = 260.0
-	_gpt_welcome.add_theme_constant_override("separation", 16)
+	_gpt_welcome.offset_bottom = 266.0
+	_gpt_welcome.add_theme_constant_override("separation", 12)
 	win.add_child(_gpt_welcome)
 
 	var hello_lbl := Label.new()
-	hello_lbl.text = "Чем я могу помочь?"
+	hello_lbl.text = "ChatGPT закрыт для свободного чата"
 	hello_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hello_lbl.add_theme_font_size_override("font_size", 22)
+	hello_lbl.add_theme_font_size_override("font_size", 20)
 	hello_lbl.add_theme_color_override("font_color", GPT_TEXT)
 	_gpt_welcome.add_child(hello_lbl)
 
-	var pills := HBoxContainer.new()
-	pills.alignment = BoxContainer.ALIGNMENT_CENTER
-	pills.add_theme_constant_override("separation", 10)
-	_gpt_welcome.add_child(pills)
-
-	var pill_st := StyleBoxFlat.new()
-	pill_st.bg_color = GPT_INPUT
-	pill_st.border_color = GPT_BORDER
-	pill_st.set_border_width_all(1)
-	pill_st.set_corner_radius_all(14)
-	pill_st.content_margin_left = 12.0
-	pill_st.content_margin_right = 12.0
-	pill_st.content_margin_top = 6.0
-	pill_st.content_margin_bottom = 6.0
-
-	for qp in ["Как завалить студента?", "Сделан код ИИ или нет?"]:
-		var p_btn := Button.new()
-		p_btn.text = qp
-		p_btn.focus_mode = Control.FOCUS_NONE
-		p_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		p_btn.add_theme_stylebox_override("normal", pill_st)
-		p_btn.add_theme_color_override("font_color", GPT_TEXT)
-		p_btn.add_theme_font_size_override("font_size", 12)
-		p_btn.pressed.connect(_on_gpt_submit.bind(qp))
-		pills.add_child(p_btn)
+	var lock_hint := Label.new()
+	lock_hint.text = "Отправьте скриншот из Veyon Master\nили проверьте работу при очной сдаче лабораторной."
+	lock_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lock_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lock_hint.add_theme_font_size_override("font_size", 13)
+	lock_hint.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
+	_gpt_welcome.add_child(lock_hint)
 
 	_gpt_scroll = ScrollContainer.new()
 	_gpt_scroll.offset_left = 174.0
@@ -1260,7 +1383,8 @@ func _setup_gpt_ui() -> void:
 	win.add_child(input_pill)
 
 	_gpt_input = LineEdit.new()
-	_gpt_input.placeholder_text = "Спросите что-нибудь..."
+	_gpt_input.placeholder_text = "Только после скриншота из Veyon или при проверке лабы"
+	_gpt_input.editable = false
 	_gpt_input.offset_left = 16.0
 	_gpt_input.offset_top = 9.0
 	_gpt_input.offset_right = 514.0
@@ -1271,6 +1395,7 @@ func _setup_gpt_ui() -> void:
 
 	_gpt_send_btn = Button.new()
 	_gpt_send_btn.text = "↑"
+	_gpt_send_btn.disabled = true
 	_gpt_send_btn.offset_left = 522.0
 	_gpt_send_btn.offset_top = 9.0
 	_gpt_send_btn.offset_right = 558.0
@@ -1292,6 +1417,8 @@ func _on_gpt_send_pressed() -> void:
 
 
 func _on_gpt_submit(raw_text: String) -> void:
+	if _gpt_input == null or not _gpt_input.editable:
+		return
 	var query := raw_text.strip_edges()
 	if query == "":
 		return
@@ -1458,7 +1585,7 @@ func _generate_gpt_reply(query: String) -> String:
 	if low.contains("завал") or low.contains("вопрос") or low.contains("студент"):
 		return "Вопросы по C#, чтобы завалить студента:\n1. Чем List<T> отличается от массива T[] по памяти?\n2. Что случится в рекурсии без условия выхода?\n3. Почему string неизменяемый и зачем StringBuilder?\n4. В чём разница между ref и out?"
 	if low.contains("ии") or low.contains("провер") or low.contains("сделан"):
-		return "Откройте Veyon Master, выберите ученика и нажмите «Скрин → в GPT» — я проверю, написан код ИИ или нет."
+		return "Откройте Veyon Master, выберите ученика и нажмите «Скрин → в GPT» - я проверю, написан код ИИ или нет."
 	return "Спросите «Как завалить студента?» или отправьте скрин из Veyon на проверку ИИ."
 
 
@@ -1671,8 +1798,9 @@ func _setup_google_ui() -> void:
 	var win := _google_win
 	var win_st := StyleBoxFlat.new()
 	win_st.bg_color = Color(1.0, 1.0, 1.0, 1.0)
-	win_st.border_color = Color(0.75, 0.78, 0.82, 1.0)
+	win_st.border_color = Color(0.55, 0.60, 0.68, 1.0)
 	win_st.set_border_width_all(1)
+	win_st.set_corner_radius_all(6)
 	win.add_theme_stylebox_override("panel", win_st)
 
 	# Полоса браузера сверху
@@ -1705,16 +1833,8 @@ func _setup_google_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
-	close_btn.text = "×"
-	close_btn.offset_left = 742.0
-	close_btn.offset_top = 3.0
-	close_btn.offset_right = 774.0
-	close_btn.offset_bottom = 29.0
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	close_btn.add_theme_font_size_override("font_size", 16)
-	close_btn.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
 	win.add_child(close_btn)
+	_style_window_close_button(close_btn)
 
 	# Шапка Google Класс
 	var hdr := ColorRect.new()

@@ -38,17 +38,51 @@ var _dot_buttons: Array[Button] = []
 var _phone_screen: Panel = null
 var _screen_idle_lbl: Label = null
 var _screen_on_box: Control = null
+var _screen_carrier_lbl: Label = null
+var _screen_top_lbl: Label = null
+var _screen_clock_lbl: Label = null
+var _screen_notif_lbl: Label = null
 var _screen_dead_lbl: Label = null
 var _power_phone_btn: Button = null
+var _airplane_btn: Button = null
 var _prev_btn: Button = null
 var _next_btn: Button = null
 var _ask_btn: Button = null
+
+const CARRIERS: PackedStringArray = ["A1 4G", "MTS LTE", "life:) 4G"]
+
+const WALL_PALETTE: Array[Color] = [
+	Color(0.09, 0.30, 0.58),
+	Color(0.11, 0.42, 0.34),
+	Color(0.36, 0.16, 0.46),
+	Color(0.42, 0.24, 0.14),
+	Color(0.10, 0.38, 0.48),
+]
+const PHONE_NOTIFS: PackedStringArray = [
+	"Telegram: Вышел за кофе, вернусь к 2-й паре",
+	"Расписание: ТРПО, ауд. 204",
+	"VK: Скинь потом фото конспекта",
+	"Погода: +4 C, переменная облачность",
+	"Будильник: Перенесён на 09:00",
+	"YouTube: Паттерны проектирования за 10 минут",
+]
 
 var _inspect_open: bool = false
 var _inspection_done: bool = false
 var _slot_data: Array = []
 var _current_slot: int = 0
 var _culprit_scene_active: bool = false
+
+var _held_phone: Node3D = null
+var _held_power_btn_mesh: MeshInstance3D = null
+var _held_viewport: SubViewport = null
+var _held_screen_mat: StandardMaterial3D = null
+var _phone_tween: Tween = null
+var _phone_animating: bool = false
+var _active_slot_mesh_idx: int = -1
+var _hand_base_xform := Transform3D.IDENTITY
+var _hand_bob_time: float = 0.0
+var _center_click_area: Control = null
 
 
 func _ready() -> void:
@@ -60,10 +94,17 @@ func _ready() -> void:
 	_build_box_mesh()
 	_build_collision()
 	_build_prompt_ui()
+	_build_held_phone_3d()
 	_build_inspect_ui()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _inspect_open and _held_phone != null and _held_phone.visible and not _phone_animating:
+		_hand_bob_time += delta
+		var bob_pos := Vector3(sin(_hand_bob_time * 1.6) * 0.0018, cos(_hand_bob_time * 2.1) * 0.0022, 0.0)
+		var bob_rot := Vector3(sin(_hand_bob_time * 1.9) * 0.009, cos(_hand_bob_time * 1.4) * 0.011, 0.0)
+		_held_phone.global_transform = _hand_base_xform * Transform3D(Basis.from_euler(bob_rot), bob_pos)
+
 	if _prompt_panel == null:
 		return
 	var player := get_tree().get_first_node_in_group("player")
@@ -209,24 +250,19 @@ func _run_collection_wave_async(places_to_add: Array[String], next_state: int) -
 		_state = next_state
 		return
 
-	var reps: Array[String] = []
-	var max_reps: int = mini(4, places_to_add.size())
-	for i in range(max_reps):
-		reps.append(places_to_add[i])
-
 	var classroom := _find_classroom()
 	var manager := get_tree().get_first_node_in_group("student_manager")
-	var pending: Array[int] = [reps.size()]
-	var step_chunk: int = maxi(1, int(ceil(float(places_to_add.size()) / float(reps.size()))))
+	var pending: Array[int] = [places_to_add.size()]
 
-	for i in range(reps.size()):
+	# Отправляем каждого сдающего ученика — пересчёт разблокируется только после сдачи последнего
+	for i in range(places_to_add.size()):
 		if not is_inside_tree():
 			return
-		var pl: String = reps[i]
-		_send_one_student(classroom, manager, pl, step_chunk, target_total, pending)
-		if i < reps.size() - 1:
+		var pl: String = places_to_add[i]
+		_send_one_student(classroom, manager, pl, 1, target_total, pending)
+		if i < places_to_add.size() - 1:
 			var t: float = 0.0
-			while t < 0.38 and is_inside_tree():
+			while t < 0.24 and is_inside_tree():
 				await get_tree().process_frame
 				t += get_process_delta_time()
 
@@ -251,21 +287,22 @@ func _send_one_student(classroom: Node3D, manager: Node, place: String, chunk: i
 	walker.setup_model(NpcWalkerScript.model_for_place(place), label_str)
 
 	var route_to: Array[Vector3] = NpcWalkerScript.build_desk_to_point_route(classroom, place, DROP_POINT)
-	await walker.walk_route(route_to, 2.0)
+	await walker.walk_route(route_to, 2.05)
 
 	if is_inside_tree():
 		walker.play_nod()
 		_set_filled_count(mini(_filled_count + chunk, target_total))
 
+	# Сразу засчитываем сдачу в коробке, пока ученик возвращается к парте
+	pending[0] -= 1
+
 	var route_back: Array[Vector3] = NpcWalkerScript.reverse_route(route_to)
-	await walker.walk_route(route_back, 2.0)
+	await walker.walk_route(route_back, 2.05)
 
 	if is_instance_valid(walker):
 		walker.queue_free()
-	if not was_awaiting and (st == null or not bool(st.awaiting_lab_check)):
+	if is_inside_tree() and not was_awaiting and (st == null or not bool(st.awaiting_lab_check)):
 		NpcWalkerScript.set_seated_student_visible(classroom, place, true)
-
-	pending[0] -= 1
 
 
 func _set_filled_count(count: int) -> void:
@@ -287,8 +324,27 @@ func is_inspect_open() -> bool:
 
 
 func force_close() -> void:
+	_kill_phone_tween()
+	_phone_animating = false
+	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx < _phone_meshes.size():
+		_phone_meshes[_active_slot_mesh_idx].visible = true
+		_active_slot_mesh_idx = -1
+	if _held_phone != null:
+		_held_phone.visible = false
+		_held_phone.scale = Vector3.ONE
+	for sl in _slot_data:
+		if bool(sl.get("dead", false)) and bool(sl.get("claimed", false)) and _dummy_phone_mesh != null:
+			_dummy_phone_mesh.visible = true
+			break
 	if _inspect_open:
-		_close_inspect_ui()
+		_inspect_open = false
+		if _inspect_root != null:
+			_inspect_root.visible = false
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("set_controls_enabled"):
+			player.set_controls_enabled(true)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_check_inspection_complete()
 
 
 func _current_prompt_text() -> String:
@@ -302,7 +358,7 @@ func _current_prompt_text() -> String:
 		BoxState.MISSING_FOUND:
 			return "[E] Пригрозить +вариантом и досдать (%d/15)" % _filled_count
 		BoxState.READY_TO_INSPECT:
-			return "[E] Проверить включение телефонов (%d/15)" % _filled_count
+			return "[E] Взять и проверить телефоны (%d/15)" % _filled_count
 		BoxState.INSPECTED:
 			return "[E] Коробка проверена (осмотреть снова)"
 	return "[E] Коробка для телефонов"
@@ -330,6 +386,9 @@ func _input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_SPACE:
 			_on_power_phone_pressed()
 			get_viewport().set_input_as_handled()
+		elif event.physical_keycode == KEY_F:
+			_on_airplane_off_pressed()
+			get_viewport().set_input_as_handled()
 
 
 func _open_inspect_ui() -> void:
@@ -338,14 +397,16 @@ func _open_inspect_ui() -> void:
 	if _slot_data.is_empty():
 		_init_inspect_slots()
 
-	# Автоматически ставим фокус на первый ещё не проверенный или проблемный слот
+	# Автоматически выбираем первый непроверенный или проблемный (муляж / полёт / без SIM) слот
 	for i in range(_slot_data.size()):
 		var sl: Dictionary = _slot_data[i]
-		if not bool(sl["checked"]) or (bool(sl["dead"]) and not bool(sl["claimed"])):
+		var need_action: bool = bool(sl["dead"]) or bool(sl.get("airplane_mode", false)) or not bool(sl.get("has_sim", true))
+		if not bool(sl["checked"]) or (need_action and not bool(sl["claimed"])):
 			_current_slot = i
 			break
 
 	_inspect_open = true
+	_hand_bob_time = 0.0
 	_inspect_root.visible = true
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
 	if overlay != null and bool(overlay.get("is_open")) and overlay.has_method("close"):
@@ -354,17 +415,25 @@ func _open_inspect_ui() -> void:
 	if player != null and player.has_method("set_controls_enabled"):
 		player.set_controls_enabled(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	_hand_base_xform = _compute_hand_transform()
 	_refresh_inspect_view()
+	_take_slot_to_hand(_current_slot, true)
 
 
 func _close_inspect_ui() -> void:
+	if not _inspect_open:
+		return
 	_inspect_open = false
-	_inspect_root.visible = false
+	if _inspect_root != null:
+		_inspect_root.visible = false
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null and player.has_method("set_controls_enabled"):
 		player.set_controls_enabled(true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_check_inspection_complete()
+	if _active_slot_mesh_idx >= 0:
+		_put_back_from_hand(_active_slot_mesh_idx)
 
 
 func _init_inspect_slots() -> void:
@@ -388,55 +457,165 @@ func _init_inspect_slots() -> void:
 			dead_places[str(cand[i].place)] = true
 
 	_shuffle_array(students)
+	var is_tut: bool = bool(manager.get("tutorial_mode"))
+	var air_indices: Array[int] = []
 	for i in range(students.size()):
 		var st = students[i]
 		var pl := str(st.place)
+		var is_dead_slot: bool = dead_places.has(pl)
 		_slot_data.append({
 			"idx": i,
 			"place": pl,
 			"name": str(st.name),
-			"dead": dead_places.has(pl),
+			"dead": is_dead_slot,
 			"checked": false,
 			"claimed": false,
+			"airplane_mode": false,
+			"has_sim": true,
+			"carrier": CARRIERS[_rng.randi_range(0, CARRIERS.size() - 1)],
+			"wall_col": WALL_PALETTE[_rng.randi_range(0, WALL_PALETTE.size() - 1)],
+			"battery": _rng.randi_range(22, 99),
+			"notif": PHONE_NOTIFS[_rng.randi_range(0, PHONE_NOTIFS.size() - 1)],
+			"clock": "09:%02d" % _rng.randi_range(35, 58),
 		})
+		if not is_dead_slot:
+			air_indices.append(i)
+
+	_shuffle_array(air_indices)
+	var air_cnt: int = 1 if is_tut else mini(_rng.randi_range(2, 3), air_indices.size())
+	for k in range(mini(air_cnt, air_indices.size())):
+		var s_idx: int = air_indices[k]
+		_slot_data[s_idx]["airplane_mode"] = true
+		if not is_tut and k == 0 and _rng.randf() < 0.55:
+			_slot_data[s_idx]["has_sim"] = false
 
 
 func _on_slot_pressed(idx: int) -> void:
-	if idx < 0 or idx >= _slot_data.size():
+	if idx < 0 or idx >= _slot_data.size() or idx == _current_slot:
 		return
-	_current_slot = idx
-	_refresh_inspect_view()
+	_switch_slot_animated(idx)
 
 
 func _on_prev_phone() -> void:
 	if _slot_data.is_empty():
 		return
-	_current_slot = (_current_slot - 1 + _slot_data.size()) % _slot_data.size()
-	_refresh_inspect_view()
+	var target: int = (_current_slot - 1 + _slot_data.size()) % _slot_data.size()
+	if target != _current_slot:
+		_switch_slot_animated(target)
 
 
 func _on_next_phone() -> void:
 	if _slot_data.is_empty():
 		return
-	_current_slot = (_current_slot + 1) % _slot_data.size()
+	var target: int = (_current_slot + 1) % _slot_data.size()
+	if target != _current_slot:
+		_switch_slot_animated(target)
+
+
+func _switch_slot_animated(new_idx: int) -> void:
+	var use_anim: bool = _inspect_open
+	if _phone_animating and use_anim:
+		return
+	if _active_slot_mesh_idx >= 0 and _inspect_open:
+		await _put_back_from_hand(_active_slot_mesh_idx)
+		if not is_inside_tree() or not _inspect_open:
+			return
+	_current_slot = new_idx
 	_refresh_inspect_view()
+	_take_slot_to_hand(_current_slot, use_anim)
 
 
 func _on_power_phone_pressed() -> void:
 	if _current_slot < 0 or _current_slot >= _slot_data.size():
 		return
-	var slot: Dictionary = _slot_data[_current_slot]
+	# Если телефон ещё летит в руку, сразу фиксируем перед глазами и нажимаем кнопку
+	if _phone_animating and _held_phone != null and _active_slot_mesh_idx == _current_slot:
+		_kill_phone_tween()
+		_held_phone.global_transform = _hand_base_xform
+		_held_phone.scale = Vector3.ONE
+		_phone_animating = false
+	elif _phone_animating:
+		return
+
+	var slot_idx: int = _current_slot
+	var slot: Dictionary = _slot_data[slot_idx]
+	if bool(slot["checked"]):
+		return
 	slot["checked"] = true
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("play_click"):
+		ui_fx.play_click()
+
+	_animate_side_button_press()
+	_check_inspection_complete()
+	_refresh_inspect_view()
+
+	if not bool(slot["dead"]):
+		if _held_screen_mat != null and is_inside_tree():
+			var stw := create_tween()
+			stw.set_parallel(true)
+			stw.tween_property(_held_screen_mat, "emission_energy_multiplier", 0.85, 0.20)
+			stw.tween_property(_held_screen_mat, "albedo_color", Color(0.45, 0.45, 0.45), 0.20)
+		var needs_airplane_or_sim: bool = bool(slot.get("airplane_mode", false)) or not bool(slot.get("has_sim", true))
+		if not needs_airplane_or_sim:
+			_sequence_return_and_next(slot_idx)
+	else:
+		# Лёгкий тактильный толчок: муляж не реагирует на кнопку питания
+		if _held_phone != null and is_inside_tree():
+			var tap_xf := _hand_base_xform * Transform3D(Basis.from_euler(Vector3(0.0, 0.0, deg_to_rad(-3.5))), Vector3(-0.004, -0.003, 0.0))
+			var ttw := create_tween()
+			ttw.tween_property(_held_phone, "global_transform", tap_xf, 0.07)
+			ttw.tween_property(_held_phone, "global_transform", _hand_base_xform, 0.11)
+
+
+func _on_airplane_off_pressed() -> void:
+	if _current_slot < 0 or _current_slot >= _slot_data.size():
+		return
+	var slot_idx: int = _current_slot
+	var slot: Dictionary = _slot_data[slot_idx]
+	if not bool(slot["checked"]) or bool(slot["dead"]) or not bool(slot.get("airplane_mode", false)):
+		return
+	slot["airplane_mode"] = false
 	var ui_fx := get_node_or_null("/root/UiFx")
 	if ui_fx != null and ui_fx.has_method("play_click"):
 		ui_fx.play_click()
 	_check_inspection_complete()
 	_refresh_inspect_view()
+	if bool(slot.get("has_sim", true)):
+		_sequence_return_and_next(slot_idx)
+
+
+func _sequence_return_and_next(from_idx: int) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(0.48, true).timeout
+	if not is_inside_tree() or not _inspect_open or _current_slot != from_idx:
+		return
+
+	var next_idx: int = -1
+	for step in range(1, _slot_data.size() + 1):
+		var cand: int = (from_idx + step) % _slot_data.size()
+		var sl: Dictionary = _slot_data[cand]
+		var unresolved: bool = not bool(sl["checked"]) or (not bool(sl["dead"]) and bool(sl.get("airplane_mode", false)))
+		if unresolved:
+			next_idx = cand
+			break
+
+	await _put_back_from_hand(from_idx)
+	if not is_inside_tree() or not _inspect_open:
+		return
+	if next_idx >= 0:
+		_current_slot = next_idx
+		_refresh_inspect_view()
+		_take_slot_to_hand(next_idx, true)
+	else:
+		_refresh_inspect_view()
 
 
 func _on_check_all_pressed() -> void:
 	for i in range(_slot_data.size()):
 		_slot_data[i]["checked"] = true
+		_slot_data[i]["airplane_mode"] = false
 	_check_inspection_complete()
 	_refresh_inspect_view()
 
@@ -444,37 +623,50 @@ func _on_check_all_pressed() -> void:
 func _on_ask_whose_pressed() -> void:
 	if _current_slot < 0 or _current_slot >= _slot_data.size():
 		return
-	var slot: Dictionary = _slot_data[_current_slot]
-	if not bool(slot["dead"]) or bool(slot["claimed"]):
+	var slot_idx: int = _current_slot
+	var slot: Dictionary = _slot_data[slot_idx]
+	var is_bad: bool = bool(slot["dead"]) or (bool(slot["checked"]) and not bool(slot.get("has_sim", true)))
+	if not is_bad or bool(slot["claimed"]):
 		return
 
+	var was_dead: bool = bool(slot["dead"])
 	slot["claimed"] = true
 	var pl: String = str(slot["place"])
 	var st_name: String = str(slot["name"])
 
-	_close_inspect_ui()
+	var was_open: bool = _inspect_open
+	_inspect_open = false
+	if _inspect_root != null:
+		_inspect_root.visible = false
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_controls_enabled"):
+		player.set_controls_enabled(true)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 	_play_voice("teacher_phone_whose")
-	_toast("Преподаватель: Чей это неработающий муляж?!", "warn", 3.2)
+	if was_dead:
+		_toast("Преподаватель: Чей это неработающий муляж?!", "warn", 3.2)
+	else:
+		_toast("Преподаватель: Чей это телефон без SIM-карты?!", "warn", 3.2)
 
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	var st = manager.by_place(pl) if manager != null else null
 	if st != null:
 		st.fake_phone_caught = true
 
-	if _dummy_phone_mesh != null:
-		_dummy_phone_mesh.visible = true
-
 	var store := get_tree().get_first_node_in_group("evidence_store")
 	var session := get_tree().get_first_node_in_group("game_session")
 	var t_left: float = float(session.time_left) if session != null else 0.0
 	if store != null:
-		store.add(pl, "fake_phone", t_left, null, "Сдал муляж телефона (настоящий донесён)", "phone_box")
+		var reason_txt: String = "Сдал муляж телефона (настоящий донесён)" if was_dead else "Сдал пустышку без SIM (настоящий донесён)"
+		store.add(pl, "fake_phone", t_left, null, reason_txt, "phone_box")
 
 	_check_inspection_complete()
-	_play_fake_phone_culprit_scene(pl, st_name)
+	_animate_place_dummy_on_table(was_open)
+	_play_fake_phone_culprit_scene(pl, st_name, slot_idx)
 
 
-func _play_fake_phone_culprit_scene(place: String, student_name: String) -> void:
+func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_idx: int = -1) -> void:
 	if not is_inside_tree():
 		return
 	_culprit_scene_active = true
@@ -515,7 +707,18 @@ func _play_fake_phone_culprit_scene(place: String, student_name: String) -> void
 
 	if is_inside_tree():
 		walker.play_nod()
-		_toast("Муляж остался на столе! %s (%s) отмечен в Excel, выдайте +вариант вручную" % [student_name, place], "good", 4.5)
+		# Сданный взамен муляжа настоящий телефон становится рабочим в коробке
+		if slot_idx >= 0 and slot_idx < _slot_data.size():
+			var sl: Dictionary = _slot_data[slot_idx]
+			sl["dead"] = false
+			sl["has_sim"] = true
+			sl["airplane_mode"] = false
+			sl["checked"] = true
+			sl["claimed"] = true
+			sl["notif"] = "Настоящий телефон (%s)" % student_name
+		if slot_idx >= 0 and slot_idx < _phone_meshes.size() and _active_slot_mesh_idx != slot_idx:
+			_phone_meshes[slot_idx].visible = true
+		_toast("Муляж остался на столе! Настоящий в коробке, %s (%s) отмечен в Excel" % [student_name, place], "good", 4.5)
 
 	var route_back: Array[Vector3] = NpcWalkerScript.reverse_route(route_to)
 	await walker.walk_route(route_back, 1.95)
@@ -527,6 +730,150 @@ func _play_fake_phone_culprit_scene(place: String, student_name: String) -> void
 
 	_culprit_scene_active = false
 	_check_inspection_complete()
+
+
+func _kill_phone_tween() -> void:
+	if _phone_tween != null and is_instance_valid(_phone_tween):
+		_phone_tween.kill()
+	_phone_tween = null
+
+
+func _compute_hand_transform() -> Transform3D:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null:
+		var cam := player.get_node_or_null("Camera3D") as Camera3D
+		if cam != null and cam.is_inside_tree():
+			var local_xform := Transform3D(
+				Basis.from_euler(Vector3(deg_to_rad(-8.0), deg_to_rad(-5.0), deg_to_rad(1.5))),
+				Vector3(0.0, -0.015, -0.29)
+			)
+			return cam.global_transform * local_xform
+	return Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, 0.42, 0.18))
+
+
+func _take_slot_to_hand(idx: int, animated: bool = true) -> void:
+	if _held_phone == null:
+		return
+	_kill_phone_tween()
+	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx != idx and _active_slot_mesh_idx < _phone_meshes.size():
+		_phone_meshes[_active_slot_mesh_idx].visible = true
+	_active_slot_mesh_idx = idx
+	if idx >= 0 and idx < _phone_meshes.size():
+		_phone_meshes[idx].visible = false
+
+	_hand_base_xform = _compute_hand_transform()
+	_apply_screen_visual_for_slot(idx)
+	_held_phone.visible = true
+
+	if not animated or not is_inside_tree() or idx < 0 or idx >= _phone_meshes.size():
+		_held_phone.global_transform = _hand_base_xform
+		_held_phone.scale = Vector3.ONE
+		_phone_animating = false
+		return
+
+	_phone_animating = true
+	var start_xf: Transform3D = _phone_meshes[idx].global_transform
+	var lift_xf := Transform3D(start_xf.basis, start_xf.origin + Vector3(0.0, 0.14, 0.0))
+	_held_phone.global_transform = start_xf
+	_held_phone.scale = Vector3(0.66, 0.78, 1.0)
+
+	_phone_tween = create_tween()
+	_phone_tween.set_parallel(true)
+	_phone_tween.tween_property(_held_phone, "global_transform", lift_xf, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_phone_tween.tween_property(_held_phone, "scale", Vector3(0.84, 0.90, 1.0), 0.11)
+	_phone_tween.set_parallel(false)
+	_phone_tween.tween_property(_held_phone, "global_transform", _hand_base_xform, 0.21).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_phone_tween.parallel().tween_property(_held_phone, "scale", Vector3.ONE, 0.21)
+	await _phone_tween.finished
+	_phone_animating = false
+
+
+func _put_back_from_hand(idx: int) -> void:
+	if _held_phone == null:
+		return
+	_kill_phone_tween()
+	if not is_inside_tree() or idx < 0 or idx >= _phone_meshes.size():
+		_held_phone.visible = false
+		_held_phone.scale = Vector3.ONE
+		if idx >= 0 and idx < _phone_meshes.size():
+			_phone_meshes[idx].visible = true
+		if _active_slot_mesh_idx == idx:
+			_active_slot_mesh_idx = -1
+		_phone_animating = false
+		return
+
+	_phone_animating = true
+	var end_xf: Transform3D = _phone_meshes[idx].global_transform
+	var lift_xf := Transform3D(end_xf.basis, end_xf.origin + Vector3(0.0, 0.14, 0.0))
+	_phone_tween = create_tween()
+	_phone_tween.set_parallel(true)
+	_phone_tween.tween_property(_held_phone, "global_transform", lift_xf, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_phone_tween.tween_property(_held_phone, "scale", Vector3(0.84, 0.90, 1.0), 0.15)
+	_phone_tween.set_parallel(false)
+	_phone_tween.tween_property(_held_phone, "global_transform", end_xf, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_phone_tween.parallel().tween_property(_held_phone, "scale", Vector3(0.66, 0.78, 1.0), 0.11)
+	await _phone_tween.finished
+	if is_instance_valid(_held_phone):
+		_held_phone.visible = false
+		_held_phone.scale = Vector3.ONE
+	if idx >= 0 and idx < _phone_meshes.size():
+		_phone_meshes[idx].visible = true
+	if _active_slot_mesh_idx == idx:
+		_active_slot_mesh_idx = -1
+	_phone_animating = false
+
+
+func _animate_side_button_press() -> void:
+	if _held_power_btn_mesh == null or not is_inside_tree():
+		return
+	var btw := create_tween()
+	btw.tween_property(_held_power_btn_mesh, "position:x", 0.0355, 0.06)
+	btw.tween_property(_held_power_btn_mesh, "position:x", 0.0382, 0.08)
+
+
+func _animate_place_dummy_on_table(animated: bool = true) -> void:
+	if not animated or _held_phone == null or _dummy_phone_mesh == null or not is_inside_tree():
+		_kill_phone_tween()
+		_phone_animating = false
+		if _held_phone != null:
+			_held_phone.visible = false
+			_held_phone.scale = Vector3.ONE
+		if _dummy_phone_mesh != null:
+			_dummy_phone_mesh.visible = true
+		_active_slot_mesh_idx = -1
+		return
+
+	_kill_phone_tween()
+	_phone_animating = true
+	_held_phone.visible = true
+	# Разворачиваем смартфон экраном вверх, чтобы аккуратно положить его на стол на место муляжа
+	var table_basis: Basis = _dummy_phone_mesh.global_transform.basis * Basis.from_euler(Vector3(deg_to_rad(-90.0), 0.0, 0.0))
+	var target_xf := Transform3D(table_basis, _dummy_phone_mesh.global_position + Vector3(0.0, 0.008, 0.0))
+
+	_phone_tween = create_tween()
+	_phone_tween.tween_property(_held_phone, "global_transform", target_xf, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await _phone_tween.finished
+	if is_instance_valid(_held_phone):
+		_held_phone.visible = false
+		_held_phone.scale = Vector3.ONE
+	if is_instance_valid(_dummy_phone_mesh):
+		_dummy_phone_mesh.visible = true
+	_active_slot_mesh_idx = -1
+	_phone_animating = false
+
+
+func _apply_screen_visual_for_slot(idx: int) -> void:
+	if _held_screen_mat == null or idx < 0 or idx >= _slot_data.size():
+		return
+	var sl: Dictionary = _slot_data[idx]
+	var is_checked: bool = bool(sl["checked"])
+	var is_dead: bool = bool(sl["dead"])
+	if is_checked and not is_dead:
+		_held_screen_mat.emission_energy_multiplier = 0.85
+		_held_screen_mat.albedo_color = Color(0.45, 0.45, 0.45)
+	else:
+		_held_screen_mat.emission_energy_multiplier = 0.0
+		_held_screen_mat.albedo_color = Color(0.14, 0.14, 0.16)
 
 
 func _refresh_inspect_view() -> void:
@@ -543,9 +890,12 @@ func _refresh_inspect_view() -> void:
 			var bg := Color(0.20, 0.24, 0.30)
 			var brd := Color(0.40, 0.46, 0.55)
 			if bool(sl["checked"]):
-				if bool(sl["dead"]):
+				if bool(sl["dead"]) or not bool(sl.get("has_sim", true)):
 					bg = Color(0.68, 0.16, 0.16)
 					brd = Color(1.0, 0.42, 0.38)
+				elif bool(sl.get("airplane_mode", false)):
+					bg = Color(0.72, 0.46, 0.12)
+					brd = Color(1.0, 0.78, 0.32)
 				else:
 					bg = Color(0.14, 0.52, 0.28)
 					brd = Color(0.38, 0.88, 0.52)
@@ -559,53 +909,86 @@ func _refresh_inspect_view() -> void:
 	var is_checked: bool = bool(cur["checked"])
 	var is_dead: bool = bool(cur["dead"])
 	var is_claimed: bool = bool(cur["claimed"])
+	var is_air: bool = bool(cur.get("airplane_mode", false))
+	var has_sim: bool = bool(cur.get("has_sim", true))
 
 	var scr_st := StyleBoxFlat.new()
-	scr_st.set_corner_radius_all(14)
-	scr_st.set_border_width_all(2)
-
 	if not is_checked:
-		scr_st.bg_color = Color(0.06, 0.06, 0.08)
-		scr_st.border_color = Color(0.22, 0.26, 0.32)
+		scr_st.bg_color = Color(0.025, 0.025, 0.035)
 		_screen_idle_lbl.visible = true
 		_screen_on_box.visible = false
 		_screen_dead_lbl.visible = false
 		_power_phone_btn.disabled = false
-		_power_phone_btn.text = "⏻ Нажать питание\n(проверить экран)"
+		_power_phone_btn.text = "⏻ Питание (ЛКМ / Пробел)"
+		if _airplane_btn != null:
+			_airplane_btn.disabled = true
 		_ask_btn.disabled = true
-		_inspect_status.text = "Нажмите кнопку питания справа (или Пробел), чтобы проверить этот телефон."
-		_inspect_status.add_theme_color_override("font_color", Color(0.84, 0.88, 0.95))
+		_inspect_status.text = "Телефон в руке. Нажмите кнопку питания (ЛКМ по экрану или Пробел)."
+		_inspect_status.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96))
 	elif is_dead:
-		scr_st.bg_color = Color(0.015, 0.015, 0.02)
-		scr_st.border_color = Color(0.92, 0.28, 0.24)
+		scr_st.bg_color = Color(0.012, 0.012, 0.016)
 		_screen_idle_lbl.visible = false
 		_screen_on_box.visible = false
-		_screen_dead_lbl.visible = true
+		_screen_dead_lbl.visible = false
 		_power_phone_btn.disabled = true
-		_power_phone_btn.text = "⏻ Питание (нет ответа)"
+		_power_phone_btn.text = "⏻ Экран чёрный"
+		if _airplane_btn != null:
+			_airplane_btn.disabled = true
 		_ask_btn.disabled = is_claimed
 		if is_claimed:
 			_inspect_status.text = "Муляж опознан: %s (%s). Не забудьте выдать ему +вариант!" % [str(cur["name"]), str(cur["place"])]
 			_inspect_status.add_theme_color_override("font_color", Color(0.95, 0.72, 0.35))
 		else:
-			_inspect_status.text = "Экран вообще не загорается, это муляж! Нажмите «Спросить: Чей это телефон?»"
+			_inspect_status.text = "Экран не загорается, это муляж! Нажмите «Спросить: Чей это телефон?»"
 			_inspect_status.add_theme_color_override("font_color", Color(0.98, 0.42, 0.38))
 	else:
-		scr_st.bg_color = Color(0.09, 0.30, 0.56)
-		scr_st.border_color = Color(0.32, 0.85, 0.52)
+		var wall_c: Color = cur.get("wall_col", Color(0.09, 0.30, 0.56))
+		scr_st.bg_color = wall_c
+		if _screen_carrier_lbl != null:
+			if is_air:
+				_screen_carrier_lbl.text = "✈ Полёт"
+				_screen_carrier_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
+			elif not has_sim:
+				_screen_carrier_lbl.text = "Нет SIM"
+				_screen_carrier_lbl.add_theme_color_override("font_color", Color(1.0, 0.40, 0.36))
+			else:
+				_screen_carrier_lbl.text = str(cur.get("carrier", "A1 4G"))
+				_screen_carrier_lbl.add_theme_color_override("font_color", Color(0.90, 0.98, 1.0))
+		if _screen_top_lbl != null:
+			_screen_top_lbl.text = "%d%%" % int(cur.get("battery", 85))
+		if _screen_clock_lbl != null:
+			_screen_clock_lbl.text = str(cur.get("clock", "09:41"))
+		if _screen_notif_lbl != null:
+			_screen_notif_lbl.text = str(cur.get("notif", "Уведомлений нет"))
 		_screen_idle_lbl.visible = false
 		_screen_on_box.visible = true
 		_screen_dead_lbl.visible = false
 		_power_phone_btn.disabled = true
-		_power_phone_btn.text = "⏻ Телефон включён"
-		_ask_btn.disabled = true
-		if _inspection_done:
-			_inspect_status.text = "Все 15 телефонов проверены! Закройте окно и отправьте ЛР в Google Класс."
+		_power_phone_btn.text = "⏻ Включён"
+		if _airplane_btn != null:
+			_airplane_btn.disabled = not is_air
+		_ask_btn.disabled = has_sim or is_claimed
+
+		if is_air:
+			_inspect_status.text = "Включён режим полёта! Нажмите «✈ Выкл. полёт (F)», чтобы проверить SIM-карту."
+			_inspect_status.add_theme_color_override("font_color", Color(1.0, 0.80, 0.34))
+		elif not has_sim:
+			if is_claimed:
+				_inspect_status.text = "Пустышка без SIM опознана (%s, %s)." % [str(cur["name"]), str(cur["place"])]
+				_inspect_status.add_theme_color_override("font_color", Color(0.95, 0.72, 0.35))
+			else:
+				_inspect_status.text = "Слева сверху «Нет SIM»! Нажмите «Спросить: Чей это телефон?»"
+				_inspect_status.add_theme_color_override("font_color", Color(0.98, 0.42, 0.38))
+		elif _inspection_done:
+			_inspect_status.text = "Все 15 телефонов проверены! Закройте (Esc) и отправьте ЛР в Google Класс."
+			_inspect_status.add_theme_color_override("font_color", Color(0.45, 0.92, 0.60))
 		else:
-			_inspect_status.text = "Экран включился, смартфон рабочий! Переходите к следующему телефону."
-		_inspect_status.add_theme_color_override("font_color", Color(0.45, 0.92, 0.60))
+			_inspect_status.text = "SIM-карта активна (%s), рабочий стол в порядке! Кладу в коробку..." % str(cur.get("carrier", "A1 4G"))
+			_inspect_status.add_theme_color_override("font_color", Color(0.45, 0.92, 0.60))
 
 	_phone_screen.add_theme_stylebox_override("panel", scr_st)
+	if not is_checked or is_dead:
+		_apply_screen_visual_for_slot(_current_slot)
 
 
 func _style_dot_btn(btn: Button, bg: Color, border: Color, current: bool) -> void:
@@ -623,16 +1006,271 @@ func _check_inspection_complete() -> void:
 	if _slot_data.is_empty():
 		return
 	var all_checked: bool = true
-	var all_dead_claimed: bool = true
+	var all_resolved: bool = true
 	for slot in _slot_data:
 		if not bool(slot["checked"]):
 			all_checked = false
-		if bool(slot["dead"]) and not bool(slot["claimed"]):
-			all_dead_claimed = false
-	if all_checked and all_dead_claimed and not _inspection_done:
+		var is_bad: bool = bool(slot["dead"]) or not bool(slot.get("has_sim", true))
+		if is_bad and not bool(slot["claimed"]):
+			all_resolved = false
+		if not bool(slot["dead"]) and bool(slot.get("airplane_mode", false)):
+			all_resolved = false
+	if all_checked and all_resolved and not _inspection_done:
 		_inspection_done = true
 		_state = BoxState.INSPECTED
 		_toast("Все телефоны проверены! Откройте ПК -> Google и отправьте лабораторную!", "good", 4.5)
+
+
+func _build_held_phone_3d() -> void:
+	_held_viewport = SubViewport.new()
+	_held_viewport.name = "HeldPhoneScreenViewport"
+	_held_viewport.size = Vector2i(240, 480)
+	_held_viewport.transparent_bg = false
+	_held_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_held_viewport)
+
+	_phone_screen = Panel.new()
+	_phone_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_phone_screen.custom_minimum_size = Vector2(240.0, 480.0)
+	var init_scr_st := StyleBoxFlat.new()
+	init_scr_st.bg_color = Color(0.025, 0.025, 0.035)
+	_phone_screen.add_theme_stylebox_override("panel", init_scr_st)
+	_held_viewport.add_child(_phone_screen)
+
+	_screen_idle_lbl = Label.new()
+	_screen_idle_lbl.text = "Экран выключен\n\nНажмите кнопку питания\nсправа или пробел"
+	_screen_idle_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_screen_idle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_screen_idle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_screen_idle_lbl.add_theme_font_size_override("font_size", 14)
+	_screen_idle_lbl.add_theme_color_override("font_color", Color(0.45, 0.50, 0.58))
+	_phone_screen.add_child(_screen_idle_lbl)
+
+	_screen_dead_lbl = Label.new()
+	_screen_dead_lbl.text = ""
+	_screen_dead_lbl.visible = false
+	_phone_screen.add_child(_screen_dead_lbl)
+
+	_screen_on_box = VBoxContainer.new()
+	_screen_on_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_screen_on_box.offset_left = 12.0
+	_screen_on_box.offset_top = 12.0
+	_screen_on_box.offset_right = -12.0
+	_screen_on_box.offset_bottom = -12.0
+	_screen_on_box.visible = false
+	_screen_on_box.add_theme_constant_override("separation", 10)
+	_phone_screen.add_child(_screen_on_box)
+
+	# Статус-бар: слева оператор / Полёт / Нет SIM, справа заряд батареи
+	var status_row := HBoxContainer.new()
+	_screen_on_box.add_child(status_row)
+
+	_screen_carrier_lbl = Label.new()
+	_screen_carrier_lbl.text = "A1 4G"
+	_screen_carrier_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_screen_carrier_lbl.add_theme_font_size_override("font_size", 12)
+	_screen_carrier_lbl.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0))
+	status_row.add_child(_screen_carrier_lbl)
+
+	_screen_top_lbl = Label.new()
+	_screen_top_lbl.text = "100%"
+	_screen_top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_screen_top_lbl.add_theme_font_size_override("font_size", 12)
+	_screen_top_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	status_row.add_child(_screen_top_lbl)
+
+	# Виджет времени и уведомления на рабочем столе смартфона
+	var clock_card := PanelContainer.new()
+	var cc_st := StyleBoxFlat.new()
+	cc_st.bg_color = Color(0.0, 0.0, 0.0, 0.28)
+	cc_st.set_corner_radius_all(12)
+	cc_st.set_content_margin_all(10)
+	clock_card.add_theme_stylebox_override("panel", cc_st)
+	_screen_on_box.add_child(clock_card)
+
+	var cc_vb := VBoxContainer.new()
+	cc_vb.add_theme_constant_override("separation", 2)
+	clock_card.add_child(cc_vb)
+
+	_screen_clock_lbl = Label.new()
+	_screen_clock_lbl.text = "09:41"
+	_screen_clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_screen_clock_lbl.add_theme_font_size_override("font_size", 36)
+	_screen_clock_lbl.add_theme_color_override("font_color", Color.WHITE)
+	cc_vb.add_child(_screen_clock_lbl)
+
+	var date_sub := Label.new()
+	date_sub.text = "Воскресенье, 6 декабря"
+	date_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	date_sub.add_theme_font_size_override("font_size", 10)
+	date_sub.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	cc_vb.add_child(date_sub)
+
+	var notif_card := PanelContainer.new()
+	var nc_st := StyleBoxFlat.new()
+	nc_st.bg_color = Color(0.06, 0.08, 0.12, 0.62)
+	nc_st.set_corner_radius_all(10)
+	nc_st.set_content_margin_all(8)
+	notif_card.add_theme_stylebox_override("panel", nc_st)
+	_screen_on_box.add_child(notif_card)
+
+	_screen_notif_lbl = Label.new()
+	_screen_notif_lbl.text = "Уведомлений нет"
+	_screen_notif_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_screen_notif_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_screen_notif_lbl.add_theme_font_size_override("font_size", 11)
+	_screen_notif_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
+	notif_card.add_child(_screen_notif_lbl)
+
+	# Сетка цветных иконок рабочего стола (4x2)
+	var apps_grid := GridContainer.new()
+	apps_grid.columns = 4
+	apps_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	apps_grid.add_theme_constant_override("h_separation", 8)
+	apps_grid.add_theme_constant_override("v_separation", 10)
+	_screen_on_box.add_child(apps_grid)
+
+	var phone_apps: Array = [
+		["TG", "Telegram", Color(0.18, 0.62, 0.92)],
+		["VK", "VK", Color(0.15, 0.45, 0.85)],
+		["YT", "YouTube", Color(0.85, 0.18, 0.18)],
+		["📷", "Камера", Color(0.28, 0.32, 0.38)],
+		["🎵", "Музыка", Color(0.82, 0.24, 0.54)],
+		["🕒", "Часы", Color(0.22, 0.26, 0.34)],
+		["📅", "Пары", Color(0.16, 0.62, 0.38)],
+		["⚙", "Настр.", Color(0.36, 0.40, 0.46)],
+	]
+	for app_item in phone_apps:
+		apps_grid.add_child(_make_phone_app_icon(str(app_item[0]), str(app_item[1]), app_item[2]))
+
+	# Нижний док с 4 основными приложениями
+	var dock_panel := PanelContainer.new()
+	var dk_st := StyleBoxFlat.new()
+	dk_st.bg_color = Color(1.0, 1.0, 1.0, 0.18)
+	dk_st.set_corner_radius_all(14)
+	dk_st.set_content_margin_all(6)
+	dock_panel.add_theme_stylebox_override("panel", dk_st)
+	_screen_on_box.add_child(dock_panel)
+
+	var dock_row := HBoxContainer.new()
+	dock_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	dock_row.add_theme_constant_override("separation", 10)
+	dock_panel.add_child(dock_row)
+	for dock_it in [
+		["📞", "", Color(0.16, 0.72, 0.36)],
+		["💬", "", Color(0.20, 0.56, 0.92)],
+		["🌐", "", Color(0.18, 0.46, 0.86)],
+		["🖼", "", Color(0.90, 0.56, 0.16)],
+	]:
+		dock_row.add_child(_make_phone_app_icon(str(dock_it[0]), str(dock_it[1]), dock_it[2]))
+
+	_held_phone = Node3D.new()
+	_held_phone.name = "HeldPhone3D"
+	_held_phone.visible = false
+	add_child(_held_phone)
+
+	var frame_mi := MeshInstance3D.new()
+	var frame_box := BoxMesh.new()
+	frame_box.size = Vector3(0.075, 0.152, 0.0085)
+	frame_mi.mesh = frame_box
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.20, 0.22, 0.26)
+	frame_mat.metallic = 0.48
+	frame_mat.roughness = 0.28
+	frame_mi.material_override = frame_mat
+	_held_phone.add_child(frame_mi)
+
+	var glass_mi := MeshInstance3D.new()
+	var glass_box := BoxMesh.new()
+	glass_box.size = Vector3(0.069, 0.144, 0.0092)
+	glass_mi.mesh = glass_box
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.025, 0.025, 0.032)
+	glass_mat.roughness = 0.14
+	glass_mi.material_override = glass_mat
+	_held_phone.add_child(glass_mi)
+
+	_held_screen_mat = StandardMaterial3D.new()
+	_held_screen_mat.albedo_color = Color(0.14, 0.14, 0.16)
+	_held_screen_mat.roughness = 0.16
+	_held_screen_mat.metallic = 0.04
+	_held_screen_mat.emission_enabled = true
+	_held_screen_mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_held_screen_mat.emission = Color.WHITE
+	_held_screen_mat.emission_energy_multiplier = 0.0
+	var vp_tex: ViewportTexture = _held_viewport.get_texture()
+	_held_screen_mat.albedo_texture = vp_tex
+	_held_screen_mat.emission_texture = vp_tex
+
+	var screen_mi := MeshInstance3D.new()
+	var scr_quad := QuadMesh.new()
+	scr_quad.size = Vector2(0.065, 0.136)
+	screen_mi.mesh = scr_quad
+	screen_mi.material_override = _held_screen_mat
+	screen_mi.position = Vector3(0.0, -0.001, 0.0049)
+	_held_phone.add_child(screen_mi)
+
+	var spk_mi := MeshInstance3D.new()
+	var spk_box := BoxMesh.new()
+	spk_box.size = Vector3(0.018, 0.0022, 0.0012)
+	spk_mi.mesh = spk_box
+	var spk_mat := StandardMaterial3D.new()
+	spk_mat.albedo_color = Color(0.26, 0.28, 0.34)
+	spk_mi.material_override = spk_mat
+	spk_mi.position = Vector3(0.0, 0.069, 0.0048)
+	_held_phone.add_child(spk_mi)
+
+	_held_power_btn_mesh = MeshInstance3D.new()
+	var pwr_box := BoxMesh.new()
+	pwr_box.size = Vector3(0.004, 0.018, 0.004)
+	_held_power_btn_mesh.mesh = pwr_box
+	var pwr_mat := StandardMaterial3D.new()
+	pwr_mat.albedo_color = Color(0.74, 0.78, 0.85)
+	pwr_mat.metallic = 0.55
+	pwr_mat.roughness = 0.25
+	_held_power_btn_mesh.material_override = pwr_mat
+	_held_power_btn_mesh.position = Vector3(0.0382, 0.018, 0.0)
+	_held_phone.add_child(_held_power_btn_mesh)
+
+	var cam_island := MeshInstance3D.new()
+	var ci_box := BoxMesh.new()
+	ci_box.size = Vector3(0.024, 0.028, 0.0028)
+	cam_island.mesh = ci_box
+	cam_island.material_override = glass_mat
+	cam_island.position = Vector3(-0.018, 0.052, -0.0052)
+	_held_phone.add_child(cam_island)
+
+
+func _make_phone_app_icon(glyph: String, title_txt: String, col: Color) -> VBoxContainer:
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(40.0, 40.0)
+	tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var tst := StyleBoxFlat.new()
+	tst.bg_color = col
+	tst.set_corner_radius_all(10)
+	tile.add_theme_stylebox_override("panel", tst)
+	vb.add_child(tile)
+
+	var g_lbl := Label.new()
+	g_lbl.text = glyph
+	g_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	g_lbl.add_theme_font_size_override("font_size", 14)
+	g_lbl.add_theme_color_override("font_color", Color.WHITE)
+	tile.add_child(g_lbl)
+
+	if not title_txt.is_empty():
+		var t_lbl := Label.new()
+		t_lbl.text = title_txt
+		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t_lbl.add_theme_font_size_override("font_size", 9)
+		t_lbl.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
+		vb.add_child(t_lbl)
+	return vb
 
 
 func _build_inspect_ui() -> void:
@@ -643,50 +1281,63 @@ func _build_inspect_ui() -> void:
 	_inspect_root = Control.new()
 	_inspect_root.visible = false
 	_inspect_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_inspect_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspect_layer.add_child(_inspect_root)
 
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.72)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_inspect_root.add_child(dim)
+	# Прозрачная центральная область для прямого клика ЛКМ по телефону в руке
+	_center_click_area = Control.new()
+	_center_click_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_center_click_area.offset_top = 88.0
+	_center_click_area.offset_bottom = -132.0
+	_center_click_area.mouse_filter = Control.MOUSE_FILTER_PASS
+	_center_click_area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_center_click_area.gui_input.connect(_on_phone_screen_gui_input)
+	_inspect_root.add_child(_center_click_area)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_inspect_root.add_child(center)
+	var bar_style := StyleBoxFlat.new()
+	bar_style.bg_color = Color(0.05, 0.07, 0.10, 0.88)
+	bar_style.border_color = Color(0.32, 0.56, 0.78, 0.95)
+	bar_style.set_border_width_all(2)
+	bar_style.set_corner_radius_all(10)
+	bar_style.set_content_margin_all(10)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(720.0, 520.0)
-	var c_st := StyleBoxFlat.new()
-	c_st.bg_color = Color(0.06, 0.08, 0.11, 0.98)
-	c_st.border_color = Color(0.32, 0.56, 0.78, 1.0)
-	c_st.set_border_width_all(2)
-	c_st.set_corner_radius_all(10)
-	c_st.set_content_margin_all(16)
-	card.add_theme_stylebox_override("panel", c_st)
-	center.add_child(card)
+	# Верхняя компактная панель слотов 1..15
+	var top_center := CenterContainer.new()
+	top_center.anchor_left = 0.0
+	top_center.anchor_top = 0.0
+	top_center.anchor_right = 1.0
+	top_center.anchor_bottom = 0.0
+	top_center.offset_top = 10.0
+	top_center.offset_bottom = 84.0
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspect_root.add_child(top_center)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	card.add_child(vbox)
+	var top_panel := PanelContainer.new()
+	top_panel.add_theme_stylebox_override("panel", bar_style)
+	top_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_center.add_child(top_panel)
+
+	var top_vb := VBoxContainer.new()
+	top_vb.add_theme_constant_override("separation", 6)
+	top_panel.add_child(top_vb)
 
 	_inspect_title = Label.new()
 	_inspect_title.text = "Телефон 1 из 15"
 	_inspect_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_inspect_title.add_theme_font_size_override("font_size", 18)
+	_inspect_title.add_theme_font_size_override("font_size", 15)
 	_inspect_title.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
-	vbox.add_child(_inspect_title)
+	top_vb.add_child(_inspect_title)
 
 	_dots_box = HBoxContainer.new()
 	_dots_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_dots_box.add_theme_constant_override("separation", 6)
-	vbox.add_child(_dots_box)
+	_dots_box.add_theme_constant_override("separation", 5)
+	top_vb.add_child(_dots_box)
 
 	_dot_buttons.clear()
 	for i in range(15):
 		var db := Button.new()
 		db.text = str(i + 1)
-		db.custom_minimum_size = Vector2(36.0, 28.0)
+		db.custom_minimum_size = Vector2(34.0, 26.0)
 		db.focus_mode = Control.FOCUS_NONE
 		db.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		db.add_theme_font_size_override("font_size", 11)
@@ -695,152 +1346,92 @@ func _build_inspect_ui() -> void:
 		_dots_box.add_child(db)
 		_dot_buttons.append(db)
 
-	# Центр: реальный смартфон + справа кнопки питания и перелистывания
-	var mid_row := HBoxContainer.new()
-	mid_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid_row.add_theme_constant_override("separation", 22)
-	vbox.add_child(mid_row)
+	# Нижняя компактная полоса управления (3D-обзор центра экрана остаётся полностью свободным)
+	var bot_center := CenterContainer.new()
+	bot_center.anchor_left = 0.0
+	bot_center.anchor_top = 1.0
+	bot_center.anchor_right = 1.0
+	bot_center.anchor_bottom = 1.0
+	bot_center.offset_top = -124.0
+	bot_center.offset_bottom = -12.0
+	bot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspect_root.add_child(bot_center)
 
-	var body_panel := PanelContainer.new()
-	body_panel.custom_minimum_size = Vector2(216.0, 354.0)
-	var body_st := StyleBoxFlat.new()
-	body_st.bg_color = Color(0.11, 0.12, 0.15)
-	body_st.border_color = Color(0.38, 0.42, 0.48)
-	body_st.set_border_width_all(3)
-	body_st.set_corner_radius_all(24)
-	body_st.set_content_margin_all(12)
-	body_panel.add_theme_stylebox_override("panel", body_st)
-	mid_row.add_child(body_panel)
+	var bot_panel := PanelContainer.new()
+	bot_panel.add_theme_stylebox_override("panel", bar_style)
+	bot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	bot_center.add_child(bot_panel)
 
-	var body_vb := VBoxContainer.new()
-	body_vb.add_theme_constant_override("separation", 6)
-	body_panel.add_child(body_vb)
-
-	var speaker := ColorRect.new()
-	speaker.color = Color(0.28, 0.30, 0.35)
-	speaker.custom_minimum_size = Vector2(48.0, 4.0)
-	speaker.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	body_vb.add_child(speaker)
-
-	_phone_screen = Panel.new()
-	_phone_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_vb.add_child(_phone_screen)
-
-	_screen_idle_lbl = Label.new()
-	_screen_idle_lbl.text = "Экран выключен\n\nНажмите кнопку\nпитания справа"
-	_screen_idle_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_screen_idle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_idle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_screen_idle_lbl.add_theme_font_size_override("font_size", 13)
-	_screen_idle_lbl.add_theme_color_override("font_color", Color(0.55, 0.60, 0.68))
-	_phone_screen.add_child(_screen_idle_lbl)
-
-	_screen_dead_lbl = Label.new()
-	_screen_dead_lbl.text = "НЕ ВКЛЮЧАЕТСЯ\n\n(Чёрный экран,\nвозможно муляж!)"
-	_screen_dead_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_screen_dead_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_dead_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_screen_dead_lbl.visible = false
-	_screen_dead_lbl.add_theme_font_size_override("font_size", 13)
-	_screen_dead_lbl.add_theme_color_override("font_color", Color(0.95, 0.32, 0.28))
-	_phone_screen.add_child(_screen_dead_lbl)
-
-	_screen_on_box = VBoxContainer.new()
-	_screen_on_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_screen_on_box.offset_left = 10.0
-	_screen_on_box.offset_top = 12.0
-	_screen_on_box.offset_right = -10.0
-	_screen_on_box.offset_bottom = -12.0
-	_screen_on_box.visible = false
-	_screen_on_box.add_theme_constant_override("separation", 10)
-	_phone_screen.add_child(_screen_on_box)
-
-	var top_bar := Label.new()
-	top_bar.text = "LTE  100%  🔋"
-	top_bar.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top_bar.add_theme_font_size_override("font_size", 11)
-	top_bar.add_theme_color_override("font_color", Color(0.90, 0.96, 1.0))
-	_screen_on_box.add_child(top_bar)
-
-	var clock_lbl := Label.new()
-	clock_lbl.text = "09:41"
-	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_lbl.add_theme_font_size_override("font_size", 42)
-	clock_lbl.add_theme_color_override("font_color", Color.WHITE)
-	_screen_on_box.add_child(clock_lbl)
-
-	var lock_lbl := Label.new()
-	lock_lbl.text = "Экран блокировки\nУведомления скрыты\n\n[Телефон работает]"
-	lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lock_lbl.add_theme_font_size_override("font_size", 12)
-	lock_lbl.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0))
-	_screen_on_box.add_child(lock_lbl)
-
-	# Панель управления сбоку от смартфона
-	var ctrl_col := VBoxContainer.new()
-	ctrl_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctrl_col.custom_minimum_size = Vector2(240.0, 0.0)
-	ctrl_col.add_theme_constant_override("separation", 12)
-	mid_row.add_child(ctrl_col)
-
-	_power_phone_btn = Button.new()
-	_power_phone_btn.text = "⏻ Нажать питание"
-	_power_phone_btn.custom_minimum_size = Vector2(230.0, 64.0)
-	_power_phone_btn.focus_mode = Control.FOCUS_NONE
-	_power_phone_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_power_phone_btn.pressed.connect(_on_power_phone_pressed)
-	ctrl_col.add_child(_power_phone_btn)
-
-	var nav_row := HBoxContainer.new()
-	nav_row.add_theme_constant_override("separation", 10)
-	ctrl_col.add_child(nav_row)
-
-	_prev_btn = Button.new()
-	_prev_btn.text = "◄ Пред."
-	_prev_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_prev_btn.custom_minimum_size = Vector2(105.0, 40.0)
-	_prev_btn.focus_mode = Control.FOCUS_NONE
-	_prev_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_prev_btn.pressed.connect(_on_prev_phone)
-	nav_row.add_child(_prev_btn)
-
-	_next_btn = Button.new()
-	_next_btn.text = "След. ►"
-	_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_next_btn.custom_minimum_size = Vector2(105.0, 40.0)
-	_next_btn.focus_mode = Control.FOCUS_NONE
-	_next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_next_btn.pressed.connect(_on_next_phone)
-	nav_row.add_child(_next_btn)
-
-	_ask_btn = Button.new()
-	_ask_btn.text = "Спросить: Чей это телефон?"
-	_ask_btn.custom_minimum_size = Vector2(230.0, 44.0)
-	_ask_btn.disabled = true
-	_ask_btn.focus_mode = Control.FOCUS_NONE
-	_ask_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_ask_btn.pressed.connect(_on_ask_whose_pressed)
-	ctrl_col.add_child(_ask_btn)
+	var bot_vb := VBoxContainer.new()
+	bot_vb.add_theme_constant_override("separation", 8)
+	bot_panel.add_child(bot_vb)
 
 	_inspect_status = Label.new()
 	_inspect_status.text = ""
 	_inspect_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inspect_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_inspect_status.add_theme_font_size_override("font_size", 13)
-	vbox.add_child(_inspect_status)
+	bot_vb.add_child(_inspect_status)
 
-	var footer := HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_END
-	vbox.add_child(footer)
+	var ctrl_row := HBoxContainer.new()
+	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ctrl_row.add_theme_constant_override("separation", 8)
+	bot_vb.add_child(ctrl_row)
+
+	_prev_btn = Button.new()
+	_prev_btn.text = "◄ Пред."
+	_prev_btn.custom_minimum_size = Vector2(88.0, 38.0)
+	_prev_btn.focus_mode = Control.FOCUS_NONE
+	_prev_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_prev_btn.pressed.connect(_on_prev_phone)
+	ctrl_row.add_child(_prev_btn)
+
+	_power_phone_btn = Button.new()
+	_power_phone_btn.text = "⏻ Питание (ЛКМ / Пробел)"
+	_power_phone_btn.custom_minimum_size = Vector2(198.0, 38.0)
+	_power_phone_btn.focus_mode = Control.FOCUS_NONE
+	_power_phone_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_power_phone_btn.pressed.connect(_on_power_phone_pressed)
+	ctrl_row.add_child(_power_phone_btn)
+
+	_airplane_btn = Button.new()
+	_airplane_btn.text = "✈ Выкл. полёт (F)"
+	_airplane_btn.custom_minimum_size = Vector2(154.0, 38.0)
+	_airplane_btn.disabled = true
+	_airplane_btn.focus_mode = Control.FOCUS_NONE
+	_airplane_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_airplane_btn.pressed.connect(_on_airplane_off_pressed)
+	ctrl_row.add_child(_airplane_btn)
+
+	_ask_btn = Button.new()
+	_ask_btn.text = "Спросить: Чей это телефон?"
+	_ask_btn.custom_minimum_size = Vector2(204.0, 38.0)
+	_ask_btn.disabled = true
+	_ask_btn.focus_mode = Control.FOCUS_NONE
+	_ask_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_ask_btn.pressed.connect(_on_ask_whose_pressed)
+	ctrl_row.add_child(_ask_btn)
+
+	_next_btn = Button.new()
+	_next_btn.text = "След. ►"
+	_next_btn.custom_minimum_size = Vector2(88.0, 38.0)
+	_next_btn.focus_mode = Control.FOCUS_NONE
+	_next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_next_btn.pressed.connect(_on_next_phone)
+	ctrl_row.add_child(_next_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "Закрыть (Esc)"
-	close_btn.custom_minimum_size = Vector2(140.0, 34.0)
+	close_btn.custom_minimum_size = Vector2(118.0, 38.0)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	close_btn.pressed.connect(_close_inspect_ui)
-	footer.add_child(close_btn)
+	ctrl_row.add_child(close_btn)
+
+
+func _on_phone_screen_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_on_power_phone_pressed()
 
 
 func _toast(text: String, kind: String = "info", duration: float = 3.0) -> void:

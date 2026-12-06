@@ -43,6 +43,10 @@ func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
 
+	var lab := get_tree().get_first_node_in_group("lab_check_dialog")
+	if lab != null and lab.has_method("is_busy") and bool(lab.is_busy()):
+		return
+
 	if event.is_action_pressed("pause"):
 		var focus_owner := get_viewport().gui_get_focus_owner()
 		if focus_owner is LineEdit or focus_owner is TextEdit:
@@ -65,6 +69,17 @@ func open() -> void:
 	if is_open:
 		return
 
+	var session := get_tree().get_first_node_in_group("game_session")
+	var is_pc_result: bool = session != null and bool(session.get("awaiting_pc_result"))
+	var lab_dlg := get_tree().get_first_node_in_group("lab_check_dialog")
+	var is_lab_review: bool = lab_dlg != null and bool(lab_dlg.get("_review_open"))
+	if is_pc_result or is_lab_review:
+		pc_powered_on = true
+		_pc_booting = false
+		var mon := get_tree().get_first_node_in_group("teacher_monitor")
+		if mon != null and mon.has_method("set_powered"):
+			mon.set_powered(true)
+
 	is_open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -73,12 +88,23 @@ func open() -> void:
 	if _power_overlay != null:
 		_power_overlay.visible = not pc_powered_on
 
-	if _player != null and _player.has_method("set_controls_enabled"):
-		_player.set_controls_enabled(false)
+	if _player == null:
+		_player = get_tree().get_first_node_in_group("player")
+	if _player != null:
+		if _player.has_method("sit_at_desk"):
+			_player.sit_at_desk()
+		if _player.has_method("set_controls_enabled"):
+			_player.set_controls_enabled(false)
 
 	$Root.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property($Root, "modulate:a", 1.0, 0.18)
+
+	if is_pc_result:
+		var rs := get_tree().get_first_node_in_group("result_screen")
+		if rs != null and rs.has_method("show_result"):
+			var res_dict: Dictionary = session.get("pending_result")
+			rs.show_result(res_dict, true)
 
 	if UiFx != null:
 		UiFx.play_click()
@@ -90,6 +116,10 @@ func close() -> void:
 	if not is_open:
 		return
 
+	var rs := get_tree().get_first_node_in_group("result_screen")
+	if rs != null and rs.has_method("hide_from_pc"):
+		rs.hide_from_pc()
+
 	is_open = false
 	if UiFx != null:
 		UiFx.play_click()
@@ -97,12 +127,21 @@ func close() -> void:
 	var tw := create_tween()
 	tw.tween_property($Root, "modulate:a", 0.0, 0.14)
 	await tw.finished
+	if not is_inside_tree():
+		return
 
 	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-	if _player != null and _player.has_method("set_controls_enabled"):
-		_player.set_controls_enabled(true)
+	var lab_dlg := get_tree().get_first_node_in_group("lab_check_dialog")
+	var in_lab: bool = lab_dlg != null and lab_dlg.has_method("is_busy") and bool(lab_dlg.is_busy())
+	if not in_lab:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if _player == null:
+			_player = get_tree().get_first_node_in_group("player")
+		if _player != null:
+			if _player.has_method("stand_from_desk"):
+				_player.stand_from_desk()
+			if _player.has_method("set_controls_enabled"):
+				_player.set_controls_enabled(true)
 
 	closed.emit()
 
@@ -131,6 +170,9 @@ func _on_desktop_app_changed(app: String) -> void:
 
 func _on_dim_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		var lab := get_tree().get_first_node_in_group("lab_check_dialog")
+		if lab != null and lab.has_method("is_busy") and bool(lab.is_busy()):
+			return
 		close()
 
 

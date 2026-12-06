@@ -31,16 +31,18 @@ var _boot_timer: float = 0.0
 var _cheater_triggered: bool = false
 var _lab_signal_connected: bool = false
 var _flash_timer: float = 0.0
+var _switching_game: bool = false
 
 var _panel: PanelContainer = null
 var _style: StyleBoxFlat = null
 var _step_lbl: Label = null
 var _hint_lbl: Label = null
+var _start_game_btn: Button = null
 
 
 func _ready() -> void:
 	layer = 90
-	process_mode = Node.PROCESS_MODE_PAUSABLE
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	add_to_group("interactive_tutorial")
 	_build_ui()
@@ -48,6 +50,7 @@ func _ready() -> void:
 
 func start() -> void:
 	active = true
+	_switching_game = false
 	_step = STEP_POWER_PC
 	_boot_timer = 0.0
 	_cheater_triggered = false
@@ -160,15 +163,23 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not active:
+	if not active or _switching_game:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 
-	if event.physical_keycode == KEY_F9:
+	var key_ev := event as InputEventKey
+	var is_enter: bool = (
+			key_ev.keycode == KEY_ENTER
+		or key_ev.keycode == KEY_KP_ENTER
+		or key_ev.physical_keycode == KEY_ENTER
+		or key_ev.physical_keycode == KEY_KP_ENTER
+		or (event.is_action_pressed("ui_accept") and key_ev.keycode != KEY_SPACE and key_ev.physical_keycode != KEY_SPACE)
+	)
+	if key_ev.physical_keycode == KEY_F9 or key_ev.keycode == KEY_F9:
 		_switch_to_normal_game()
 		get_viewport().set_input_as_handled()
-	elif _step == STEP_DONE and (event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_KP_ENTER):
+	elif _step == STEP_DONE and is_enter:
 		_switch_to_normal_game()
 		get_viewport().set_input_as_handled()
 
@@ -263,6 +274,10 @@ func _trigger_sleep(place: String) -> void:
 
 
 func _switch_to_normal_game() -> void:
+	if _switching_game:
+		return
+	_switching_game = true
+	active = false
 	var vm := get_tree().get_first_node_in_group("voice_manager")
 	if vm != null and vm.has_method("stop_channel"):
 		vm.stop_channel("tutorial")
@@ -273,7 +288,11 @@ func _switch_to_normal_game() -> void:
 	if bus != null:
 		bus.start_in_tutorial = false
 	get_tree().paused = false
-	get_tree().reload_current_scene()
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("fade_to_scene"):
+		ui_fx.fade_to_scene("res://scenes/game/game.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/game/game.tscn")
 
 
 func _is_pc_open() -> bool:
@@ -303,6 +322,10 @@ func _refresh_text() -> void:
 		_step_lbl.text = pair[0]
 	if _hint_lbl.text != pair[1]:
 		_hint_lbl.text = pair[1]
+	if _start_game_btn != null:
+		_start_game_btn.visible = (_step == STEP_DONE)
+		if _panel != null:
+			_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _step == STEP_DONE else Control.MOUSE_FILTER_IGNORE
 
 
 func _compute_step_texts() -> PackedStringArray:
@@ -341,8 +364,8 @@ func _compute_step_texts() -> PackedStringArray:
 			var insp_open: bool = box != null and box.has_method("is_inspect_open") and bool(box.is_inspect_open())
 			if insp_open:
 				return PackedStringArray([
-					"Обучение (3/10) [Необязательно]: Проверьте кнопкой питания (Пробел) каждый телефон из 15",
-					"На неработающем телефоне нажмите Спросить: Чей это телефон? Владелец принесёт настоящий!",
+					"Обучение (3/10) [Необязательно]: Возьмите телефон в руку и нажмите питание (ЛКМ / Пробел)",
+					"Рабочий вернётся в коробку сам; на муляже нажмите Спросить: Чей это телефон?",
 				])
 			match b_state:
 				1:
@@ -362,8 +385,8 @@ func _compute_step_texts() -> PackedStringArray:
 					])
 				4:
 					return PackedStringArray([
-						"Обучение (3/10) [Необязательно]: Нажмите E на коробке, чтобы проверить включение каждого телефона",
-						"Если попадётся муляж, спросите чей он - муляж останется на столе, а нарушителя отметим в Excel",
+						"Обучение (3/10) [Необязательно]: Нажмите E на коробке - берите телефоны в руки и включайте экран",
+						"Если попался муляж, спросите чей он - муляж отложим на стол, а нарушителя отметим в Excel",
 					])
 				5:
 					return PackedStringArray([
@@ -489,7 +512,7 @@ func _build_ui() -> void:
 	top_center.anchor_right = 1.0
 	top_center.anchor_bottom = 0.0
 	top_center.offset_top = 8.0
-	top_center.offset_bottom = 94.0
+	top_center.offset_bottom = 136.0
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_center)
 
@@ -506,8 +529,8 @@ func _build_ui() -> void:
 	top_center.add_child(_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 6)
+	vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	_panel.add_child(vbox)
 
 	_step_lbl = Label.new()
@@ -525,3 +548,20 @@ func _build_ui() -> void:
 	_hint_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.88))
 	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(_hint_lbl)
+
+	_start_game_btn = Button.new()
+	_start_game_btn.text = "Начать основную пару (Enter)"
+	_start_game_btn.custom_minimum_size = Vector2(260.0, 32.0)
+	_start_game_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_start_game_btn.focus_mode = Control.FOCUS_NONE
+	_start_game_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_start_game_btn.visible = false
+	var b_st := StyleBoxFlat.new()
+	b_st.bg_color = Color(0.14, 0.56, 0.30, 1.0)
+	b_st.set_corner_radius_all(6)
+	b_st.content_margin_left = 14.0
+	b_st.content_margin_right = 14.0
+	_start_game_btn.add_theme_stylebox_override("normal", b_st)
+	_start_game_btn.add_theme_color_override("font_color", Color.WHITE)
+	_start_game_btn.pressed.connect(_switch_to_normal_game)
+	vbox.add_child(_start_game_btn)

@@ -32,8 +32,18 @@ var running: bool = false
 var finished: bool = false
 var lesson_started: bool = false
 var lab_published: bool = false
+var awaiting_pc_result: bool = false
+var pending_result: Dictionary = {}
 var lesson_elapsed: float = 0.0
 var cutscene_active: bool = false
+
+const BYE_LINES: Array[Dictionary] = [
+	{"key": "student_bye_1", "text": "До свидания!"},
+	{"key": "student_bye_2", "text": "Спасибо за пару, до свидания!"},
+	{"key": "student_bye_3", "text": "Всего доброго!"},
+	{"key": "student_bye_4", "text": "До следующей пары!"},
+	{"key": "student_bye_5", "text": "До свидания, хорошего дня!"},
+]
 var student_manager = null
 var evidence_store = null
 var controller = null
@@ -51,10 +61,12 @@ var _voice_manager = null
 var _lab_check_queue: Array = []
 var _active_lab_student = null
 var _active_lab_walker = null
+var _end_walkers: Array = []
 var _last_teacher_at_pc: bool = false
 var _emit_accumulator: float = 0.0
 var _log_accumulator: float = 0.0
 var _last_logged_second: int = -1
+var _minute_warn_shown: bool = false
 
 
 func _ready() -> void:
@@ -286,7 +298,6 @@ func get_student_infractions(place: String) -> Array[String]:
 		var had_search := false
 		var had_cls := false
 		var had_phone := false
-		var had_lab := false
 		for e in evidence_store.entries:
 			if str(e.get("student_id", "")) != place:
 				continue
@@ -303,9 +314,6 @@ func get_student_infractions(place: String) -> Array[String]:
 			elif m == "phone" and not had_phone:
 				had_phone = true
 				result.append("Прятал телефон")
-			elif m == "lab_check" and not had_lab:
-				had_lab = true
-				result.append("Провал защиты кода")
 
 	return result
 
@@ -424,13 +432,19 @@ func _apply_difficulty_preset(preset: String) -> void:
 		st.slept_in_class = false
 		st.fake_phone_caught = false
 
-	if preset == "hard":
-		# На сложном режиме дополнительно раздаём вторые спрятанные телефоны 3-4 рисковым ученикам.
+	if not is_tut:
+		# Раздаём скрытые вторые телефоны на всех режимах (больше на высокой сложности)
+		var extra_left: int = 2
+		if preset == "calm":
+			extra_left = 1
+		elif preset == "hard":
+			extra_left = 4
+
 		var candidates: Array = []
 		for st in student_manager.students:
-			if not bool(st.has_second_phone) and int(st.risk) >= 3:
+			if not bool(st.has_second_phone):
 				candidates.append(st)
-		var extra_left: int = 3
+		candidates.sort_custom(func(a, b) -> bool: return int(a.risk) > int(b.risk))
 		for st in candidates:
 			if extra_left <= 0:
 				break
@@ -572,6 +586,7 @@ func start_session(duration: float = -1.0) -> void:
 	_emit_accumulator = 0.0
 	_log_accumulator = 0.0
 	_last_logged_second = -1
+	_minute_warn_shown = false
 	set_process(true)
 
 	session_started.emit()
@@ -599,6 +614,7 @@ func reset_session() -> void:
 	_emit_accumulator = 0.0
 	_log_accumulator = 0.0
 	_last_logged_second = -1
+	_minute_warn_shown = false
 	time_changed.emit(time_left)
 
 
@@ -622,6 +638,11 @@ func _process(delta: float) -> void:
 		time_left = maxf(time_left - delta, 0.0)
 
 	lesson_elapsed += sim_dt
+
+	if not is_tut and not _minute_warn_shown and time_left > 0.0 and time_left <= 60.0:
+		_minute_warn_shown = true
+		if _action_feedback != null:
+			_action_feedback.show_toast("Осталась 1 минута! Ученики торопятся сдать работы - следите за классом и Veyon.", "warn", 4.0)
 
 	if student_manager != null and (controller == null or controller.phase == SessionControllerScript.PHASE_PLAYING or controller.phase == SessionControllerScript.PHASE_RESOLVING):
 		student_manager.tick(sim_dt, _teacher_context())
@@ -733,10 +754,16 @@ func _start_lab_check_for(student) -> void:
 
 func _on_lab_check_resolved(student, accepted: bool) -> void:
 	if student != null:
-		if accepted and float(student.copied) > 0.0 and student_manager != null and bool(student_manager.tutorial_mode):
+		var was_tut_cheat: bool = accepted and float(student.copied) > 0.0 and student_manager != null and bool(student_manager.tutorial_mode)
+		if was_tut_cheat:
 			if _action_feedback != null:
 				_action_feedback.show_toast("Осторожно: работа была списана! В настоящей паре это поражение", "warn", 4.0)
 		student.complete_lab_check(accepted)
+		if not was_tut_cheat and _action_feedback != null and not finished:
+			if accepted:
+				_action_feedback.show_toast("Зачёт поставлен: %s (%s)!" % [str(student.name), str(student.place)], "good", 2.8)
+			else:
+				_action_feedback.show_toast("%s (%s) отправлен доделывать лабораторную" % [str(student.name), str(student.place)], "info", 2.8)
 
 	var walker = _active_lab_walker
 	_active_lab_walker = null
@@ -814,9 +841,8 @@ func _finish_session(culprit = null) -> void:
 	print("[Сессия] Пара завершена")
 
 	_close_active_overlays()
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null and player.has_method("set_controls_enabled"):
-		player.set_controls_enabled(false)
+	_set_screens_powered(false)
+	_set_classroom_students_visible(true)
 
 	var result: Dictionary = controller.build_result() if controller != null else {
 		"win": culprit == null,
@@ -835,8 +861,131 @@ func _finish_session(culprit = null) -> void:
 	result["tips"] = _build_loss_tips(culprit)
 	result["students_summary"] = _build_students_summary(culprit)
 
-	if _result_screen != null and _result_screen.has_method("show_result"):
-		_result_screen.show_result(result)
+	var cheated_cnt: int = 0
+	if student_manager != null:
+		for st in student_manager.students:
+			if float(st.copied) > 0.0 or (culprit != null and st == culprit):
+				cheated_cnt += 1
+	elif culprit != null:
+		cheated_cnt = 1
+	if culprit != null and cheated_cnt < 1:
+		cheated_cnt = 1
+	var is_win: bool = bool(result.get("win", culprit == null))
+	var star_info: Dictionary = calculate_stars(is_win, cheated_cnt)
+	result["stars"] = int(star_info.get("stars", 5 if is_win else 4))
+	result["stars_label"] = str(star_info.get("label", ""))
+	result["cheated_students_count"] = cheated_cnt
+
+	pending_result = result
+	awaiting_pc_result = true
+
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_controls_enabled"):
+		player.set_controls_enabled(true)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	_play_lesson_end_sequence()
+
+
+func _exit_tree() -> void:
+	_clear_end_walkers()
+
+
+func _clear_end_walkers() -> void:
+	for w in _end_walkers:
+		if is_instance_valid(w):
+			w.queue_free()
+	_end_walkers.clear()
+
+
+func _play_lesson_end_sequence() -> void:
+	if not is_inside_tree():
+		return
+	_clear_end_walkers()
+	_play_voice("teacher_lesson_end", 1.0, "dialogue")
+	if _action_feedback != null:
+		_action_feedback.show_toast("Пара окончена! Ученики выключают компьютеры и выходят из кабинета.", "info", 3.5)
+
+	if student_manager == null or (student_manager.students as Array).is_empty():
+		return
+
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var pool: Array = (student_manager.students as Array).duplicate()
+	for i in range(pool.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+
+	var bye_pool: Array = BYE_LINES.duplicate()
+	for i in range(bye_pool.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp = bye_pool[i]
+		bye_pool[i] = bye_pool[j]
+		bye_pool[j] = tmp
+
+	var classroom: Node3D = null
+	var p: Node = get_parent()
+	if p != null:
+		classroom = p.get_node_or_null("Classroom") as Node3D
+
+	var bye_idx: int = 0
+	for k in range(pool.size()):
+		var wait_s: float = 0.28 if k == 0 else 0.26
+		await get_tree().create_timer(wait_s, true).timeout
+		if not is_inside_tree() or not finished:
+			return
+		var st = pool[k]
+		if classroom != null:
+			_walk_student_out(classroom, st)
+		if (k % 3 == 0) and bye_idx < bye_pool.size():
+			var line: Dictionary = bye_pool[bye_idx]
+			bye_idx += 1
+			_play_voice(str(line["key"]), rng.randf_range(0.95, 1.06), "")
+			if _action_feedback != null:
+				_action_feedback.show_toast("%s (%s): «%s»" % [str(st.name), str(st.place), str(line["text"])], "info", 2.4)
+
+	await get_tree().create_timer(0.9, true).timeout
+	if not is_inside_tree() or not awaiting_pc_result:
+		return
+	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
+	if _action_feedback != null and (overlay == null or not bool(overlay.get("is_open"))):
+		_action_feedback.show_toast("Нажмите C (или ПКМ по компьютеру), чтобы открыть итоги пары", "good", 5.0)
+
+
+func _walk_student_out(classroom: Node3D, student) -> void:
+	if classroom == null or student == null or not is_inside_tree():
+		return
+	var place: String = str(student.place)
+	NpcWalkerScript.set_seated_student_visible(classroom, place, false)
+
+	var walker := NpcWalkerScript.new()
+	walker.name = "EndWalker_" + place
+	var host: Node = get_parent() if get_parent() != null else self
+	host.add_child(walker)
+	_end_walkers.append(walker)
+	walker.setup_model(NpcWalkerScript.model_for_place(place), "%s (%s)" % [str(student.name), place])
+
+	var exit_route: Array[Vector3] = NpcWalkerScript.reverse_route(
+		NpcWalkerScript.build_entry_route(classroom, place, Vector3(-4.5, 0.0, 4.5), Vector3(-2.45, 0.0, 4.0))
+	)
+	await walker.walk_route(exit_route, 2.05)
+	_end_walkers.erase(walker)
+	if is_instance_valid(walker):
+		walker.queue_free()
+
+
+static func calculate_stars(is_win: bool, cheated_count: int) -> Dictionary:
+	if is_win:
+		return {"stars": 5, "label": "Идеальная пара! Никто не списал"}
+	if cheated_count <= 2:
+		return {"stars": 4, "label": "Почти удержали! Пара человек успела списать"}
+	if cheated_count <= 4:
+		return {"stars": 3, "label": "Средний контроль: списали несколько человек"}
+	if cheated_count <= 7:
+		return {"stars": 2, "label": "Слабый контроль: списала половина класса"}
+	return {"stars": 1, "label": "Полный хаос на паре!"}
 
 
 func _build_students_summary(culprit = null) -> Array:
@@ -871,6 +1020,9 @@ func _close_active_overlays() -> void:
 	if overlay != null and bool(overlay.get("is_open")):
 		overlay.is_open = false
 		overlay.visible = false
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("stand_from_desk"):
+		player.stand_from_desk()
 	var journal := get_tree().get_first_node_in_group("evidence_journal")
 	if journal != null and journal.has_method("close"):
 		journal.close()

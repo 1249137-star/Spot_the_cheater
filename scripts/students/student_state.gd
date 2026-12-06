@@ -122,6 +122,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 	risk_cooldown = maxf(0.0, risk_cooldown - delta)
 	_update_observation(delta, context)
 
+	var cheat_delta: float = delta * (0.35 if bool(context.get("teacher_busy_ui", false)) else 1.0)
+
 	match state:
 		State.WORK:
 			if pc_broken:
@@ -131,20 +133,21 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 			_decision_timer -= delta
 			if _decision_timer <= 0.0:
 				_decision_timer = 0.5
-				if sleep_enabled and diligence <= 2 and lab_progress < lab_target * 0.95 and not bool(context.get("cheat_blocked", false)) and _rng.randf() < 0.015:
+				var sleep_chance: float = 0.032 if bool(context.get("teacher_at_pc", false)) else 0.014
+				if sleep_enabled and diligence <= 3 and lab_progress < lab_target * 0.92 and not bool(context.get("sleep_blocked", false)) and _rng.randf() < sleep_chance:
 					start_sleep()
 					return
 				_consider_cheating(context)
 			if _can_submit_now():
 				begin_submit()
 		State.CHEAT_GPT:
-			_process_cheat(delta, "gpt")
+			_process_cheat(cheat_delta, "gpt")
 		State.CHEAT_SEARCH:
-			_process_cheat(delta, "google")
+			_process_cheat(cheat_delta, "google")
 		State.CHEAT_CLASSROOM:
-			_process_cheat(delta, "classroom")
+			_process_cheat(cheat_delta, "classroom")
 		State.CHEAT_PHONE:
-			_process_cheat(delta, "phone")
+			_process_cheat(cheat_delta, "phone")
 		State.HIDE:
 			_tick_timer(delta, State.WORK)
 		State.PEEK:
@@ -326,16 +329,34 @@ func _consider_cheating(context: Dictionary) -> void:
 
 	if score > threshold:
 		var pool: Array[String] = []
+		var pc_pool: Array[String] = []
 		for m in methods:
 			var m_str := str(m)
 			if m_str == "phone":
-				var can_phone: bool = (not phone_surrendered) or (difficulty_preset == "hard" and has_second_phone)
+				var can_phone: bool = (not phone_surrendered) or has_second_phone
 				if not can_phone:
 					continue
+			else:
+				pc_pool.append(m_str)
 			pool.append(m_str)
 		if not pool.is_empty():
-			var method: String = pool[_rng.randi_range(0, pool.size() - 1)]
-			start_cheat(method)
+			var method: String = ""
+			if teacher_at_pc:
+				# За учительским ПК ученики в основном достают телефон, редко ошибаются с ПК
+				if pool.has("phone") and _rng.randf() < 0.85:
+					method = "phone"
+				elif not pc_pool.is_empty() and _rng.randf() >= 0.80:
+					method = pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
+				else:
+					return
+			else:
+				# При обходе класса списывают преимущественно на ПК, телефон достают редко
+				if not pc_pool.is_empty() and _rng.randf() < 0.85:
+					method = pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
+				else:
+					method = pool[_rng.randi_range(0, pool.size() - 1)]
+			if not method.is_empty():
+				start_cheat(method)
 
 
 func _reaction_delay() -> float:
@@ -442,7 +463,11 @@ func complete_lab_check(accepted: bool) -> void:
 	if accepted:
 		_complete_submit()
 	else:
+		if copied > 0.0:
+			lab_progress = minf(maxf(0.0, lab_progress - copied), lab_target * 0.78)
+			_clear_copied()
+		else:
+			lab_progress = minf(lab_progress, lab_target * 0.80)
 		lab_has_mismatch = false
-		lab_progress = minf(lab_progress, lab_target * 0.82)
-		risk_cooldown = maxf(risk_cooldown, 8.0)
+		risk_cooldown = maxf(risk_cooldown, 22.0)
 		set_state(State.WORK)
