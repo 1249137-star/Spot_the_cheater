@@ -29,6 +29,14 @@ func _ready() -> void:
 	add_to_group("student_card")
 	visible = false
 	_player = get_tree().get_first_node_in_group("player")
+	var card_st := StyleBoxFlat.new()
+	card_st.bg_color = Color(0.06, 0.09, 0.14, 0.92)
+	card_st.border_color = Color(0.32, 0.58, 0.90, 0.88)
+	card_st.set_border_width_all(1)
+	card_st.border_width_left = 4
+	card_st.set_corner_radius_all(8)
+	card_st.set_content_margin_all(10)
+	add_theme_stylebox_override("panel", card_st)
 	_build_dialog()
 
 
@@ -76,10 +84,26 @@ func _process(_delta: float) -> void:
 	info_label.text = "Вариант %d · цель %d%% · Доска почета: %d%s" % [
 		student.variant, int(student.lab_target), evidence_count, extra_suffix
 	]
+	var perm_allowed: bool = false
+	if session != null and session.has_method("check_extra_variant_permission"):
+		var perm: Dictionary = session.check_extra_variant_permission(place)
+		perm_allowed = bool(perm.get("allowed", false))
+
 	if int(student.state) == StudentStateScript.State.SLEEP:
 		action_label.text = "[E] Разбудить   [V] + вариант"
+		action_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	elif int(student.state) == StudentStateScript.State.CHEAT_PHONE:
+		action_label.text = "Списывает с телефона! [V] + вариант"
+		action_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+	elif perm_allowed:
+		action_label.text = "Нарушение зафиксировано · [V] + вариант"
+		action_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.32))
+	elif int(student.state) == StudentStateScript.State.DONE:
+		action_label.text = "Работа зачтена"
+		action_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.60))
 	else:
-		action_label.text = "[V] + вариант"
+		action_label.text = "Работает над ЛР №23"
+		action_label.add_theme_color_override("font_color", Color(0.75, 0.82, 0.90))
 	visible = true
 
 
@@ -118,6 +142,7 @@ func _aimed_place() -> String:
 
 func _open_variant(place: String) -> void:
 	var session := get_tree().get_first_node_in_group("game_session")
+	var perm_reason: String = ""
 	if session != null and session.has_method("check_extra_variant_permission"):
 		var perm: Dictionary = session.check_extra_variant_permission(place)
 		if not bool(perm.get("allowed", false)):
@@ -125,7 +150,35 @@ func _open_variant(place: String) -> void:
 			if fb != null and fb.has_method("show_toast"):
 				fb.show_toast("Нельзя выдать доп. вариант без нарушения!", "warn", 2.5)
 			return
-	_open_dialog(place, DIALOG_VARIANT)
+		perm_reason = str(perm.get("reason", ""))
+
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var student = manager.by_place(place) if manager != null else null
+	if student == null:
+		return
+
+	var base_v: int = int(student.variant)
+	var ex_cnt: int = (student.extra_variant_labels as Array).size()
+	var next_v: int = ((base_v + 3 + ex_cnt * 4) % 15) + 1
+	var was_cheating: bool = float(student.copied) > 0.0 or bool(student.is_cheating())
+
+	student.apply_extra_variant(str(next_v))
+	if session != null and session.has_method("consume_extra_variant_permission"):
+		session.consume_extra_variant_permission(place, perm_reason)
+
+	var emit_reason := "no_greeting" if perm_reason == "no_greeting" else ("valid" if was_cheating else "clean")
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null:
+		bus.emit_signal("sanction_applied", place, "extra_variant", true, emit_reason)
+		bus.emit_signal("variant_changed", place)
+
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("play_click"):
+		ui_fx.play_click()
+
+	var fb := get_tree().get_first_node_in_group("action_feedback")
+	if fb != null and fb.has_method("show_toast") and emit_reason == "no_greeting":
+		fb.show_toast("%s (%s): выдан доп. вариант %d" % [str(student.name), place, next_v], "info", 2.5)
 
 
 func _open_dialog(place: String, mode: String) -> void:
@@ -146,9 +199,14 @@ func _open_dialog(place: String, mode: String) -> void:
 	_dialog_status.text = ""
 
 	if mode == DIALOG_VARIANT:
-		_dialog_title.text = "Дополнительный вариант"
-		_dialog_hint.text = "Впишите номер или название варианта для ученика"
-		_dialog_input.placeholder_text = "Например: 17 или «Вариант Б»"
+		var base_v: int = int(student.variant) if student != null else 1
+		var ex_cnt: int = (student.extra_variant_labels as Array).size() if student != null else 0
+		var suggested: int = ((base_v + 3 + ex_cnt * 4) % 15) + 1
+		var st_name: String = str(student.name) if student != null else place
+		_dialog_title.text = "Доп. вариант: %s (%s)" % [st_name, place]
+		_dialog_hint.text = "Нажмите Enter для быстрой выдачи или впишите свой номер"
+		_dialog_input.text = str(suggested)
+		_dialog_input.placeholder_text = "Например: %d или «Вариант Б»" % suggested
 		_dialog_input.max_length = 60
 	else:
 		_dialog_title.text = "Запись на Доску почета"
@@ -161,6 +219,8 @@ func _open_dialog(place: String, mode: String) -> void:
 	if _player != null and _player.has_method("set_controls_enabled"):
 		_player.set_controls_enabled(false)
 	_dialog_input.call_deferred("grab_focus")
+	if mode == DIALOG_VARIANT:
+		_dialog_input.call_deferred("select_all")
 
 
 func close_if_open() -> void:
@@ -323,8 +383,8 @@ func _build_dialog() -> void:
 	buttons.add_child(cancel)
 
 	var save := Button.new()
-	save.text = "Сохранить"
-	save.custom_minimum_size = Vector2(120.0, 32.0)
+	save.text = "Выдать вариант"
+	save.custom_minimum_size = Vector2(140.0, 32.0)
 	save.pressed.connect(_submit_dialog)
 	buttons.add_child(save)
 

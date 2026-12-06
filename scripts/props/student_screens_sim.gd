@@ -238,7 +238,15 @@ func _show_special_overlay(item: Dictionary, overlay_key: String) -> void:
 		(overlays[key] as Control).visible = (key == overlay_key)
 
 
+func _is_lab_published() -> bool:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session == null:
+		return true
+	return bool(session.get("lab_published"))
+
+
 func _process(delta: float) -> void:
+	var lab_ready: bool = _is_lab_published()
 	for item in _screens:
 		if not powered_on or not bool(item.get("powered", false)):
 			continue
@@ -258,7 +266,12 @@ func _process(delta: float) -> void:
 				_show_special_overlay(item, "desktop")
 				continue
 			elif stage == 1:
-				if bt < float(item.get("dur_desktop", 6.0)):
+				var d_desk: float = float(item.get("dur_desktop", 6.0))
+				if not lab_ready:
+					# Пока преподаватель не отправил лабу в Google Класс, ученик сидит на рабочем столе
+					item["boot_t"] = minf(bt, d_desk * 0.72)
+					continue
+				if bt < d_desk:
 					continue
 				item["boot_stage"] = 2
 				item["boot_t"] = 0.0
@@ -597,78 +610,205 @@ func _make_ide_loading_overlay(parent: Control, student_name: String) -> Diction
 	return {"root": bg, "bar": bar}
 
 
+func _overlay_panel(parent: Control, x: float, y: float, w: float, h: float, bg: Color, border: Color = Color.TRANSPARENT, radius: int = 0) -> Panel:
+	var p := Panel.new()
+	p.position = Vector2(x, y)
+	p.size = Vector2(w, h)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	if border.a > 0.0:
+		st.border_color = border
+		st.set_border_width_all(1)
+	if radius > 0:
+		st.set_corner_radius_all(radius)
+	p.add_theme_stylebox_override("panel", st)
+	parent.add_child(p)
+	return p
+
+
 func _make_desktop_overlay(parent: Control, student_name: String) -> ColorRect:
-	var bg := _make_overlay(parent, Color(0.05, 0.18, 0.36))
-	var wall_tex := load("res://assets/ui/carpet_wallpaper.jpg") as Texture2D
-	if wall_tex != null:
-		var wall := TextureRect.new()
-		wall.texture = wall_tex
-		wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		wall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		wall.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg.add_child(wall)
+	# Рабочий стол Windows 10 с реальными обоями из assets/ui/win10_wallpaper.png
+	var bg := _make_overlay(parent, Color(0.03, 0.14, 0.30))
 
-	var badge := ColorRect.new()
-	badge.color = Color(0.04, 0.05, 0.08, 0.78)
-	badge.position = Vector2(10, 14)
-	badge.size = Vector2(88, 66)
-	bg.add_child(badge)
+	var wp_tex := load("res://assets/ui/win10_wallpaper.png") as Texture2D
+	if wp_tex != null:
+		var wp := TextureRect.new()
+		wp.texture = wp_tex
+		wp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		wp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.add_child(wp)
 
-	var icon := ColorRect.new()
-	icon.color = Color(0.36, 0.18, 0.65, 0.98)
-	icon.position = Vector2(36, 20)
-	icon.size = Vector2(36, 34)
-	bg.add_child(icon)
-	_overlay_label(bg, "VS", 42, 24, 30, 24, 16, Color.WHITE)
-	var vs_lbl := _overlay_label(bg, "Visual Studio", 12, 57, 84, 18, 10, Color.WHITE)
-	vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Столбик ярлыков слева как на учительском ПК
+	var gpt_tex := load("res://assets/ui/gpt_icon.png") as Texture2D
+	var icons_cfg: Array = [
+		["PC", "Этот ПК", Color(0.18, 0.50, 0.84), null],
+		["VS", "Visual Studio", Color(0.45, 0.22, 0.78), null],
+		["G", "Google", Color(0.12, 0.58, 0.34), null],
+		["GPT", "ChatGPT", Color(0.12, 0.14, 0.16), gpt_tex],
+	]
+	for idx in range(icons_cfg.size()):
+		var ic: Array = icons_cfg[idx]
+		var y_pos: float = 10.0 + float(idx) * 56.0
+		_overlay_panel(bg, 8.0, y_pos, 58.0, 50.0, Color(0.04, 0.08, 0.16, 0.45), Color(1.0, 1.0, 1.0, 0.12), 4)
+		var tex: Texture2D = ic[3] as Texture2D
+		if tex != null:
+			var icon_rect := TextureRect.new()
+			icon_rect.texture = tex
+			icon_rect.position = Vector2(24.0, y_pos + 4.0)
+			icon_rect.size = Vector2(26.0, 26.0)
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bg.add_child(icon_rect)
+		else:
+			_overlay_panel(bg, 24.0, y_pos + 5.0, 26.0, 24.0, ic[2], Color(1.0, 1.0, 1.0, 0.28), 5)
+			var it := _overlay_label(bg, str(ic[0]), 24.0, y_pos + 9.0, 26.0, 18.0, 9, Color.WHITE)
+			it.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var lbl := _overlay_label(bg, str(ic[1]), 8.0, y_pos + 32.0, 58.0, 15.0, 8, Color(0.96, 0.98, 1.0))
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	var taskbar := ColorRect.new()
-	taskbar.color = Color(0.05, 0.05, 0.07, 0.96)
-	taskbar.anchor_top = 1.0
-	taskbar.anchor_right = 1.0
-	taskbar.anchor_bottom = 1.0
-	taskbar.offset_top = -24.0
-	bg.add_child(taskbar)
+	# Чёрная панель задач Windows 10 с кнопкой Пуск, SVG-лупой и часами
+	var taskbar := _overlay_panel(bg, 0.0, 242.0, 480.0, 28.0, Color(0.04, 0.04, 0.05, 0.98), Color(0.18, 0.20, 0.24))
+	for px in [0.0, 6.0]:
+		for py in [0.0, 6.0]:
+			var sq := ColorRect.new()
+			sq.color = Color(0.28, 0.72, 0.98)
+			sq.position = Vector2(10.0 + px, 8.0 + py)
+			sq.size = Vector2(5.0, 5.0)
+			sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			taskbar.add_child(sq)
 
-	_overlay_label(bg, "Запуск среды разработки... (%s)" % student_name, 14, 249, 440, 18, 11, Color(0.92, 0.95, 0.98))
+	var sr_tex := load("res://assets/ui/search_icon.svg") as Texture2D
+	if sr_tex != null:
+		var sr := TextureRect.new()
+		sr.texture = sr_tex
+		sr.position = Vector2(32.0, 7.0)
+		sr.size = Vector2(14.0, 14.0)
+		sr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		taskbar.add_child(sr)
+
+	_overlay_panel(taskbar, 56.0, 4.0, 22.0, 20.0, Color(0.14, 0.16, 0.20), Color(0.32, 0.62, 0.95), 3)
+	_overlay_label(taskbar, "VS", 56.0, 6.0, 22.0, 16.0, 8, Color(0.86, 0.90, 1.0)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_overlay_panel(taskbar, 84.0, 4.0, 22.0, 20.0, Color(0.12, 0.14, 0.18), Color.TRANSPARENT, 3)
+	_overlay_label(taskbar, "G", 84.0, 6.0, 22.0, 16.0, 9, Color(0.68, 0.92, 0.78)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_overlay_label(taskbar, student_name, 120.0, 6.0, 240.0, 16.0, 9, Color(0.76, 0.80, 0.86))
+	_overlay_label(taskbar, "09:05", 434.0, 6.0, 40.0, 16.0, 9, Color(0.90, 0.94, 0.98)).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return bg
 
 
 func _make_gpt_overlay(parent: Control) -> ColorRect:
+	# Тёмный интерфейс ChatGPT в стиле GptWindow преподавателя
 	var bg := _make_overlay(parent, Color(0.129, 0.129, 0.129))
-	_overlay_label(bg, "ChatGPT", 12, 6, 220, 24, 15, Color(0.9, 0.9, 0.9))
-	_overlay_label(bg, "Ты: объясни, как работает рекурсия", 12, 34, 440, 20, 11, Color(0.6, 0.8, 1.0))
-	_overlay_label(bg, "GPT: рекурсия – это когда функция вызывает саму себя. Главное – условие выхода, иначе будет переполнение стека.", 12, 60, 440, 60, 11, Color(0.85, 0.85, 0.85))
-	_overlay_label(bg, "Ты: приведи пример на C#", 12, 128, 440, 20, 11, Color(0.6, 0.8, 1.0))
-	_overlay_label(bg, "GPT: int Fact(int n) { if (n <= 1) return 1; return n * Fact(n - 1); }", 12, 154, 440, 40, 11, Color(0.85, 0.85, 0.85))
+
+	# Левый сайдбар как у учителя
+	_overlay_panel(bg, 0.0, 0.0, 108.0, 270.0, Color(0.09, 0.09, 0.09), Color(0.20, 0.20, 0.22))
+	_overlay_panel(bg, 8.0, 8.0, 92.0, 22.0, Color(0.16, 0.17, 0.19), Color(0.28, 0.28, 0.30), 4)
+	_overlay_label(bg, "✎  Новый чат", 14.0, 11.0, 82.0, 16.0, 9, Color(0.92, 0.92, 0.92))
+	_overlay_panel(bg, 8.0, 40.0, 92.0, 22.0, Color(0.17, 0.18, 0.21), Color.TRANSPARENT, 4)
+	_overlay_label(bg, "ЛР №23 (C#)", 13.0, 44.0, 84.0, 15.0, 9, Color(0.94, 0.94, 0.96))
+	_overlay_label(bg, "Рекурсия факториал", 13.0, 70.0, 84.0, 15.0, 8, Color(0.62, 0.65, 0.70))
+	_overlay_label(bg, "StringBuilder C#", 13.0, 90.0, 84.0, 15.0, 8, Color(0.62, 0.65, 0.70))
+
+	# Шапка окна ChatGPT
+	var gpt_tex := load("res://assets/ui/gpt_icon.png") as Texture2D
+	if gpt_tex != null:
+		var g_ico := TextureRect.new()
+		g_ico.texture = gpt_tex
+		g_ico.position = Vector2(118.0, 7.0)
+		g_ico.size = Vector2(16.0, 16.0)
+		g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		g_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.add_child(g_ico)
+	_overlay_label(bg, "ChatGPT · Помощник", 138.0, 6.0, 220.0, 20.0, 11, Color(0.92, 0.92, 0.92))
+	_overlay_label(bg, "×", 458.0, 5.0, 16.0, 18.0, 12, Color(0.75, 0.78, 0.82))
+
+	# Пузырь вопроса студента (справа, в стиле GPT_INPUT)
+	_overlay_panel(bg, 206.0, 34.0, 260.0, 28.0, Color(0.184, 0.184, 0.184), Color(0.26, 0.26, 0.28), 8)
+	_overlay_label(bg, "Напиши готовый код для ЛР №23 на C#", 214.0, 40.0, 244.0, 18.0, 9, Color(0.94, 0.95, 0.97))
+
+	# Пузырь ответа GPT с кодом
+	_overlay_panel(bg, 118.0, 70.0, 348.0, 146.0, Color(0.15, 0.155, 0.17), Color(0.24, 0.25, 0.28), 8)
+	_overlay_label(bg, "Вот готовое решение по шаблонам и рекурсии:", 126.0, 75.0, 330.0, 18.0, 9, Color(0.86, 0.88, 0.92))
+	_overlay_panel(bg, 126.0, 96.0, 332.0, 112.0, Color(0.085, 0.09, 0.11), Color(0.20, 0.22, 0.26), 6)
+	_overlay_label(bg, "using System;\nstatic int Fact(int n) {\n    if (n <= 1) return 1;\n    return n * Fact(n - 1);\n}\nConsole.WriteLine(Fact(5));", 134.0, 102.0, 316.0, 100.0, 9, Color(0.68, 0.90, 0.78))
+
+	# Нижняя пилюля ввода как в GptWindow
+	_overlay_panel(bg, 122.0, 226.0, 342.0, 32.0, Color(0.184, 0.184, 0.184), Color(0.26, 0.26, 0.26), 14)
+	_overlay_label(bg, "Спросите что-нибудь у ChatGPT...", 136.0, 234.0, 260.0, 16.0, 9, Color(0.56, 0.60, 0.65))
+	_overlay_panel(bg, 434.0, 230.0, 24.0, 24.0, Color(0.32, 0.34, 0.38), Color.TRANSPARENT, 12)
+	_overlay_label(bg, "↑", 434.0, 232.0, 24.0, 20.0, 11, Color.WHITE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return bg
 
 
 func _make_search_overlay(parent: Control) -> ColorRect:
-	var bg := _make_overlay(parent, Color(0.97, 0.97, 0.97))
-	_overlay_label(bg, "Google", 12, 6, 220, 24, 15, Color(0.2, 0.35, 0.7))
-	_overlay_label(bg, "рекурсия c# пример функции", 12, 36, 440, 22, 12, Color(0.15, 0.15, 0.15))
-	_overlay_label(bg, "Пример рекурсивной функции в C#", 12, 70, 440, 20, 12, Color(0.1, 0.3, 0.8))
-	_overlay_label(bg, "stackoverflow.com › questions › recursion", 12, 92, 440, 16, 10, Color(0.2, 0.5, 0.2))
-	_overlay_label(bg, "Рекурсия в C#: примеры и объяснение", 12, 116, 440, 20, 12, Color(0.1, 0.3, 0.8))
-	_overlay_label(bg, "metanit.com › sharp › recursion", 12, 138, 440, 16, 10, Color(0.2, 0.5, 0.2))
+	# Поиск Google в том же браузере, что и окно Google у преподавателя
+	var bg := _make_overlay(parent, Color(0.985, 0.988, 0.992))
+	_overlay_panel(bg, 0.0, 0.0, 480.0, 24.0, Color(0.16, 0.18, 0.22))
+	_overlay_panel(bg, 12.0, 4.0, 424.0, 16.0, Color(0.11, 0.125, 0.155), Color.TRANSPARENT, 8)
+	_overlay_label(bg, "https://google.com/search?q=рекурсия+c%23+пример", 22.0, 4.0, 400.0, 16.0, 8, Color(0.86, 0.90, 0.96))
+	_overlay_label(bg, "×", 456.0, 3.0, 16.0, 18.0, 12, Color(0.88, 0.90, 0.94))
+
+	_overlay_label(bg, "Google", 16.0, 32.0, 86.0, 22.0, 15, Color(0.18, 0.42, 0.85))
+	_overlay_panel(bg, 98.0, 31.0, 340.0, 24.0, Color.WHITE, Color(0.78, 0.81, 0.85), 12)
+	_overlay_label(bg, "рекурсия c# пример функции", 110.0, 35.0, 290.0, 16.0, 10, Color(0.14, 0.15, 0.18))
+	_overlay_label(bg, "Все     Код     Форумы", 18.0, 62.0, 220.0, 16.0, 9, Color(0.14, 0.44, 0.86))
+	_overlay_panel(bg, 0.0, 78.0, 480.0, 1.0, Color(0.86, 0.88, 0.90))
+
+	_overlay_panel(bg, 16.0, 88.0, 448.0, 76.0, Color.WHITE, Color(0.86, 0.88, 0.91), 6)
+	_overlay_label(bg, "stackoverflow.com › questions › recursion", 26.0, 94.0, 380.0, 14.0, 9, Color(0.14, 0.48, 0.22))
+	_overlay_label(bg, "Пример рекурсивной функции в C# (готовый код)", 26.0, 110.0, 420.0, 18.0, 11, Color(0.10, 0.28, 0.78))
+	_overlay_label(bg, "static int Fact(int n) => n <= 1 ? 1 : n * Fact(n - 1);", 26.0, 132.0, 420.0, 24.0, 9, Color(0.28, 0.30, 0.34))
+
+	_overlay_panel(bg, 16.0, 174.0, 448.0, 76.0, Color.WHITE, Color(0.86, 0.88, 0.91), 6)
+	_overlay_label(bg, "metanit.com › sharp › tutorial", 26.0, 180.0, 380.0, 14.0, 9, Color(0.14, 0.48, 0.22))
+	_overlay_label(bg, "Рекурсия в C#: разбор и готовые задачи", 26.0, 196.0, 420.0, 18.0, 11, Color(0.10, 0.28, 0.78))
+	_overlay_label(bg, "Готовый шаблон метода с проверкой базового случая и циклом...", 26.0, 218.0, 420.0, 24.0, 9, Color(0.28, 0.30, 0.34))
 	return bg
 
 
 func _make_classroom_overlay(parent: Control) -> ColorRect:
-	var bg := _make_overlay(parent, Color(0.97, 0.98, 0.97))
-	_overlay_label(bg, "Google Classroom", 12, 6, 260, 24, 15, Color(0.15, 0.4, 0.25))
-	_overlay_label(bg, "Лабораторная 3 · готовое решение", 12, 36, 440, 20, 12, Color(0.15, 0.15, 0.15))
-	_overlay_label(bg, "Вариант 12 · 100%", 12, 58, 440, 18, 10, Color(0.45, 0.45, 0.45))
-	var code_bg := ColorRect.new()
-	code_bg.color = Color(0.12, 0.12, 0.12)
-	code_bg.position = Vector2(12, 84)
-	code_bg.size = Vector2(440, 130)
-	code_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_child(code_bg)
-	_overlay_label(code_bg, "using System;\n\nclass Program {\n    static void Main() {\n        int n = int.Parse(Console.ReadLine());\n        Console.WriteLine(Fact(n));\n    }\n}", 10, 8, 420, 120, 10, Color(0.8, 0.85, 0.8))
+	# Google Класс ученика в том же интерфейсе браузера, что и GoogleWindow у преподавателя
+	var bg := _make_overlay(parent, Color(0.99, 0.995, 1.0))
+
+	# Верхняя панель браузера и URL
+	_overlay_panel(bg, 0.0, 0.0, 480.0, 24.0, Color(0.16, 0.18, 0.22))
+	_overlay_panel(bg, 12.0, 4.0, 424.0, 16.0, Color(0.11, 0.125, 0.155), Color.TRANSPARENT, 8)
+	_overlay_label(bg, "https://classroom.google.com  |  ЛР № 23 ( шаблоны ) - Класс", 22.0, 4.0, 405.0, 16.0, 8, Color(0.86, 0.90, 0.96))
+	_overlay_label(bg, "×", 456.0, 3.0, 16.0, 18.0, 12, Color(0.88, 0.90, 0.94))
+
+	# Шапка Google Класс
+	_overlay_panel(bg, 0.0, 24.0, 480.0, 28.0, Color(0.98, 0.985, 0.99), Color(0.86, 0.88, 0.90))
+	_overlay_panel(bg, 12.0, 30.0, 16.0, 16.0, Color(0.12, 0.56, 0.32), Color.TRANSPARENT, 3)
+	_overlay_label(bg, "Класс  >  ТРПО ПО-2409", 34.0, 29.0, 260.0, 18.0, 11, Color(0.22, 0.25, 0.28))
+
+	# Левое мини-меню
+	_overlay_label(bg, "Главная\nКалендарь\nКурсы", 10.0, 62.0, 68.0, 64.0, 9, Color(0.38, 0.40, 0.44))
+	_overlay_label(bg, "Задания", 10.0, 118.0, 68.0, 16.0, 9, Color(0.11, 0.42, 0.85))
+
+	# Центральная карточка ЛР № 23 и готовый код
+	_overlay_label(bg, "ЛР № 23 ( шаблоны )", 82.0, 60.0, 240.0, 22.0, 14, Color(0.15, 0.17, 0.20))
+	_overlay_label(bg, "Преподаватель · 100 баллов", 82.0, 82.0, 220.0, 14.0, 8, Color(0.42, 0.45, 0.50))
+	_overlay_panel(bg, 82.0, 99.0, 236.0, 28.0, Color(0.98, 0.99, 1.0), Color(0.82, 0.85, 0.89), 5)
+	_overlay_label(bg, "лр 23 порожд структ паттерны.docx", 88.0, 105.0, 224.0, 16.0, 8, Color(0.15, 0.18, 0.22))
+
+	_overlay_panel(bg, 82.0, 134.0, 236.0, 122.0, Color(0.11, 0.12, 0.14), Color(0.22, 0.26, 0.30), 6)
+	_overlay_label(bg, "using System;\nclass Program {\n    static void Main() {\n        int n = int.Parse(Console.ReadLine());\n        Console.WriteLine(Fact(n));\n    }\n}", 90.0, 140.0, 220.0, 110.0, 9, Color(0.76, 0.90, 0.82))
+
+	# Правая карточка "Мои задания" как на референсе Classroom
+	_overlay_panel(bg, 330.0, 60.0, 138.0, 120.0, Color.WHITE, Color(0.84, 0.86, 0.89), 8)
+	_overlay_label(bg, "Мои задания", 340.0, 68.0, 80.0, 16.0, 10, Color(0.16, 0.18, 0.22))
+	_overlay_label(bg, "Сдано", 422.0, 69.0, 38.0, 14.0, 8, Color(0.12, 0.58, 0.28))
+	_overlay_panel(bg, 340.0, 90.0, 118.0, 32.0, Color(0.97, 0.98, 1.0), Color(0.84, 0.86, 0.90), 5)
+	_overlay_label(bg, "ЛР23_ТРПО.docx\nMicrosoft Word", 346.0, 94.0, 108.0, 26.0, 8, Color(0.20, 0.24, 0.28))
+	_overlay_panel(bg, 340.0, 134.0, 118.0, 24.0, Color(0.95, 0.96, 0.98), Color(0.78, 0.82, 0.86), 10)
+	_overlay_label(bg, "Отменить отправку", 342.0, 138.0, 114.0, 16.0, 8, Color(0.16, 0.38, 0.72)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return bg
 
 

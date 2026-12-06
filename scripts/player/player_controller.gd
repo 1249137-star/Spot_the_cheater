@@ -12,7 +12,8 @@ extends CharacterBody3D
 @export var jump_velocity: float = 2.8
 @export var sit_distance: float = 1.0
 @export var stand_step: float = 0.8
-@export var cctv_distance: float = 3.0
+@export var cctv_distance: float = 1.9
+@export var interact_distance: float = 2.2
 
 @onready var camera: Camera3D = $Camera3D
 @onready var ray: RayCast3D = $Camera3D/RayCast3D
@@ -21,6 +22,9 @@ var _is_seated: bool = false
 var _seat_yaw: float = 0.0
 var _seat_pitch: float = 0.0
 var _saved_camera_position: Vector3 = Vector3.ZERO
+var _saved_player_position: Vector3 = Vector3.ZERO
+var _saved_player_rotation_y: float = 0.0
+var _has_saved_stand_pose: bool = false
 var _controls_enabled: bool = true
 
 
@@ -83,28 +87,27 @@ func _try_interact() -> void:
 	if ray.is_colliding():
 		var aimed := ray.get_collider()
 		if aimed != null and aimed.is_in_group("phone_box") and aimed.has_method("interact"):
-			aimed.interact()
+			if _flat_distance_to(aimed) <= interact_distance:
+				aimed.interact()
+			else:
+				_toast_warn("Подойдите ближе к коробке для телефонов")
 			return
 		var sleep_place := get_aimed_student_id()
 		if not sleep_place.is_empty():
-			var session := get_tree().get_first_node_in_group("game_session")
-			if session != null and session.has_method("wake_sleeping_student"):
-				if bool(session.wake_sleeping_student(sleep_place)):
-					return
-
-	if _is_seated:
-		_stand()
-		return
+			if _flat_distance_to(aimed) <= 2.5:
+				var session := get_tree().get_first_node_in_group("game_session")
+				if session != null and session.has_method("wake_sleeping_student"):
+					if bool(session.wake_sleeping_student(sleep_place)):
+						return
+			else:
+				_toast_warn("Подойдите ближе к парте, чтобы разбудить ученика")
+				return
 
 	if not ray.is_colliding():
 		return
 
 	var target := ray.get_collider()
 	if target == null:
-		return
-
-	if target.is_in_group("teacher_seat"):
-		_try_sit(target)
 		return
 
 	print("[E] ", target.name)
@@ -125,21 +128,80 @@ func get_aimed_student_id() -> String:
 	return str(target.get_meta("student_id"))
 
 
-func _try_sit(target: Node) -> void:
-	var flat_distance := Vector2(
-		global_position.x - target.global_position.x,
-		global_position.z - target.global_position.z
-	).length()
+func _flat_distance_to(target: Object) -> float:
+	if target is Node3D:
+		var t3d := target as Node3D
+		return Vector2(
+			global_position.x - t3d.global_position.x,
+			global_position.z - t3d.global_position.z
+		).length()
+	return 999.0
 
-	if flat_distance > sit_distance:
-		print("[Стул] Слишком далеко: %.2f м" % flat_distance)
+
+func _toast_warn(text: String) -> void:
+	var fb := get_tree().get_first_node_in_group("action_feedback")
+	if fb != null and fb.has_method("show_toast"):
+		fb.show_toast(text, "warn", 2.4)
+
+
+func _is_near_teacher_pc() -> bool:
+	if _is_seated:
+		return true
+	var monitor := get_tree().get_first_node_in_group("cctv_monitor")
+	if monitor == null:
+		return false
+	return _flat_distance_to(monitor) <= cctv_distance
+
+
+func sit_at_desk() -> void:
+	## Автоматически сажает преподавателя за учительский стол при открытии ПК.
+	if _is_seated:
 		return
-
-	var sit_point := target.get_node_or_null("SitPoint") as Marker3D
-	if sit_point == null:
+	var seat := get_tree().get_first_node_in_group("teacher_seat") as Node3D
+	if seat == null:
 		return
+	var sit_point := seat.get_node_or_null("SitPoint") as Marker3D
+	var target_pos: Vector3 = sit_point.global_position if sit_point != null else (seat.global_position + Vector3(0.0, 1.0, 0.0))
 
-	_sit(sit_point.global_position)
+	_saved_camera_position = camera.position
+	_saved_player_position = global_position
+	_saved_player_rotation_y = rotation.y
+	_has_saved_stand_pose = true
+
+	_is_seated = true
+	velocity = Vector3.ZERO
+	rotation = Vector3.ZERO
+	_seat_yaw = 0.0
+	_seat_pitch = 0.0
+
+	camera.global_position = target_pos
+	camera.rotation = Vector3.ZERO
+	print("[Стул] Автопосадка за ПК")
+
+
+func stand_from_desk() -> void:
+	## Автоматически поднимает преподавателя из-за стола при закрытии ПК.
+	if not _is_seated:
+		return
+	if _has_saved_stand_pose:
+		global_position = _saved_player_position
+		rotation = Vector3(0.0, _saved_player_rotation_y, 0.0)
+	else:
+		var yaw := _seat_yaw
+		var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var step := 0.0
+		for distance in [stand_step, stand_step * 0.75, stand_step * 0.5, stand_step * 0.25]:
+			if not test_move(global_transform, forward * distance):
+				step = distance
+				break
+		global_position += forward * step
+		rotation = Vector3(0.0, yaw, 0.0)
+
+	camera.position = _saved_camera_position
+	camera.rotation = Vector3.ZERO
+	_is_seated = false
+	_has_saved_stand_pose = false
+	print("[Стул] Автовставание из-за ПК")
 
 
 func _toggle_cctv() -> void:
@@ -151,17 +213,8 @@ func _toggle_cctv() -> void:
 		overlay.close()
 		return
 
-	var monitor := get_tree().get_first_node_in_group("cctv_monitor")
-	if monitor == null:
-		return
-
-	var flat_distance := Vector2(
-		global_position.x - monitor.global_position.x,
-		global_position.z - monitor.global_position.z
-	).length()
-
-	if flat_distance > cctv_distance:
-		print("[ПК] Слишком далеко: %.2f м" % flat_distance)
+	if not _is_near_teacher_pc():
+		_toast_warn("Подойдите ближе к столу преподавателя, чтобы открыть ПК")
 		return
 
 	overlay.open()
@@ -174,20 +227,20 @@ func _on_right_click() -> void:
 		var target := ray.get_collider()
 		if target != null:
 			if target.is_in_group("phone_box") and target.has_method("interact"):
-				target.interact()
+				if _flat_distance_to(target) <= interact_distance:
+					target.interact()
+				else:
+					_toast_warn("Подойдите ближе к коробке для телефонов")
 				return
 			if target.is_in_group("cctv_monitor"):
 				_open_cctv()
 				return
-			if not _is_seated and target.is_in_group("teacher_seat"):
-				_try_sit(target)
-				return
-
-	if _is_seated:
-		_stand()
 
 
 func _open_cctv() -> void:
+	if not _is_near_teacher_pc():
+		_toast_warn("Подойдите ближе к столу преподавателя, чтобы открыть ПК")
+		return
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
 	if overlay != null and overlay.has_method("open"):
 		overlay.open()
@@ -198,35 +251,3 @@ func set_controls_enabled(value: bool) -> void:
 	if not value:
 		velocity = Vector3.ZERO
 	print("[Игрок] управление %s" % ("включено" if value else "выключено"))
-
-
-func _sit(seat_position: Vector3) -> void:
-	_saved_camera_position = camera.position
-
-	_is_seated = true
-	velocity = Vector3.ZERO
-	rotation = Vector3.ZERO
-	_seat_yaw = 0.0
-	_seat_pitch = 0.0
-
-	camera.global_position = seat_position
-	camera.rotation = Vector3.ZERO
-	print("[Стул] Сел")
-
-
-func _stand() -> void:
-	var yaw := _seat_yaw
-	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
-	var step := 0.0
-
-	for distance in [stand_step, stand_step * 0.75, stand_step * 0.5, stand_step * 0.25]:
-		if not test_move(global_transform, forward * distance):
-			step = distance
-			break
-
-	global_position += forward * step
-	rotation = Vector3(0.0, yaw, 0.0)
-	camera.position = _saved_camera_position
-	camera.rotation = Vector3.ZERO
-	_is_seated = false
-	print("[Стул] Встал, шаг %.2f м" % step)

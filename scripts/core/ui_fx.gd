@@ -125,6 +125,7 @@ func fade_to_scene(scene_path: String) -> void:
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var tw_out := create_tween()
+	tw_out.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw_out.tween_property(_fade_rect, "color:a", 1.0, 0.35)
 	await tw_out.finished
 
@@ -132,6 +133,7 @@ func fade_to_scene(scene_path: String) -> void:
 	get_tree().change_scene_to_file(scene_path)
 
 	var tw_in := create_tween()
+	tw_in.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw_in.tween_property(_fade_rect, "color:a", 0.0, 0.4)
 	await tw_in.finished
 
