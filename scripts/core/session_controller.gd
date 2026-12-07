@@ -34,7 +34,7 @@ var balance: Dictionary = {}
 var time_left: float = 600.0
 var resolving_left: float = 0.0
 var successful_cheats: int = 0
-var trust: int = 70
+var trust: int = 7
 var culprit_place: String = ""
 var culprit_method: String = ""
 
@@ -61,7 +61,7 @@ func reset_session(new_seed: int = -1) -> void:
 	successful_cheats = 0
 	culprit_place = ""
 	culprit_method = ""
-	trust = int(balance.get("trust_start", 70))
+	trust = int(balance.get("trust_start", 7))
 	_emit_accum = 0.0
 
 
@@ -165,15 +165,25 @@ func register_cheat_submit(place: String = "", method: String = "", delay_second
 
 
 func change_trust(delta: int) -> int:
-	var min_val := int(balance.get("trust_min", 0))
-	var max_val := int(balance.get("trust_max", 100))
+	var min_val := int(balance.get("trust_min", 1))
+	var max_val := int(balance.get("trust_max", 10))
 	trust = clampi(trust + delta, min_val, max_val)
 	return trust
 
 
 func build_result() -> Dictionary:
+	var is_win: bool = successful_cheats == 0 and trust > 5
+	var lose_reason: String = ""
+	if not is_win:
+		if successful_cheats > 0:
+			lose_reason = "cheat"
+		elif trust <= 1:
+			lose_reason = "low_trust"
+		else:
+			lose_reason = "low_trust_end"
 	return {
-		"win": successful_cheats == 0,
+		"win": is_win,
+		"lose_reason": lose_reason,
 		"successful_cheats": successful_cheats,
 		"culprit_place": culprit_place,
 		"culprit_method": culprit_method,
