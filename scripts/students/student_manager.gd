@@ -20,6 +20,9 @@ var _grace_period: float = 15.0
 var _max_concurrent_cheaters: int = 2
 var _sleep_cooldown: float = 0.0
 var _post_busy_grace: float = 0.0
+var social_cheating_enabled: bool = false
+var _whisper_cooldown: float = 24.0
+var _whisper_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -36,6 +39,11 @@ func setup(custom_rng_service = null) -> void:
 	_elapsed = 0.0
 	_sleep_cooldown = 0.0
 	_post_busy_grace = 0.0
+	_whisper_cooldown = 24.0
+	if rng_service != null:
+		_whisper_rng = rng_service.stream("social_whisper")
+	else:
+		_whisper_rng.seed = 31337
 	_grace_period = float(balance_cfg.get("grace_period_seconds", 15.0))
 	_max_concurrent_cheaters = int(balance_cfg.get("max_concurrent_cheaters", 2))
 	students.clear()
@@ -113,6 +121,12 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 		if int(student.state) == StudentStateScript.State.SLEEP:
 			active_sleepers += 1
 
+	var trust_val: int = 7
+	if is_inside_tree():
+		var sess := get_tree().get_first_node_in_group("game_session")
+		if sess != null and sess.controller != null:
+			trust_val = int(sess.controller.trust)
+
 	for student in students:
 		var blocked: bool = tutorial_mode or (_elapsed <= _grace_period) or (active_cheaters >= _max_concurrent_cheaters) or busy_pause
 		var sleep_blocked: bool = tutorial_mode or (_elapsed <= _grace_period) or (_sleep_cooldown > 0.0) or (active_sleepers >= 1) or busy_pause
@@ -122,12 +136,68 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 		s_ctx["cheat_blocked"] = blocked
 		s_ctx["sleep_blocked"] = sleep_blocked
 		s_ctx["teacher_busy_ui"] = teacher_busy_ui
+		s_ctx["trust"] = trust_val
+		s_ctx["checkpoint_risk_bonus"] = int(context.get("checkpoint_risk_bonus", 0))
 		student.tick(delta, s_ctx)
 		if not was_cheating and student.is_cheating():
 			active_cheaters += 1
 		if not was_sleeping and int(student.state) == StudentStateScript.State.SLEEP:
 			active_sleepers += 1
 			_sleep_cooldown = 35.0
+
+	if social_cheating_enabled and not tutorial_mode and not busy_pause and _elapsed > _grace_period:
+		_whisper_cooldown -= delta
+		if _whisper_cooldown <= 0.0:
+			var whispered := false
+			for donor in students:
+				if donor == null or int(donor.state) != StudentStateScript.State.WORK or int(donor.sociability) < 4:
+					continue
+				for nb_place in get_neighbor_places(str(donor.place)):
+					var nb = by_place(nb_place)
+					if nb != null and float(donor.lab_progress) > float(nb.lab_progress) + 8.0:
+						if trigger_social_whisper(donor, nb):
+							whispered = true
+							break
+				if whispered:
+					break
+			_whisper_cooldown = 28.0 if whispered else 8.0
+
+
+func get_neighbor_places(place: String) -> Array[String]:
+	var result: Array[String] = []
+	if place.length() < 2:
+		return result
+	var row_char: String = place.substr(0, 1)
+	var num: int = int(place.substr(1))
+	if num <= 0:
+		return result
+	for d in [-1, 1]:
+		var cand: String = row_char + str(num + int(d))
+		if by_place(cand) != null:
+			result.append(cand)
+	return result
+
+
+func trigger_social_whisper(donor, receiver) -> bool:
+	if donor == null or receiver == null or donor == receiver:
+		return false
+	if int(donor.state) != StudentStateScript.State.WORK or int(receiver.state) != StudentStateScript.State.WORK:
+		return false
+	if donor.is_done() or receiver.is_done():
+		return false
+	if bool(donor.pc_broken) or bool(receiver.pc_broken):
+		return false
+
+	donor.whisper_partner = str(receiver.place)
+	receiver.whisper_partner = str(donor.place)
+	donor.whisper_timer = 8.0
+	receiver.whisper_timer = 8.0
+
+	var room_left: float = maxf(float(receiver.lab_target) - float(receiver.lab_progress), 0.0)
+	var add_amt: float = minf(4.0, room_left)
+	receiver.lab_progress = float(receiver.lab_progress) + add_amt
+	receiver.copied = clampf(float(receiver.copied) + add_amt, 0.0, float(receiver.lab_progress))
+	return true
 
 
 func by_place(place: String):
@@ -193,7 +263,8 @@ func _student_context(student, teacher_info: Dictionary, time_left: float) -> Di
 			distance = origin.distance_to(target)
 			if not teacher_info["at_pc"] and distance < 12.0 and distance > 0.01:
 				var direction := (target - origin).normalized()
-				looking = teacher_info["forward"].dot(direction) > cos(deg_to_rad(50.0))
+				if teacher_info["forward"].dot(direction) > cos(deg_to_rad(55.0)):
+					looking = _has_line_of_sight(origin, target, str(student.place))
 
 	return {
 		"teacher_at_pc": teacher_info["at_pc"],
@@ -201,3 +272,37 @@ func _student_context(student, teacher_info: Dictionary, time_left: float) -> Di
 		"teacher_looking": looking,
 		"time_left": time_left,
 	}
+
+
+func _has_line_of_sight(origin: Vector3, target: Vector3, target_place: String) -> bool:
+	if not is_inside_tree() or teacher == null:
+		return true
+	var world: World3D = teacher.get_world_3d()
+	if world == null:
+		return true
+	var space_state: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space_state == null:
+		return true
+
+	var ray_target: Vector3 = target + Vector3(0.0, 0.35, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, ray_target)
+	query.collide_with_areas = false
+	if teacher is CollisionObject3D:
+		query.exclude = [(teacher as CollisionObject3D).get_rid()]
+
+	var hit: Dictionary = space_state.intersect_ray(query)
+	if hit.is_empty():
+		return true
+
+	var hit_pos: Vector3 = hit.get("position", ray_target)
+	if hit_pos.distance_to(ray_target) <= 0.85 or hit_pos.distance_to(target) <= 0.85:
+		return true
+
+	var col = hit.get("collider")
+	if col != null:
+		if col.has_meta("student_id") and str(col.get_meta("student_id")) == target_place:
+			return true
+		if not target_place.is_empty() and target_place in str(col.name):
+			return true
+
+	return false

@@ -88,6 +88,12 @@ var sleep_enabled: bool = false
 var slept_in_class: bool = false
 var lab_has_mismatch: bool = false
 var fake_phone_caught: bool = false
+var quirk: String = ""
+var temp_risk_bonus: int = 0
+var temp_risk_timer: float = 0.0
+var wifi_blocked: bool = false
+var whisper_partner: String = ""
+var whisper_timer: float = 0.0
 
 var _decision_timer: float = 1.0
 var _seen_time: float = 0.0
@@ -109,6 +115,7 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, cust
 	sociability = int(data.get("sociability", 1))
 	methods = (data.get("methods", []) as Array).duplicate()
 	has_second_phone = int(data.get("phones_hidden", 0)) > 0
+	quirk = str(data.get("quirk", ""))
 	_balance = custom_balance if not custom_balance.is_empty() else ConfigLoaderScript.load_balance()
 	_methods_cfg = custom_methods if not custom_methods.is_empty() else ConfigLoaderScript.load_methods()
 	if custom_rng != null:
@@ -120,6 +127,14 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, cust
 
 func tick(delta: float, context: Dictionary = {}) -> void:
 	risk_cooldown = maxf(0.0, risk_cooldown - delta)
+	if temp_risk_timer > 0.0:
+		temp_risk_timer = maxf(0.0, temp_risk_timer - delta)
+		if temp_risk_timer <= 0.0:
+			temp_risk_bonus = 0
+	if whisper_timer > 0.0:
+		whisper_timer = maxf(0.0, whisper_timer - delta)
+		if whisper_timer <= 0.0:
+			whisper_partner = ""
 	_update_observation(delta, context)
 
 	var cheat_delta: float = delta * (0.35 if bool(context.get("teacher_busy_ui", false)) else 1.0)
@@ -317,11 +332,17 @@ func _consider_cheating(context: Dictionary) -> void:
 	var need := clampf(1.0 - lab_progress / target, 0.0, 1.0) * urgency
 	var opportunity := 0.8 if teacher_at_pc else (0.6 if distance > 6.0 else 0.1)
 	var detection := 1.0 if looking else (0.5 if distance < 3.0 else 0.0)
-	var threshold := 1.15 + float(diligence - 3) * 0.1 - float(risk - 3) * 0.05
+	var eff_risk: int = clampi(risk + temp_risk_bonus + int(context.get("checkpoint_risk_bonus", 0)), 1, 5)
+	var threshold := 1.15 + float(diligence - 3) * 0.1 - float(eff_risk - 3) * 0.05
+	var trust_val: int = int(context.get("trust", 7))
+	if trust_val <= 5:
+		threshold -= lerpf(0.0, 0.14, float(6 - trust_val) / 5.0)
+	elif trust_val >= 8:
+		threshold += lerpf(0.0, 0.08, float(trust_val - 8) / 2.0)
 
 	var score := (
 		1.2 * need
-		+ 0.6 * float(risk) / 5.0
+		+ 0.6 * float(eff_risk) / 5.0
 		+ 0.8 * opportunity
 		- 1.5 * detection
 		+ _rng.randf_range(-0.12, 0.12)
@@ -337,6 +358,8 @@ func _consider_cheating(context: Dictionary) -> void:
 				if not can_phone:
 					continue
 			else:
+				if wifi_blocked:
+					continue
 				pc_pool.append(m_str)
 			pool.append(m_str)
 		if not pool.is_empty():
@@ -383,7 +406,10 @@ func state_name() -> String:
 func honest_rate() -> float:
 	var base := float(_balance.get("honest_rate_base", 0.05))
 	var per_skill := float(_balance.get("honest_rate_per_skill", 0.04))
-	return base + float(skill) * per_skill
+	var rate: float = base + float(skill) * per_skill
+	if wifi_blocked:
+		rate *= 0.65
+	return rate
 
 
 func cheat_rate(method: String) -> float:
