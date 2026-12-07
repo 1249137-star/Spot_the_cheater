@@ -7,27 +7,32 @@ signal app_changed(app: String)
 
 const StudentRegistry = preload("res://scripts/students/student_registry.gd")
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
+const ConfigLoaderScript = preload("res://scripts/core/config_loader.gd")
+const SaveServiceScript = preload("res://scripts/core/save_service.gd")
+const ScoringServiceScript = preload("res://scripts/core/scoring_service.gd")
+const UiStyleScript = preload("res://scripts/ui/ui_style.gd")
+const FishingMinigameScript = preload("res://scripts/ui/fishing_minigame.gd")
 
 const APP_NONE := "none"
-const APPS: PackedStringArray = ["cctv", "excel", "gpt", "google"]
+const APPS: PackedStringArray = ["cctv", "excel", "gpt", "google", "telegram", "shop", "fishing"]
 const EXCEL_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Вариант", "Доска почета"]
 const BOARD_HEADERS: PackedStringArray = ["№", "Место", "Ученик", "Причина", "Детали"]
 
-const EX_GREEN := Color(0.129, 0.451, 0.275)
-const EX_RIBBON := Color(0.953, 0.949, 0.945)
-const EX_WHITE := Color(1.0, 1.0, 1.0)
-const EX_GRID := Color(0.83, 0.83, 0.83)
-const EX_HEAD_BG := Color(0.92, 0.93, 0.94)
+const EX_GREEN := Color("#107c41")
+const EX_RIBBON := Color("#f5f5f5")
+const EX_WHITE := Color("#ffffff")
+const EX_GRID := Color("#e0e0e0")
+const EX_HEAD_BG := Color("#fafafa")
 const EX_SEL_BG := Color(0.85, 0.94, 0.88)
-const EX_BLACK := Color(0.12, 0.12, 0.12)
+const EX_BLACK := Color("#242424")
 const EX_ALERT := Color(0.78, 0.12, 0.12)
 const EX_OK := Color(0.08, 0.48, 0.2)
 
-const GPT_SIDEBAR := Color(0.09, 0.09, 0.09)
-const GPT_MAIN := Color(0.129, 0.129, 0.129)
-const GPT_INPUT := Color(0.184, 0.184, 0.184)
-const GPT_BORDER := Color(0.26, 0.26, 0.26)
-const GPT_TEXT := Color(0.92, 0.92, 0.92)
+const GPT_SIDEBAR := Color("#171717")
+const GPT_MAIN := Color("#212121")
+const GPT_INPUT := Color("#2f2f2f")
+const GPT_BORDER := Color("#3f3f46")
+const GPT_TEXT := Color("#ececec")
 
 var windows: Dictionary = {}
 var tabs: Dictionary = {}
@@ -56,6 +61,7 @@ var _excel_grid: GridContainer = null
 var _excel_formula_lbl: Label = null
 var _excel_info_lbl: Label = null
 var _extra_btn: Button = null
+var _level_btn: OptionButton = null
 var _preset_btn: OptionButton = null
 var _shuffle_btn: Button = null
 var _start_lesson_btn: Button = null
@@ -82,6 +88,21 @@ var _photo_viewer: PanelContainer = null
 var _photo_viewer_tex: TextureRect = null
 var _photo_viewer_cap: Label = null
 
+var _icons_col2: VBoxContainer = null
+var _telegram_win: Panel = null
+var _shop_win: Panel = null
+var _fishing_win: Panel = null
+var _fishing_game: FishingMinigame = null
+var _tg_feed_box: VBoxContainer = null
+var _tg_scroll: ScrollContainer = null
+var _tg_reply_input: LineEdit = null
+var _tg_badge: PanelContainer = null
+var _tg_badge_lbl: Label = null
+var _shop_status_lbl: Label = null
+var _shop_diffs_lbl: Label = null
+var _shop_cards: Dictionary = {}
+var _start_fishing_btn: Button = null
+
 var _start_panel: Panel = null
 var _start_menu: Panel = null
 
@@ -90,29 +111,42 @@ func _ready() -> void:
 	add_to_group("pc_desktop")
 	_google_icon_tex = _make_google_icon_tex()
 	_create_google_desktop_nodes()
+	_create_extra_desktop_nodes()
 	windows = {
 		"cctv": $CCTVWindow,
 		"excel": $ExcelWindow,
 		"gpt": $GptWindow,
 		"google": _google_win,
+		"telegram": _telegram_win,
+		"shop": _shop_win,
+		"fishing": _fishing_win,
 	}
 	tabs = {
 		"cctv": $Taskbar/Apps/AppCCTV,
 		"excel": $Taskbar/Apps/AppExcel,
 		"gpt": $Taskbar/Apps/AppGPT,
 		"google": $Taskbar/Apps/AppGoogle,
+		"telegram": $Taskbar/Apps/AppTelegram,
+		"shop": $Taskbar/Apps/AppShop,
+		"fishing": $Taskbar/Apps/AppFishing,
 	}
 	active_bars = {
 		"cctv": $Taskbar/Apps/AppCCTV/Active,
 		"excel": $Taskbar/Apps/AppExcel/Active,
 		"gpt": $Taskbar/Apps/AppGPT/Active,
 		"google": $Taskbar/Apps/AppGoogle/Active,
+		"telegram": $Taskbar/Apps/AppTelegram/Active,
+		"shop": $Taskbar/Apps/AppShop/Active,
+		"fishing": $Taskbar/Apps/AppFishing/Active,
 	}
 	icons = {
 		"cctv": $Icons/ShortcutCCTV/Icon,
 		"excel": $Icons/ShortcutExcel/Icon,
 		"gpt": $Icons/ShortcutGPT/Icon,
 		"google": $Icons/ShortcutGoogle/Icon,
+		"telegram": _icons_col2.get_node("ShortcutTelegram/Icon"),
+		"shop": _icons_col2.get_node("ShortcutShop/Icon"),
+		"fishing": _icons_col2.get_node("ShortcutFishing/Icon"),
 	}
 
 	_start_panel = $Taskbar/Start
@@ -123,6 +157,10 @@ func _ready() -> void:
 	_setup_excel_ui()
 	_setup_gpt_ui()
 	_setup_google_ui()
+	_setup_telegram_ui()
+	_setup_shop_ui()
+	_setup_fishing_ui()
+	_refresh_desktop_unlocks()
 	_connect_clicks()
 	apply_app(APP_NONE)
 	_update_clock()
@@ -139,6 +177,11 @@ func _ready() -> void:
 			bus.evidence_added.connect(_on_bus_evidence_added)
 		if bus.has_signal("sanction_applied"):
 			bus.sanction_applied.connect(func(_p: String, _k: String, _ok: bool, _r: String) -> void: refresh_excel_state())
+		if bus.has_signal("setting_changed"):
+			bus.setting_changed.connect(func(k: String, _v: Variant) -> void:
+				if k == "new_year_mode":
+					_refresh_wallpaper()
+			)
 
 	if UiFx != null:
 		UiFx.bind_controls(self)
@@ -150,7 +193,39 @@ func _ready() -> void:
 	add_child(timer)
 
 
+func _process(_delta: float) -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var session := tree.get_first_node_in_group("game_session")
+	if session == null:
+		return
+	var sm = session.get("student_manager")
+	var is_tut: bool = sm != null and bool(sm.get("tutorial_mode"))
+	var has_veyon: bool = true
+	if not is_tut and session.has_method("has_veyon_access"):
+		has_veyon = bool(session.has_veyon_access())
+	_update_veyon_ui_status(not has_veyon)
+
+
+func _update_veyon_ui_status(locked_upgrade: bool = false) -> void:
+	var title_lbl := get_node_or_null("CCTVWindow/Title") as Label
+	if title_lbl != null:
+		if locked_upgrade:
+			title_lbl.text = "Veyon Master · Нужна победа на «Обычно»"
+		else:
+			title_lbl.text = "Veyon Master · Все экраны 5x3 (безлимит)"
+	var feed := get_node_or_null("CCTVWindow/Feed")
+	if feed != null:
+		if feed.has_method("set_locked_status"):
+			feed.set_locked_status(locked_upgrade)
+		if feed.has_method("set_cooldown_status"):
+			feed.set_cooldown_status(false, 0.0)
+
+
 func apply_app(app: String) -> void:
+	if app == "fishing" and not ScoringServiceScript.has_upgrade(SaveServiceScript.load_data(), "fishing_game"):
+		app = APP_NONE
 	if app in APPS:
 		active_app = app
 	else:
@@ -167,39 +242,60 @@ func apply_app(app: String) -> void:
 		refresh_excel_state()
 	elif active_app == "google":
 		_refresh_google_state()
+	elif active_app == "telegram":
+		_refresh_telegram_ui(true)
+	elif active_app == "shop":
+		_refresh_shop_ui()
+	elif active_app == "fishing" and _fishing_game != null:
+		_fishing_game.reset_view()
 
 
 # --- РАБОЧИЙ СТОЛ И ПАНЕЛЬ ЗАДАЧ WINDOWS 10 ---
 
-func _style_windows10_desktop() -> void:
-	$TopBar.visible = false
-
+func _refresh_wallpaper() -> void:
+	# Классические обои с ковром для учительского ПК
 	var wp_tex := load("res://assets/ui/carpet_wallpaper.jpg") as Texture2D
+	if wp_tex == null:
+		wp_tex = load("res://assets/ui/wallpaper_win11.png") as Texture2D
 	if wp_tex != null:
 		$Wallpaper.texture = wp_tex
 
-	# Ровный столбик иконок слева на заметных полупрозрачных плашках
-	$Icons.offset_left = 10.0
-	$Icons.offset_top = 12.0
-	$Icons.offset_right = 102.0
-	$Icons.offset_bottom = 426.0
-	$Icons.add_theme_constant_override("separation", 8)
 
-	_setup_desktop_shortcut($Icons/ShortcutCCTV, "Veyon", "res://assets/ui/veyon_icon.png")
-	_setup_desktop_shortcut($Icons/ShortcutExcel, "Excel", "res://assets/ui/excel_icon.png")
-	_setup_desktop_shortcut($Icons/ShortcutGPT, "ChatGPT", "res://assets/ui/gpt_icon.png")
-	_setup_desktop_shortcut($Icons/ShortcutGoogle, "Google", "", _google_icon_tex)
+func _style_windows10_desktop() -> void:
+	$TopBar.visible = false
+	_refresh_wallpaper()
+
+	# Ровный столбик иконок слева
+	$Icons.offset_left = 12.0
+	$Icons.offset_top = 14.0
+	$Icons.offset_right = 104.0
+	$Icons.offset_bottom = 426.0
+	$Icons.add_theme_constant_override("separation", 10)
+
+	_setup_desktop_shortcut($Icons/ShortcutCCTV, "Veyon", "res://assets/ui/icons/veyon.svg")
+	_setup_desktop_shortcut($Icons/ShortcutExcel, "Excel", "res://assets/ui/icons/excel.svg")
+	_setup_desktop_shortcut($Icons/ShortcutGPT, "ChatGPT", "res://assets/ui/icons/chatgpt.svg")
+	_setup_desktop_shortcut($Icons/ShortcutGoogle, "Google Класс", "res://assets/ui/icons/classroom.svg", _google_icon_tex)
+	_setup_desktop_shortcut(_icons_col2.get_node("ShortcutTelegram") as VBoxContainer, "Telegram", "res://assets/ui/icons/telegram.png")
+	_setup_desktop_shortcut(_icons_col2.get_node("ShortcutShop") as VBoxContainer, "Магазин", "res://assets/ui/icons/shop.png")
+	_setup_desktop_shortcut(_icons_col2.get_node("ShortcutFishing") as VBoxContainer, "Рыбалка 2D", "res://assets/ui/icons/fishing.png")
 	_shortcut_boxes = {
 		"cctv": $Icons/ShortcutCCTV,
 		"excel": $Icons/ShortcutExcel,
 		"gpt": $Icons/ShortcutGPT,
 		"google": $Icons/ShortcutGoogle,
+		"telegram": _icons_col2.get_node("ShortcutTelegram"),
+		"shop": _icons_col2.get_node("ShortcutShop"),
+		"fishing": _icons_col2.get_node("ShortcutFishing"),
 	}
 	_shortcut_names = {
 		"cctv": $Icons/ShortcutCCTV/Name,
 		"excel": $Icons/ShortcutExcel/Name,
 		"gpt": $Icons/ShortcutGPT/Name,
 		"google": $Icons/ShortcutGoogle/Name,
+		"telegram": _icons_col2.get_node("ShortcutTelegram/Name"),
+		"shop": _icons_col2.get_node("ShortcutShop/Name"),
+		"fishing": _icons_col2.get_node("ShortcutFishing/Name"),
 	}
 	$Wallpaper.mouse_filter = Control.MOUSE_FILTER_PASS
 	$Wallpaper.gui_input.connect(func(ev: InputEvent) -> void:
@@ -212,20 +308,22 @@ func _style_windows10_desktop() -> void:
 		win.offset_left = 10.0
 		win.offset_top = 8.0
 		win.offset_right = 790.0
-		win.offset_bottom = 434.0
+		win.offset_bottom = 428.0
 
-	# Чёрная панель задач строго в 1 строку (высота 40 px)
-	$Taskbar.offset_top = 440.0
+	# Панель задач Windows 11 (высота 44 px, полупрозрачный акрил + верхний блик 1 px)
+	$Taskbar.offset_top = 436.0
 	$Taskbar.offset_bottom = 480.0
 	var tb_style := StyleBoxFlat.new()
-	tb_style.bg_color = Color(0.04, 0.04, 0.05, 0.98)
+	tb_style.bg_color = Color(0.075, 0.088, 0.120, 0.90)
+	tb_style.border_color = Color(1.0, 1.0, 1.0, 0.14)
+	tb_style.border_width_top = 1
 	$Taskbar.add_theme_stylebox_override("panel", tb_style)
 	$Taskbar/Hint.visible = false
 
 	var tb_row := HBoxContainer.new()
 	tb_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tb_row.offset_left = 4.0
-	tb_row.offset_right = -8.0
+	tb_row.offset_left = 8.0
+	tb_row.offset_right = -10.0
 	tb_row.add_theme_constant_override("separation", 6)
 	$Taskbar.add_child(tb_row)
 
@@ -237,9 +335,26 @@ func _style_windows10_desktop() -> void:
 	start_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var st_style := StyleBoxFlat.new()
 	st_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	st_style.set_corner_radius_all(6)
 	start_node.add_theme_stylebox_override("panel", st_style)
-	start_grid.offset_left = 9.0
-	start_grid.offset_top = 9.0
+	start_grid.visible = false
+	var win11_tex := load("res://assets/ui/icons/win11.svg") as Texture2D
+	if win11_tex != null:
+		var win_ic := TextureRect.new()
+		win_ic.texture = win11_tex
+		win_ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		win_ic.offset_left = 7.0
+		win_ic.offset_top = 7.0
+		win_ic.offset_right = -7.0
+		win_ic.offset_bottom = -7.0
+		win_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		win_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		win_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		start_node.add_child(win_ic)
+	else:
+		start_grid.visible = true
+		start_grid.offset_left = 9.0
+		start_grid.offset_top = 9.0
 	tb_row.add_child(start_node)
 
 	var search_btn := Button.new()
@@ -251,18 +366,7 @@ func _style_windows10_desktop() -> void:
 	search_btn.expand_icon = true
 	search_btn.custom_minimum_size = Vector2(36, 34)
 	search_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	search_btn.focus_mode = Control.FOCUS_NONE
-	search_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var sr_norm := StyleBoxFlat.new()
-	sr_norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	sr_norm.set_content_margin_all(8)
-	var sr_hov := StyleBoxFlat.new()
-	sr_hov.bg_color = Color(1.0, 1.0, 1.0, 0.14)
-	sr_hov.set_corner_radius_all(3)
-	sr_hov.set_content_margin_all(8)
-	search_btn.add_theme_stylebox_override("normal", sr_norm)
-	search_btn.add_theme_stylebox_override("hover", sr_hov)
-	search_btn.add_theme_stylebox_override("pressed", sr_hov)
+	UiStyleScript.style_button(search_btn, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.1), Color.WHITE, 16, 8.0, 6.0, 0)
 	search_btn.pressed.connect(_on_search_icon_pressed)
 	tb_row.add_child(search_btn)
 
@@ -278,13 +382,18 @@ func _style_windows10_desktop() -> void:
 
 	$Taskbar.remove_child(apps_node)
 	apps_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	apps_node.add_theme_constant_override("separation", 4)
+	apps_node.add_theme_constant_override("separation", 6)
 	tb_row.add_child(apps_node)
 
-	_style_taskbar_tab(tab_cctv, lbl_cctv, "res://assets/ui/veyon_icon.png")
-	_style_taskbar_tab(tab_excel, lbl_excel, "res://assets/ui/excel_icon.png")
-	_style_taskbar_tab(tab_gpt, lbl_gpt, "res://assets/ui/gpt_icon.png")
-	_style_taskbar_tab(tab_google, lbl_google, "", _google_icon_tex)
+	_style_taskbar_tab(tab_cctv, lbl_cctv, "res://assets/ui/icons/veyon.svg")
+	_style_taskbar_tab(tab_excel, lbl_excel, "res://assets/ui/icons/excel.svg")
+	_style_taskbar_tab(tab_gpt, lbl_gpt, "res://assets/ui/icons/chatgpt.svg")
+	_style_taskbar_tab(tab_google, lbl_google, "res://assets/ui/icons/classroom.svg", _google_icon_tex)
+	_style_taskbar_tab(apps_node.get_node("AppTelegram") as Panel, apps_node.get_node("AppTelegram/Label") as Label, "res://assets/ui/icons/telegram.png")
+	_style_taskbar_tab(apps_node.get_node("AppShop") as Panel, apps_node.get_node("AppShop/Label") as Label, "res://assets/ui/icons/shop.png")
+	_style_taskbar_tab(apps_node.get_node("AppFishing") as Panel, apps_node.get_node("AppFishing/Label") as Label, "res://assets/ui/icons/fishing.png")
+	if _tg_badge != null:
+		_tg_badge.move_to_front()
 
 	# Распорка до правого трея
 	var spacer := Control.new()
@@ -292,15 +401,24 @@ func _style_windows10_desktop() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tb_row.add_child(spacer)
 
-	var net_lbl := Label.new()
-	net_lbl.text = "🖧"
-	net_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	net_lbl.add_theme_font_size_override("font_size", 13)
-	net_lbl.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	tb_row.add_child(net_lbl)
+	var net_tex := load("res://assets/ui/icons/tray_net.svg") as Texture2D
+	if net_tex != null:
+		var net_ic := TextureRect.new()
+		net_ic.texture = net_tex
+		net_ic.custom_minimum_size = Vector2(18, 18)
+		net_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		net_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		net_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tb_row.add_child(net_ic)
 
 	_sound_btn = Button.new()
-	_sound_btn.text = "🔊"
+	_sound_btn.text = ""
+	var snd_tex := load("res://assets/ui/icons/tray_sound.svg") as Texture2D
+	if snd_tex != null:
+		_sound_btn.icon = snd_tex
+		_sound_btn.expand_icon = true
+	else:
+		_sound_btn.text = "Зв"
 	_sound_btn.custom_minimum_size = Vector2(28, 30)
 	_sound_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_sound_btn.flat = true
@@ -382,29 +500,31 @@ func _apply_shortcut_visual(icon_panel: Panel, name_lbl: Label, selected: bool) 
 	if icon_panel != null:
 		var st := StyleBoxFlat.new()
 		if selected:
-			st.bg_color = Color(0.18, 0.48, 0.90, 0.56)
-			st.border_color = Color(0.50, 0.80, 1.0, 0.95)
-			st.set_border_width_all(2)
-		else:
-			st.bg_color = Color(0.05, 0.06, 0.09, 0.80)
-			st.border_color = Color(1.0, 1.0, 1.0, 0.28)
+			st.bg_color = Color(0.18, 0.54, 0.96, 0.45)
+			st.border_color = Color(0.55, 0.84, 1.0, 0.95)
 			st.set_border_width_all(1)
-		st.set_corner_radius_all(8)
+		else:
+			st.bg_color = Color(0.08, 0.11, 0.16, 0.42)
+			st.border_color = Color(1.0, 1.0, 1.0, 0.16)
+			st.set_border_width_all(1)
+		st.set_corner_radius_all(10)
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.25)
+		st.shadow_size = 6
 		icon_panel.add_theme_stylebox_override("panel", st)
 
 	if name_lbl != null:
 		var lbl_bg := StyleBoxFlat.new()
 		if selected:
-			lbl_bg.bg_color = Color(0.16, 0.46, 0.88, 0.92)
-			lbl_bg.border_color = Color(0.55, 0.84, 1.0, 0.95)
+			lbl_bg.bg_color = Color(0.09, 0.44, 0.88, 0.88)
+			lbl_bg.border_color = Color(0.55, 0.84, 1.0, 0.85)
+			lbl_bg.set_border_width_all(1)
 		else:
-			lbl_bg.bg_color = Color(0.03, 0.04, 0.07, 0.88)
-			lbl_bg.border_color = Color(1.0, 1.0, 1.0, 0.18)
-		lbl_bg.set_border_width_all(1)
-		lbl_bg.set_corner_radius_all(4)
+			lbl_bg.bg_color = Color(0.04, 0.06, 0.10, 0.50)
+			lbl_bg.set_border_width_all(0)
+		lbl_bg.set_corner_radius_all(5)
 		lbl_bg.content_margin_left = 6.0
 		lbl_bg.content_margin_right = 6.0
-		lbl_bg.content_margin_top = 2.0
+		lbl_bg.content_margin_top = 1.0
 		lbl_bg.content_margin_bottom = 2.0
 		name_lbl.add_theme_stylebox_override("normal", lbl_bg)
 
@@ -446,10 +566,13 @@ func _style_taskbar_tab(tab_panel: Panel, tab_lbl: Label, tex_path: String, dire
 func _on_sound_toggle() -> void:
 	_is_muted = not _is_muted
 	AudioServer.set_bus_mute(0, _is_muted)
-	if _is_muted:
-		_sound_btn.text = "🔇"
+	var ic_path: String = "res://assets/ui/icons/tray_sound_mute.svg" if _is_muted else "res://assets/ui/icons/tray_sound.svg"
+	var snd_tex := load(ic_path) as Texture2D
+	if snd_tex != null:
+		_sound_btn.icon = snd_tex
+		_sound_btn.text = ""
 	else:
-		_sound_btn.text = "🔊"
+		_sound_btn.text = "Выкл" if _is_muted else "Зв"
 
 
 func _on_search_icon_pressed() -> void:
@@ -461,23 +584,19 @@ func _on_search_icon_pressed() -> void:
 
 func _style_veyon_window() -> void:
 	var win: Panel = $CCTVWindow
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.94, 0.95, 0.97)
-	st.border_color = Color(0.28, 0.34, 0.42)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(6)
+	var st := UiStyleScript.make_panel(Color("#f6f8fa"), Color("#d0d7de"), 10, 1, 16, 0.0, 0.0)
 	win.add_theme_stylebox_override("panel", st)
 
-	$CCTVWindow/TitleBar.color = Color(0.20, 0.23, 0.28)
+	$CCTVWindow/TitleBar.color = Color("#1f242c")
 	$CCTVWindow/TitleBar.offset_right = 779.0
-	$CCTVWindow/Title.text = "Veyon Master"
+	$CCTVWindow/Title.text = "Veyon Master · Мониторинг класса"
 	$CCTVWindow/Title.add_theme_color_override("font_color", EX_WHITE)
 	$CCTVWindow/TitleHint.visible = false
 	_style_window_close_button($CCTVWindow/CloseButton)
 
 	var feed: Control = $CCTVWindow/Feed
 	feed.offset_left = 4.0
-	feed.offset_top = 34.0
+	feed.offset_top = 32.0
 	feed.offset_right = -4.0
 	feed.offset_bottom = -4.0
 
@@ -577,28 +696,25 @@ func _on_start_click(event: InputEvent) -> void:
 func _setup_start_menu() -> void:
 	_start_menu = Panel.new()
 	_start_menu.visible = false
-	_start_menu.offset_left = 4.0
-	_start_menu.offset_top = 196.0
-	_start_menu.offset_right = 376.0
-	_start_menu.offset_bottom = 438.0
+	_start_menu.offset_left = 8.0
+	_start_menu.offset_top = 136.0
+	_start_menu.offset_right = 396.0
+	_start_menu.offset_bottom = 428.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.11, 0.12, 0.14, 0.98)
-	style.border_color = Color(0.24, 0.28, 0.34)
-	style.set_border_width_all(1)
+	var style := UiStyleScript.make_panel(Color(0.11, 0.13, 0.17, 0.96), Color(1.0, 1.0, 1.0, 0.16), 12, 1, 18, 0.0, 0.0)
 	_start_menu.add_theme_stylebox_override("panel", style)
 	add_child(_start_menu)
 
 	var left_col := VBoxContainer.new()
-	left_col.offset_left = 10.0
+	left_col.offset_left = 12.0
 	left_col.offset_top = 10.0
-	left_col.offset_right = 185.0
-	left_col.offset_bottom = 232.0
-	left_col.add_theme_constant_override("separation", 6)
+	left_col.offset_right = 194.0
+	left_col.offset_bottom = 282.0
+	left_col.add_theme_constant_override("separation", 3)
 	_start_menu.add_child(left_col)
 
 	_start_search = LineEdit.new()
-	_start_search.placeholder_text = "Поиск программ..."
+	_start_search.placeholder_text = "Поиск приложений..."
 	_start_search.text_changed.connect(_on_start_search_changed)
 	left_col.add_child(_start_search)
 
@@ -607,51 +723,56 @@ func _setup_start_menu() -> void:
 		["Microsoft Excel", "excel"],
 		["ChatGPT", "gpt"],
 		["Google Класс", "google"],
+		["Telegram", "telegram"],
+		["Магазин бонусов", "shop"],
+		["Рыбалка 2D", "fishing"],
 		["Свернуть все окна", APP_NONE],
 	]
 	for item in items:
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		UiStyleScript.style_button(btn, Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.14), Color(0.0, 0.47, 0.83, 0.4), Color(1, 1, 1, 0.08), Color(0.95, 0.96, 0.98), 6, 10.0, 5.0, 0)
 		btn.pressed.connect(_on_start_item_pressed.bind(item[1]))
 		left_col.add_child(btn)
 		_start_list_btns.append(btn)
+		if str(item[1]) == "fishing":
+			_start_fishing_btn = btn
 
 	var tiles_lbl := Label.new()
-	tiles_lbl.text = "Быстрый запуск"
-	tiles_lbl.offset_left = 198.0
-	tiles_lbl.offset_top = 12.0
+	tiles_lbl.text = "Закреплено"
+	tiles_lbl.offset_left = 204.0
+	tiles_lbl.offset_top = 14.0
 	tiles_lbl.add_theme_font_size_override("font_size", 11)
-	tiles_lbl.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
+	tiles_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88))
 	_start_menu.add_child(tiles_lbl)
 
 	var tile_grid := GridContainer.new()
 	tile_grid.columns = 2
-	tile_grid.offset_left = 198.0
-	tile_grid.offset_top = 36.0
-	tile_grid.offset_right = 366.0
-	tile_grid.offset_bottom = 232.0
+	tile_grid.offset_left = 204.0
+	tile_grid.offset_top = 38.0
+	tile_grid.offset_right = 374.0
+	tile_grid.offset_bottom = 228.0
 	tile_grid.add_theme_constant_override("h_separation", 8)
 	tile_grid.add_theme_constant_override("v_separation", 8)
 	_start_menu.add_child(tile_grid)
 
 	var tiles := [
-		["Veyon", "cctv", Color(0.0, 0.45, 0.78)],
-		["Excel", "excel", Color(0.13, 0.45, 0.27)],
-		["ChatGPT", "gpt", Color(0.16, 0.18, 0.21)],
-		["Google", "google", Color(0.12, 0.56, 0.32)],
+		["Veyon", "cctv", Color("#0078d4"), "res://assets/ui/icons/veyon.svg"],
+		["Excel", "excel", Color("#107c41"), "res://assets/ui/icons/excel.svg"],
+		["ChatGPT", "gpt", Color("#171717"), "res://assets/ui/icons/chatgpt.svg"],
+		["Класс", "google", Color("#0f9d58"), "res://assets/ui/icons/classroom.svg"],
 	]
 	for tl in tiles:
 		var tbtn := Button.new()
 		tbtn.text = tl[0]
-		tbtn.custom_minimum_size = Vector2(78, 66)
-		tbtn.focus_mode = Control.FOCUS_NONE
-		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var tst := StyleBoxFlat.new()
-		tst.bg_color = tl[2]
-		tbtn.add_theme_stylebox_override("normal", tst)
+		var ic_t := load(str(tl[3])) as Texture2D
+		if ic_t != null:
+			tbtn.icon = ic_t
+			tbtn.expand_icon = true
+		tbtn.custom_minimum_size = Vector2(80, 68)
+		var base_c: Color = tl[2]
+		UiStyleScript.style_button(tbtn, base_c, base_c.lightened(0.14), base_c.darkened(0.14), Color(1, 1, 1, 0.2), Color.WHITE, 8, 8.0, 6.0, 4)
 		tbtn.pressed.connect(_on_start_item_pressed.bind(tl[1]))
 		tile_grid.add_child(tbtn)
 
@@ -680,16 +801,12 @@ func _update_clock() -> void:
 
 func _setup_excel_ui() -> void:
 	var win: Panel = $ExcelWindow
-	var win_style := StyleBoxFlat.new()
-	win_style.bg_color = EX_WHITE
-	win_style.border_color = EX_GREEN
-	win_style.set_border_width_all(1)
-	win_style.set_corner_radius_all(6)
+	var win_style := UiStyleScript.make_panel(EX_WHITE, Color("#d1d5db"), 10, 1, 16, 0.0, 0.0)
 	win.add_theme_stylebox_override("panel", win_style)
 
 	$ExcelWindow/TitleBar.color = EX_GREEN
 	$ExcelWindow/TitleBar.offset_right = 779.0
-	$ExcelWindow/Title.text = "Книга1 - Ведомость группы.xlsx · Excel"
+	$ExcelWindow/Title.text = "Книга1 - Ведомость группы ПО-2409.xlsx · Excel 365"
 	$ExcelWindow/Title.add_theme_color_override("font_color", EX_WHITE)
 	_style_window_close_button($ExcelWindow/CloseButton)
 
@@ -785,38 +902,34 @@ func _setup_excel_ui() -> void:
 	btn_st.content_margin_left = 10.0
 	btn_st.content_margin_right = 10.0
 
+	_level_btn = OptionButton.new()
+	_level_btn.add_item("Контрольная пара · Группа ПО-2409", 1)
+	_level_btn.selected = 0
+	_level_btn.visible = false
+	_level_btn.focus_mode = Control.FOCUS_NONE
+	footer.add_child(_level_btn)
+
 	_preset_btn = OptionButton.new()
 	_preset_btn.add_item("Спокойно", 0)
 	_preset_btn.add_item("Обычно", 1)
 	_preset_btn.add_item("Жёстко", 2)
-	_preset_btn.selected = 1
+	var saved_preset: String = str(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "difficulty_preset", "normal"))
+	_preset_btn.selected = 0 if saved_preset == "calm" else (2 if saved_preset == "hard" else 1)
+	_preset_btn.visible = true
 	_preset_btn.focus_mode = Control.FOCUS_NONE
 	_preset_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_preset_btn.item_selected.connect(_on_preset_selected)
 	footer.add_child(_preset_btn)
 
 	_shuffle_btn = Button.new()
 	_shuffle_btn.text = "Случайно"
-	_shuffle_btn.focus_mode = Control.FOCUS_NONE
-	_shuffle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_shuffle_btn.add_theme_stylebox_override("normal", btn_st)
-	_shuffle_btn.add_theme_color_override("font_color", EX_BLACK)
+	UiStyleScript.style_button(_shuffle_btn, EX_WHITE, Color("#edf7f0"), Color("#d6efe0"), EX_GREEN, EX_BLACK, 6, 12.0, 5.0, 0)
 	_shuffle_btn.pressed.connect(_on_shuffle_variants_pressed)
 	footer.add_child(_shuffle_btn)
 
-	var start_st := StyleBoxFlat.new()
-	start_st.bg_color = EX_GREEN
-	start_st.border_color = EX_GREEN
-	start_st.set_border_width_all(1)
-	start_st.set_corner_radius_all(3)
-	start_st.content_margin_left = 12.0
-	start_st.content_margin_right = 12.0
-
 	_start_lesson_btn = Button.new()
 	_start_lesson_btn.text = "Начать урок"
-	_start_lesson_btn.focus_mode = Control.FOCUS_NONE
-	_start_lesson_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_start_lesson_btn.add_theme_stylebox_override("normal", start_st)
-	_start_lesson_btn.add_theme_color_override("font_color", EX_WHITE)
+	UiStyleScript.style_button(_start_lesson_btn, EX_GREEN, Color("#15944e"), Color("#0c5c30"), Color(1, 1, 1, 0.2), EX_WHITE, 6, 14.0, 5.0, 2)
 	_start_lesson_btn.pressed.connect(_on_start_lesson_pressed)
 	footer.add_child(_start_lesson_btn)
 
@@ -824,23 +937,22 @@ func _setup_excel_ui() -> void:
 	_extra_btn.text = "+ Доп. вариант"
 	_extra_btn.disabled = true
 	_extra_btn.visible = false
-	_extra_btn.focus_mode = Control.FOCUS_NONE
-	_extra_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_extra_btn.add_theme_stylebox_override("normal", btn_st)
-	_extra_btn.add_theme_stylebox_override("disabled", btn_st)
-	_extra_btn.add_theme_color_override("font_color", EX_GREEN)
-	_extra_btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.55, 0.55))
+	UiStyleScript.style_button(_extra_btn, EX_WHITE, Color("#edf7f0"), Color("#d6efe0"), EX_GREEN, EX_GREEN, 6, 12.0, 5.0, 0)
 	_extra_btn.pressed.connect(_on_add_extra_variant)
 	footer.add_child(_extra_btn)
 
 	var session := get_tree().get_first_node_in_group("game_session")
 	if session != null and bool(session.get("lesson_started")):
 		set_lesson_started(true)
+	else:
+		_on_preset_selected(_preset_btn.selected if _preset_btn != null else 1)
 	_rebuild_excel_rows()
 
 
 func set_lesson_started(started: bool) -> void:
 	_lesson_started = started
+	if _level_btn != null:
+		_level_btn.visible = false
 	if _preset_btn != null:
 		_preset_btn.visible = not started
 	if _shuffle_btn != null:
@@ -850,7 +962,43 @@ func set_lesson_started(started: bool) -> void:
 	if _extra_btn != null:
 		_extra_btn.visible = started
 	if _excel_info_lbl != null:
-		_excel_info_lbl.text = "Выберите ученика для + Доп. варианта или просмотра Доски почета" if started else "Настройте варианты и сложность, затем Начать урок"
+		if started:
+			_excel_info_lbl.text = "Выберите ученика для + Доп. варианта или просмотра Доски почета"
+		else:
+			_on_preset_selected(_preset_btn.selected if _preset_btn != null else 1)
+	_refresh_shop_ui()
+
+
+func _preset_id_from_btn() -> String:
+	if _preset_btn == null:
+		return "normal"
+	match _preset_btn.selected:
+		0:
+			return "calm"
+		2:
+			return "hard"
+		_:
+			return "normal"
+
+
+func _on_preset_selected(_idx: int) -> void:
+	if _excel_info_lbl == null or _lesson_started:
+		return
+	var preset: String = _preset_id_from_btn()
+	var save_data: Dictionary = SaveServiceScript.load_data()
+	var updated := SaveServiceScript.set_setting(save_data, "difficulty_preset", preset, get_node_or_null("/root/Bus"))
+	SaveServiceScript.save_data(updated)
+	var presets: Dictionary = ConfigLoaderScript.load_balance().get("presets", {})
+	var p_cfg: Dictionary = presets.get(preset, {})
+	var sum_txt: String = str(p_cfg.get("summary", ""))
+	if not sum_txt.is_empty():
+		_excel_info_lbl.text = sum_txt
+	else:
+		_excel_info_lbl.text = "Выберите сложность, проверьте варианты и нажмите Начать урок"
+
+
+func _on_level_selected(_idx: int) -> void:
+	_on_preset_selected(_preset_btn.selected if _preset_btn != null else 1)
 
 
 func _build_excel_rows() -> Array:
@@ -919,11 +1067,9 @@ func refresh_excel_state() -> void:
 					cnt += 1
 					last_m = str(e.get("method", ""))
 
-		var no_greet: bool = false
 		if manager != null:
 			var st = manager.by_place(place)
 			if st != null:
-				no_greet = float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher)
 				var var_text: String = str(st.variant)
 				for extra in st.extra_variant_labels:
 					var_text += "+" + str(extra)
@@ -935,12 +1081,8 @@ func refresh_excel_state() -> void:
 			needs_var = bool(perm.get("allowed", false))
 		_row_needs_variant[i] = needs_var
 
-		if cnt == 0 and not no_greet:
+		if cnt == 0:
 			row[4] = "0"
-		elif cnt == 0 and no_greet:
-			row[4] = "без приветствия"
-		elif no_greet:
-			row[4] = "%d (%s), без прив." % [cnt, _method_title(last_m)]
 		else:
 			row[4] = "%d (%s)" % [cnt, _method_title(last_m)]
 
@@ -988,7 +1130,10 @@ func _build_honor_board_rows() -> void:
 			var pl := str(entry.get("student_id", ""))
 			var st_name := str(names_map.get(pl, pl))
 			var method_raw := str(entry.get("method", ""))
+			var is_valid: bool = bool(entry.get("valid", true))
 			var method := _method_title(method_raw)
+			if not is_valid:
+				method = "пусто (чист)"
 			var note := str(entry.get("note", ""))
 			if note.is_empty():
 				note = "Зафиксировано (%s)" % method
@@ -998,19 +1143,9 @@ func _build_honor_board_rows() -> void:
 				if col_idx == 4 and method_raw == "gpt" and ev_tex != null:
 					_excel_grid.add_child(_make_excel_photo_cell(ev_tex, "%s (%s) · %s" % [st_name, pl, method]))
 				else:
-					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
+					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3 and is_valid, -1, col_idx))
 			idx += 1
 			any_added = true
-
-	if manager != null:
-		for st in manager.students:
-			if float(st.entered_at) >= 0.0 and not bool(st.greeted_teacher):
-				var detail := "Выдан доп. вариант" if bool(st.greeting_penalty_used) else "Не поздоровался (доп. вариант 30 с)"
-				var row_vals := [str(idx), str(st.place), str(st.name), "Без приветствия", detail]
-				for col_idx in range(row_vals.size()):
-					_excel_grid.add_child(_make_excel_cell(row_vals[col_idx], 0, col_idx == 3, -1, col_idx))
-				idx += 1
-				any_added = true
 
 	if not any_added:
 		var empty_vals := ["-", "-", "Записей пока нет", "-", "Нарушений не зафиксировано"]
@@ -1218,17 +1353,20 @@ func _on_start_lesson_pressed() -> void:
 			if st != null and str(row[3]).is_valid_int():
 				st.variant = int(row[3])
 
-	var presets := ["calm", "normal", "hard"]
-	var idx := _preset_btn.selected if _preset_btn != null else 1
-	var chosen: String = str(presets[clampi(idx, 0, presets.size() - 1)])
+	var chosen: String = _preset_id_from_btn()
+	var save_data: Dictionary = SaveServiceScript.load_data()
+	SaveServiceScript.save_data(SaveServiceScript.set_setting(save_data, "difficulty_preset", chosen, get_node_or_null("/root/Bus")))
 
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		bus.emit_signal("variant_changed", "")
 
 	var session := get_tree().get_first_node_in_group("game_session")
-	if session != null and session.has_method("begin_lesson_with_fade"):
-		session.begin_lesson_with_fade(chosen)
+	if session != null:
+		if session.has_method("select_level"):
+			session.select_level(1, false)
+		if session.has_method("begin_lesson_with_fade"):
+			session.begin_lesson_with_fade(chosen)
 
 
 func _student_for_row(row_idx: int):
@@ -1246,7 +1384,27 @@ func _on_add_extra_variant() -> void:
 
 	var row: Array = _excel_rows[_selected_row]
 	var place := str(row[1])
+	var current_var := str(row[3])
+	var parts := current_var.split("+")
+	if parts.size() >= 11:
+		_excel_info_lbl.text = "Достигнут лимит (+10)"
+		return
+
+	var last_part := str(parts[parts.size() - 1]).strip_edges()
+	var base_num := last_part.to_int() if last_part.is_valid_int() else 0
+	var next_num := ((base_num + 3) % 15) + 1
+
 	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("apply_player_sanction"):
+		var res: Dictionary = session.apply_player_sanction(place, "extra_variant", str(next_num))
+		if not bool(res.get("ok", false)):
+			_excel_info_lbl.text = str(res.get("reason", "Недоступно"))
+			return
+		row[3] = current_var + "+" + str(next_num)
+		_excel_info_lbl.text = "Назначен доп. вариант %d" % next_num
+		refresh_excel_state()
+		return
+
 	var perm_reason := ""
 	if session != null and session.has_method("check_extra_variant_permission"):
 		var perm: Dictionary = session.check_extra_variant_permission(place)
@@ -1258,15 +1416,6 @@ func _on_add_extra_variant() -> void:
 			return
 		perm_reason = str(perm.get("reason", ""))
 
-	var current_var := str(row[3])
-	var parts := current_var.split("+")
-	if parts.size() >= 11:
-		_excel_info_lbl.text = "Достигнут лимит (+10)"
-		return
-
-	var last_part := str(parts[parts.size() - 1]).strip_edges()
-	var base_num := last_part.to_int() if last_part.is_valid_int() else 0
-	var next_num := ((base_num + 3) % 15) + 1
 	row[3] = current_var + "+" + str(next_num)
 	var student = _student_for_row(_selected_row)
 	var was_cheating := false
@@ -1297,16 +1446,12 @@ func _on_bus_evidence_added(_entry: Dictionary) -> void:
 
 func _setup_gpt_ui() -> void:
 	var win: Panel = $GptWindow
-	var win_style := StyleBoxFlat.new()
-	win_style.bg_color = GPT_MAIN
-	win_style.border_color = GPT_BORDER
-	win_style.set_border_width_all(1)
-	win_style.set_corner_radius_all(6)
+	var win_style := UiStyleScript.make_panel(GPT_MAIN, GPT_BORDER, 10, 1, 16, 0.0, 0.0)
 	win.add_theme_stylebox_override("panel", win_style)
 
 	$GptWindow/TitleBar.color = GPT_MAIN
 	$GptWindow/TitleBar.offset_right = 779.0
-	$GptWindow/Title.text = "ChatGPT · Проверка работ"
+	$GptWindow/Title.text = "ChatGPT 4o · Проверка работ"
 	$GptWindow/Title.offset_left = 172.0
 	_style_window_close_button($GptWindow/CloseButton)
 	$GptWindow/Messages.visible = false
@@ -1317,18 +1462,17 @@ func _setup_gpt_ui() -> void:
 	sidebar.offset_left = 1.0
 	sidebar.offset_top = 1.0
 	sidebar.offset_right = 156.0
-	sidebar.offset_bottom = 425.0
+	sidebar.offset_bottom = 419.0
 	win.add_child(sidebar)
 
 	var new_chat_btn := Button.new()
-	new_chat_btn.text = "✎  Очистить чат"
-	new_chat_btn.offset_left = 10.0
-	new_chat_btn.offset_top = 12.0
-	new_chat_btn.offset_right = 146.0
+	new_chat_btn.text = "Очистить чат"
+	new_chat_btn.offset_left = 12.0
+	new_chat_btn.offset_top = 14.0
+	new_chat_btn.offset_right = 144.0
 	new_chat_btn.offset_bottom = 44.0
-	new_chat_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	new_chat_btn.focus_mode = Control.FOCUS_NONE
-	new_chat_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	new_chat_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiStyleScript.style_button(new_chat_btn, Color("#242424"), Color("#303030"), Color("#1a1a1a"), Color(1, 1, 1, 0.12), GPT_TEXT, 8, 10.0, 6.0, 0)
 	new_chat_btn.pressed.connect(_on_gpt_new_chat)
 	win.add_child(new_chat_btn)
 
@@ -1374,18 +1518,14 @@ func _setup_gpt_ui() -> void:
 	input_pill.offset_right = 756.0
 	input_pill.offset_bottom = 412.0
 
-	var pill_style := StyleBoxFlat.new()
-	pill_style.bg_color = GPT_INPUT
-	pill_style.border_color = GPT_BORDER
-	pill_style.set_border_width_all(1)
-	pill_style.set_corner_radius_all(18)
+	var pill_style := UiStyleScript.make_panel(GPT_INPUT, Color(1.0, 1.0, 1.0, 0.12), 22, 1, 6, 0.0, 0.0)
 	input_pill.add_theme_stylebox_override("panel", pill_style)
 	win.add_child(input_pill)
 
 	_gpt_input = LineEdit.new()
 	_gpt_input.placeholder_text = "Только после скриншота из Veyon или при проверке лабы"
 	_gpt_input.editable = false
-	_gpt_input.offset_left = 16.0
+	_gpt_input.offset_left = 18.0
 	_gpt_input.offset_top = 9.0
 	_gpt_input.offset_right = 514.0
 	_gpt_input.offset_bottom = 45.0
@@ -1396,12 +1536,11 @@ func _setup_gpt_ui() -> void:
 	_gpt_send_btn = Button.new()
 	_gpt_send_btn.text = "↑"
 	_gpt_send_btn.disabled = true
-	_gpt_send_btn.offset_left = 522.0
+	_gpt_send_btn.offset_left = 524.0
 	_gpt_send_btn.offset_top = 9.0
-	_gpt_send_btn.offset_right = 558.0
+	_gpt_send_btn.offset_right = 560.0
 	_gpt_send_btn.offset_bottom = 45.0
-	_gpt_send_btn.focus_mode = Control.FOCUS_NONE
-	_gpt_send_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UiStyleScript.style_button(_gpt_send_btn, Color.WHITE, Color(0.9, 0.9, 0.9), Color(0.8, 0.8, 0.8), Color(1, 1, 1, 0.2), Color("#171717"), 18, 0.0, 0.0, 0)
 	_gpt_send_btn.pressed.connect(_on_gpt_send_pressed)
 	input_pill.add_child(_gpt_send_btn)
 
@@ -1443,12 +1582,14 @@ func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Textu
 			saved_tex = ImageTexture.create_from_image(img)
 
 	var method := _evidence_method(place)
-	if method != "":
-		var store := get_tree().get_first_node_in_group("evidence_store")
-		if store != null:
-			var session := get_tree().get_first_node_in_group("game_session")
-			var time_left: float = session.time_left if session != null else 0.0
-			store.add(place, method, time_left, saved_tex)
+	var store := get_tree().get_first_node_in_group("evidence_store")
+	if store != null:
+		var session := get_tree().get_first_node_in_group("game_session")
+		var time_left: float = session.time_left if session != null else 0.0
+		if method != "":
+			store.add(place, method, time_left, saved_tex, "", "screenshot", true)
+		else:
+			store.add(place, "clean", time_left, saved_tex, "Нарушений не обнаружено (пусто)", "screenshot", false)
 
 	apply_app("gpt")
 	app_changed.emit("gpt")
@@ -1539,6 +1680,16 @@ func append_lab_questions(place: String, student_name: String, tex: Texture2D, q
 	_scroll_gpt_bottom.call_deferred()
 
 
+func append_question_answer(place: String, student_name: String, question_text: String, answer_text: String) -> void:
+	if _gpt_box == null:
+		return
+	if _gpt_welcome != null:
+		_gpt_welcome.visible = false
+	_gpt_box.add_child(_make_bubble("user", "Помоги ответить ученику %s (%s):\n%s" % [student_name, place, question_text]))
+	_gpt_box.add_child(_make_bubble("gpt", "Подсказка для %s (%s):\n%s" % [student_name, place, answer_text]))
+	_scroll_gpt_bottom.call_deferred()
+
+
 func _evidence_method(place: String) -> String:
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	if manager == null:
@@ -1576,6 +1727,8 @@ func _method_title(method: String) -> String:
 			return "защита лабы"
 		"observation":
 			return "наблюдение"
+		"clean":
+			return "пусто (чист)"
 		_:
 			return "нет"
 
@@ -1718,6 +1871,9 @@ func _open_photo_viewer(tex: Texture2D, caption: String) -> void:
 # --- ПРИЛОЖЕНИЕ GOOGLE (GOOGLE КЛАСС) ---
 
 func _make_google_icon_tex() -> Texture2D:
+	var svg := load("res://assets/ui/icons/classroom.svg") as Texture2D
+	if svg != null:
+		return svg
 	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
 	var border_col := Color(0.96, 0.72, 0.14, 1.0)
 	var board_col := Color(0.08, 0.54, 0.30, 1.0)
@@ -1796,39 +1952,33 @@ func _create_google_desktop_nodes() -> void:
 
 func _setup_google_ui() -> void:
 	var win := _google_win
-	var win_st := StyleBoxFlat.new()
-	win_st.bg_color = Color(1.0, 1.0, 1.0, 1.0)
-	win_st.border_color = Color(0.55, 0.60, 0.68, 1.0)
-	win_st.set_border_width_all(1)
-	win_st.set_corner_radius_all(6)
+	var win_st := UiStyleScript.make_panel(UiStyleScript.CLS_SHELL, Color("#cbd5e1"), 10, 1, 16, 0.0, 0.0)
 	win.add_theme_stylebox_override("panel", win_st)
 
-	# Полоса браузера сверху
+	# Полоса браузера Chrome/Edge сверху
 	var browser_bar := ColorRect.new()
-	browser_bar.color = Color(0.14, 0.16, 0.20, 1.0)
+	browser_bar.color = Color("#1f242c")
 	browser_bar.offset_left = 1.0
 	browser_bar.offset_top = 1.0
 	browser_bar.offset_right = 779.0
-	browser_bar.offset_bottom = 32.0
+	browser_bar.offset_bottom = 34.0
 	win.add_child(browser_bar)
 
 	var url_pill := Panel.new()
-	url_pill.offset_left = 14.0
+	url_pill.offset_left = 16.0
 	url_pill.offset_top = 5.0
 	url_pill.offset_right = 720.0
-	url_pill.offset_bottom = 27.0
-	var url_st := StyleBoxFlat.new()
-	url_st.bg_color = Color(0.22, 0.24, 0.29, 1.0)
-	url_st.set_corner_radius_all(10)
+	url_pill.offset_bottom = 29.0
+	var url_st := UiStyleScript.make_panel(Color("#2b313b"), Color(1, 1, 1, 0.08), 12, 1, 0, 8.0, 2.0)
 	url_pill.add_theme_stylebox_override("panel", url_st)
 	win.add_child(url_pill)
 
 	var url_lbl := Label.new()
-	url_lbl.text = "  https://classroom.google.com  |  ЛР № 23 ( шаблоны ) - Класс"
+	url_lbl.text = "  https://classroom.google.com/c/po-2409   ·   ЛР № 23 (шаблоны)"
 	url_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	url_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	url_lbl.add_theme_font_size_override("font_size", 11)
-	url_lbl.add_theme_color_override("font_color", Color(0.88, 0.91, 0.96))
+	url_lbl.add_theme_color_override("font_color", Color(0.88, 0.92, 0.98))
 	url_pill.add_child(url_lbl)
 
 	var close_btn := Button.new()
@@ -1836,91 +1986,102 @@ func _setup_google_ui() -> void:
 	win.add_child(close_btn)
 	_style_window_close_button(close_btn)
 
-	# Шапка Google Класс
+	# Шапка Google Класс в стиле Material 3
 	var hdr := ColorRect.new()
-	hdr.color = Color(0.98, 0.985, 0.99, 1.0)
+	hdr.color = UiStyleScript.CLS_SHELL
 	hdr.offset_left = 1.0
-	hdr.offset_top = 32.0
+	hdr.offset_top = 34.0
 	hdr.offset_right = 779.0
-	hdr.offset_bottom = 78.0
+	hdr.offset_bottom = 76.0
 	win.add_child(hdr)
-
-	var hdr_line := ColorRect.new()
-	hdr_line.color = Color(0.86, 0.88, 0.90, 1.0)
-	hdr_line.offset_left = 1.0
-	hdr_line.offset_top = 77.0
-	hdr_line.offset_right = 779.0
-	hdr_line.offset_bottom = 78.0
-	win.add_child(hdr_line)
 
 	if _google_icon_tex != null:
 		var logo_rect := TextureRect.new()
 		logo_rect.texture = _google_icon_tex
-		logo_rect.offset_left = 20.0
+		logo_rect.offset_left = 18.0
 		logo_rect.offset_top = 42.0
-		logo_rect.offset_right = 46.0
+		logo_rect.offset_right = 44.0
 		logo_rect.offset_bottom = 68.0
 		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		win.add_child(logo_rect)
 
 	var crumb := Label.new()
-	crumb.text = "Класс  >  ТРПО ПО-2409"
-	crumb.offset_left = 56.0
-	crumb.offset_top = 43.0
-	crumb.add_theme_font_size_override("font_size", 16)
-	crumb.add_theme_color_override("font_color", Color(0.24, 0.26, 0.29))
+	crumb.text = "Google Класс  ›  ТРПО ПО-2409"
+	crumb.offset_left = 54.0
+	crumb.offset_top = 44.0
+	crumb.add_theme_font_size_override("font_size", 15)
+	crumb.add_theme_color_override("font_color", Color("#1f1f1f"))
 	win.add_child(crumb)
 
-	# Левое мини-меню
+	# Левый блок навигации (Nav Rail M3)
 	var nav := VBoxContainer.new()
-	nav.offset_left = 14.0
-	nav.offset_top = 96.0
-	nav.offset_right = 112.0
+	nav.offset_left = 12.0
+	nav.offset_top = 86.0
+	nav.offset_right = 114.0
 	nav.offset_bottom = 410.0
-	nav.add_theme_constant_override("separation", 10)
+	nav.add_theme_constant_override("separation", 6)
 	win.add_child(nav)
 	for nav_txt in ["Главная", "Календарь", "Задания", "Курсы", "Настройки"]:
+		var item_p := PanelContainer.new()
+		var is_act: bool = (nav_txt == "Задания")
+		item_p.add_theme_stylebox_override("panel", UiStyleScript.make_panel(
+			UiStyleScript.CLS_BLUE_SOFT if is_act else Color(0, 0, 0, 0),
+			Color(0, 0, 0, 0),
+			14, 0, 0, 10.0, 5.0
+		))
 		var nl := Label.new()
 		nl.text = nav_txt
 		nl.add_theme_font_size_override("font_size", 12)
-		nl.add_theme_color_override("font_color", Color(0.11, 0.42, 0.85) if nav_txt == "Задания" else Color(0.38, 0.40, 0.44))
-		nav.add_child(nl)
+		nl.add_theme_color_override("font_color", UiStyleScript.CLS_BLUE_TEXT if is_act else Color("#444746"))
+		item_p.add_child(nl)
+		nav.add_child(item_p)
 
-	# Центральная карточка задания (ЛР № 23)
+	# Белая рабочая поверхность M3 (скруглённый внутренний лист)
+	var surface_panel := Panel.new()
+	surface_panel.offset_left = 122.0
+	surface_panel.offset_top = 78.0
+	surface_panel.offset_right = 768.0
+	surface_panel.offset_bottom = 416.0
+	surface_panel.add_theme_stylebox_override("panel", UiStyleScript.make_panel(UiStyleScript.CLS_WHITE, UiStyleScript.CLS_BORDER, 16, 1, 2, 0.0, 0.0))
+	win.add_child(surface_panel)
+
+	# Цветной баннер курса сверху внутри белого листа
+	var course_banner := PanelContainer.new()
+	course_banner.offset_left = 136.0
+	course_banner.offset_top = 92.0
+	course_banner.offset_right = 754.0
+	course_banner.offset_bottom = 160.0
+	course_banner.add_theme_stylebox_override("panel", UiStyleScript.make_panel(UiStyleScript.CLS_GREEN, Color(0, 0, 0, 0), 12, 0, 0, 16.0, 10.0))
+	win.add_child(course_banner)
+
+	var banner_vb := VBoxContainer.new()
+	banner_vb.add_theme_constant_override("separation", 2)
+	course_banner.add_child(banner_vb)
+
+	var lab_title := Label.new()
+	lab_title.text = "ЛР № 23: Порождающие и структурные шаблоны"
+	lab_title.add_theme_font_size_override("font_size", 18)
+	lab_title.add_theme_color_override("font_color", Color.WHITE)
+	banner_vb.add_child(lab_title)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "Группа ПО-2409 · 100 баллов · ТРПО"
+	sub_lbl.add_theme_font_size_override("font_size", 12)
+	sub_lbl.add_theme_color_override("font_color", Color(0.88, 0.98, 0.92))
+	banner_vb.add_child(sub_lbl)
+
+	# Левая колонка: материалы и подсказка
 	var main_box := VBoxContainer.new()
-	main_box.offset_left = 128.0
-	main_box.offset_top = 96.0
-	main_box.offset_right = 510.0
-	main_box.offset_bottom = 410.0
+	main_box.offset_left = 138.0
+	main_box.offset_top = 172.0
+	main_box.offset_right = 496.0
+	main_box.offset_bottom = 402.0
 	main_box.add_theme_constant_override("separation", 10)
 	win.add_child(main_box)
 
-	var lab_title := Label.new()
-	lab_title.text = "ЛР № 23 ( шаблоны )"
-	lab_title.add_theme_font_size_override("font_size", 22)
-	lab_title.add_theme_color_override("font_color", Color(0.15, 0.17, 0.20))
-	main_box.add_child(lab_title)
-
-	var sub_lbl := Label.new()
-	sub_lbl.text = "Преподаватель · 100 баллов · Группа ПО-2409"
-	sub_lbl.add_theme_font_size_override("font_size", 12)
-	sub_lbl.add_theme_color_override("font_color", Color(0.42, 0.45, 0.50))
-	main_box.add_child(sub_lbl)
-
-	var sep := ColorRect.new()
-	sep.color = Color(0.84, 0.86, 0.89, 1.0)
-	sep.custom_minimum_size = Vector2(0.0, 1.0)
-	main_box.add_child(sep)
-
 	var doc_card := PanelContainer.new()
-	var doc_st := StyleBoxFlat.new()
-	doc_st.bg_color = Color(0.98, 0.99, 1.0, 1.0)
-	doc_st.border_color = Color(0.82, 0.85, 0.89, 1.0)
-	doc_st.set_border_width_all(1)
-	doc_st.set_corner_radius_all(8)
-	doc_st.set_content_margin_all(12)
-	doc_card.add_theme_stylebox_override("panel", doc_st)
+	doc_card.add_theme_stylebox_override("panel", UiStyleScript.make_panel(Color("#f8fafd"), UiStyleScript.CLS_BORDER, 12, 1, 0, 12.0, 10.0))
 	main_box.add_child(doc_card)
 
 	var doc_vb := VBoxContainer.new()
@@ -1930,13 +2091,13 @@ func _setup_google_ui() -> void:
 	var doc_name := Label.new()
 	doc_name.text = "лр 23 порожд структ паттерны.docx"
 	doc_name.add_theme_font_size_override("font_size", 13)
-	doc_name.add_theme_color_override("font_color", Color(0.14, 0.16, 0.20))
+	doc_name.add_theme_color_override("font_color", Color("#1f1f1f"))
 	doc_vb.add_child(doc_name)
 
 	var doc_type := Label.new()
-	doc_type.text = "Microsoft Word · Методические указания по ТРПО"
+	doc_type.text = "Документ Word · Методические указания"
 	doc_type.add_theme_font_size_override("font_size", 11)
-	doc_type.add_theme_color_override("font_color", Color(0.45, 0.48, 0.52))
+	doc_type.add_theme_color_override("font_color", Color("#5f6368"))
 	doc_vb.add_child(doc_type)
 
 	_google_hint_lbl = Label.new()
@@ -1946,19 +2107,13 @@ func _setup_google_ui() -> void:
 	_google_hint_lbl.add_theme_color_override("font_color", Color(0.55, 0.35, 0.08))
 	main_box.add_child(_google_hint_lbl)
 
-	# Правая карточка управления выдачей задания
+	# Правая карточка управления выдачей задания (M3 Outlined Card)
 	var side_card := PanelContainer.new()
-	side_card.offset_left = 528.0
-	side_card.offset_top = 96.0
-	side_card.offset_right = 762.0
-	side_card.offset_bottom = 326.0
-	var side_st := StyleBoxFlat.new()
-	side_st.bg_color = Color(1.0, 1.0, 1.0, 1.0)
-	side_st.border_color = Color(0.84, 0.86, 0.89, 1.0)
-	side_st.set_border_width_all(1)
-	side_st.set_corner_radius_all(10)
-	side_st.set_content_margin_all(14)
-	side_card.add_theme_stylebox_override("panel", side_st)
+	side_card.offset_left = 510.0
+	side_card.offset_top = 172.0
+	side_card.offset_right = 754.0
+	side_card.offset_bottom = 398.0
+	side_card.add_theme_stylebox_override("panel", UiStyleScript.make_panel(UiStyleScript.CLS_WHITE, UiStyleScript.CLS_BORDER, 12, 1, 4, 14.0, 12.0))
 	win.add_child(side_card)
 
 	var side_vb := VBoxContainer.new()
@@ -1999,19 +2154,8 @@ func _setup_google_ui() -> void:
 
 	_google_send_btn = Button.new()
 	_google_send_btn.text = "Отправить лабораторную"
-	_google_send_btn.custom_minimum_size = Vector2(0.0, 42.0)
-	_google_send_btn.focus_mode = Control.FOCUS_NONE
-	_google_send_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var sbtn_st := StyleBoxFlat.new()
-	sbtn_st.bg_color = Color(0.10, 0.45, 0.91, 1.0)
-	sbtn_st.set_corner_radius_all(6)
-	_google_send_btn.add_theme_stylebox_override("normal", sbtn_st)
-	var sbtn_dis := StyleBoxFlat.new()
-	sbtn_dis.bg_color = Color(0.82, 0.85, 0.89, 1.0)
-	sbtn_dis.set_corner_radius_all(6)
-	_google_send_btn.add_theme_stylebox_override("disabled", sbtn_dis)
-	_google_send_btn.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	_google_send_btn.add_theme_color_override("font_disabled_color", Color(0.35, 0.38, 0.44))
+	_google_send_btn.custom_minimum_size = Vector2(0.0, 40.0)
+	UiStyleScript.style_button(_google_send_btn, UiStyleScript.CLS_BLUE, Color("#1b6ef3"), Color("#0842a0"), Color(0, 0, 0, 0), Color.WHITE, 20, 14.0, 8.0, 2)
 	_google_send_btn.pressed.connect(_on_google_send_lab_pressed)
 	side_vb.add_child(_google_send_btn)
 
@@ -2025,7 +2169,8 @@ func _refresh_google_state() -> void:
 	var phone_box := get_tree().get_first_node_in_group("phone_box")
 	var started: bool = session != null and bool(session.get("lesson_started"))
 	var published: bool = session != null and bool(session.get("lab_published"))
-	var phones_ok: bool = phone_box != null and bool(phone_box.call("is_inspection_done"))
+	var box_needed: bool = session == null or not session.has_method("has_phone_box_access") or bool(session.has_phone_box_access())
+	var phones_ok: bool = (not box_needed) or (phone_box != null and bool(phone_box.call("is_inspection_done")))
 
 	if published:
 		_google_status_lbl.text = "Сдано / Выдано"
@@ -2057,7 +2202,10 @@ func _refresh_google_state() -> void:
 		_google_send_btn.text = "Отправить лабораторную"
 		_google_send_btn.disabled = false
 		if _google_hint_lbl != null:
-			_google_hint_lbl.text = "Все телефоны проверены. Нажмите кнопку справа, чтобы выдать задание и запустить таймер."
+			if box_needed:
+				_google_hint_lbl.text = "Все телефоны проверены. Нажмите кнопку справа, чтобы выдать задание и запустить таймер."
+			else:
+				_google_hint_lbl.text = "Коробки телефонов нет (нужна победа на «Спокойно»). Все нарушители могут списывать с телефонов!"
 			_google_hint_lbl.add_theme_color_override("font_color", Color(0.12, 0.40, 0.72))
 
 
@@ -2071,7 +2219,8 @@ func _on_google_send_lab_pressed() -> void:
 			fb.show_toast("Сначала начните урок в Excel!", "warn", 2.5)
 		return
 
-	if phone_box != null and not bool(phone_box.call("is_inspection_done")):
+	var box_needed: bool = not session.has_method("has_phone_box_access") or bool(session.has_phone_box_access())
+	if box_needed and phone_box != null and not bool(phone_box.call("is_inspection_done")):
 		if fb != null and fb.has_method("show_toast"):
 			fb.show_toast("Сначала соберите и проверьте все телефоны в коробке!", "warn", 3.0)
 		_refresh_google_state()
@@ -2080,3 +2229,709 @@ func _on_google_send_lab_pressed() -> void:
 	if session.has_method("publish_lab_assignment"):
 		session.call("publish_lab_assignment")
 	_refresh_google_state()
+
+
+# --- ВТОРАЯ КОЛОНКА ЯРЛЫКОВ, TELEGRAM, МАГАЗИН БОНУСОВ И РЫБАЛКА 2D ---
+
+func _create_extra_desktop_nodes() -> void:
+	_icons_col2 = VBoxContainer.new()
+	_icons_col2.name = "IconsCol2"
+	_icons_col2.offset_left = 112.0
+	_icons_col2.offset_top = 14.0
+	_icons_col2.offset_right = 204.0
+	_icons_col2.offset_bottom = 426.0
+	_icons_col2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icons_col2.add_theme_constant_override("separation", 10)
+	add_child(_icons_col2)
+	move_child(_icons_col2, $Icons.get_index() + 1)
+
+	for sc_def in [
+		["ShortcutTelegram", "Telegram"],
+		["ShortcutShop", "Магазин"],
+		["ShortcutFishing", "Рыбалка 2D"],
+	]:
+		var sc := VBoxContainer.new()
+		sc.name = sc_def[0]
+		sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_icons_col2.add_child(sc)
+
+		var icon_p := Panel.new()
+		icon_p.name = "Icon"
+		icon_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		sc.add_child(icon_p)
+
+		var name_l := Label.new()
+		name_l.name = "Name"
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_l.text = sc_def[1]
+		sc.add_child(name_l)
+
+	for tab_def in [
+		["AppTelegram", "TG", Color("#2aabee")],
+		["AppShop", "Маг", Color("#238636")],
+		["AppFishing", "Рыб", Color("#1d70b8")],
+	]:
+		var tab := Panel.new()
+		tab.name = tab_def[0]
+		tab.custom_minimum_size = Vector2(38, 34)
+		tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		$Taskbar/Apps.add_child(tab)
+
+		var tab_lbl := Label.new()
+		tab_lbl.name = "Label"
+		tab_lbl.text = tab_def[1]
+		tab.add_child(tab_lbl)
+
+		var act := ColorRect.new()
+		act.name = "Active"
+		act.visible = false
+		act.anchor_top = 1.0
+		act.anchor_right = 1.0
+		act.anchor_bottom = 1.0
+		act.offset_left = 8.0
+		act.offset_top = -3.0
+		act.offset_right = -8.0
+		act.offset_bottom = -1.0
+		act.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		act.color = tab_def[2]
+		tab.add_child(act)
+
+		if str(tab_def[0]) == "AppTelegram":
+			_tg_badge = PanelContainer.new()
+			_tg_badge.custom_minimum_size = Vector2(15, 15)
+			_tg_badge.offset_left = 22.0
+			_tg_badge.offset_top = 2.0
+			_tg_badge.offset_right = 37.0
+			_tg_badge.offset_bottom = 17.0
+			_tg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_tg_badge.visible = false
+			var b_st := StyleBoxFlat.new()
+			b_st.bg_color = Color("#2aabee")
+			b_st.set_corner_radius_all(8)
+			_tg_badge.add_theme_stylebox_override("panel", b_st)
+			tab.add_child(_tg_badge)
+
+			_tg_badge_lbl = Label.new()
+			_tg_badge_lbl.text = "1"
+			_tg_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_tg_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_tg_badge_lbl.add_theme_font_size_override("font_size", 9)
+			_tg_badge_lbl.add_theme_color_override("font_color", Color.WHITE)
+			_tg_badge.add_child(_tg_badge_lbl)
+
+	_telegram_win = Panel.new()
+	_telegram_win.name = "TelegramWindow"
+	_telegram_win.visible = false
+	add_child(_telegram_win)
+
+	_shop_win = Panel.new()
+	_shop_win.name = "ShopWindow"
+	_shop_win.visible = false
+	add_child(_shop_win)
+
+	_fishing_win = Panel.new()
+	_fishing_win.name = "FishingWindow"
+	_fishing_win.visible = false
+	add_child(_fishing_win)
+
+
+func _build_desktop_win_chrome(win: Panel, bg: Color, border: Color, title_txt: String, header_bg: Color, icon_path: String) -> Control:
+	var win_st := UiStyleScript.make_panel(bg, border, 10, 1, 16, 0.0, 0.0)
+	win.add_theme_stylebox_override("panel", win_st)
+
+	var bar := ColorRect.new()
+	bar.color = header_bg
+	bar.anchor_right = 1.0
+	bar.offset_left = 1.0
+	bar.offset_top = 1.0
+	bar.offset_right = -1.0
+	bar.offset_bottom = 32.0
+	win.add_child(bar)
+
+	var bar_row := HBoxContainer.new()
+	bar_row.offset_left = 10.0
+	bar_row.offset_top = 4.0
+	bar_row.offset_right = 720.0
+	bar_row.offset_bottom = 28.0
+	bar_row.add_theme_constant_override("separation", 8)
+	win.add_child(bar_row)
+
+	var ic_tex := load(icon_path) as Texture2D
+	if ic_tex != null:
+		var ic := TextureRect.new()
+		ic.texture = ic_tex
+		ic.custom_minimum_size = Vector2(18, 18)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bar_row.add_child(ic)
+
+	var ttl := Label.new()
+	ttl.text = title_txt
+	ttl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ttl.add_theme_font_size_override("font_size", 12)
+	ttl.add_theme_color_override("font_color", Color("#f5f5f5"))
+	bar_row.add_child(ttl)
+
+	var close_btn := Button.new()
+	close_btn.name = "CloseButton"
+	win.add_child(close_btn)
+	_style_window_close_button(close_btn)
+
+	var body := Control.new()
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	body.offset_left = 1.0
+	body.offset_top = 32.0
+	body.offset_right = -1.0
+	body.offset_bottom = -1.0
+	win.add_child(body)
+	return body
+
+
+func _setup_telegram_ui() -> void:
+	var body := _build_desktop_win_chrome(
+		_telegram_win,
+		UiStyleScript.TG_CHAT_BG,
+		UiStyleScript.TG_BORDER,
+		"Telegram Desktop · ПК преподавателя",
+		UiStyleScript.TG_SIDEBAR,
+		"res://assets/ui/icons/telegram.png"
+	)
+
+	var split := HBoxContainer.new()
+	split.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	split.add_theme_constant_override("separation", 0)
+	body.add_child(split)
+
+	# Левый сайдбар чатов в цветах Telegram Desktop Night
+	var sidebar := PanelContainer.new()
+	sidebar.custom_minimum_size = Vector2(218.0, 0.0)
+	var sb_st := StyleBoxFlat.new()
+	sb_st.bg_color = UiStyleScript.TG_SIDEBAR
+	sb_st.border_color = UiStyleScript.TG_BORDER
+	sb_st.border_width_right = 1
+	sb_st.set_content_margin_all(8)
+	sidebar.add_theme_stylebox_override("panel", sb_st)
+	split.add_child(sidebar)
+
+	var sb_v := VBoxContainer.new()
+	sb_v.add_theme_constant_override("separation", 6)
+	sidebar.add_child(sb_v)
+
+	var search_pill := PanelContainer.new()
+	var sp_st := StyleBoxFlat.new()
+	sp_st.bg_color = Color("#242f3d")
+	sp_st.set_corner_radius_all(14)
+	sp_st.content_margin_left = 10.0
+	sp_st.content_margin_right = 10.0
+	sp_st.content_margin_top = 5.0
+	sp_st.content_margin_bottom = 5.0
+	search_pill.add_theme_stylebox_override("panel", sp_st)
+	sb_v.add_child(search_pill)
+
+	var search_lbl := Label.new()
+	search_lbl.text = "Поиск"
+	search_lbl.add_theme_font_size_override("font_size", 11)
+	search_lbl.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+	search_pill.add_child(search_lbl)
+
+	# Активный чат: Администрация и Сисадмин
+	var act_chat := PanelContainer.new()
+	var ac_st := StyleBoxFlat.new()
+	ac_st.bg_color = UiStyleScript.TG_SELECT
+	ac_st.set_corner_radius_all(8)
+	ac_st.set_content_margin_all(7)
+	act_chat.add_theme_stylebox_override("panel", ac_st)
+	sb_v.add_child(act_chat)
+
+	var ac_h := HBoxContainer.new()
+	ac_h.add_theme_constant_override("separation", 8)
+	act_chat.add_child(ac_h)
+
+	var av := PanelContainer.new()
+	av.custom_minimum_size = Vector2(34.0, 34.0)
+	var av_st := StyleBoxFlat.new()
+	av_st.bg_color = UiStyleScript.TG_BLUE
+	av_st.set_corner_radius_all(17)
+	av.add_theme_stylebox_override("panel", av_st)
+	ac_h.add_child(av)
+
+	var avl := Label.new()
+	avl.text = "АК"
+	avl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	avl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avl.add_theme_font_size_override("font_size", 11)
+	avl.add_theme_color_override("font_color", Color.WHITE)
+	av.add_child(avl)
+
+	var ac_tx := VBoxContainer.new()
+	ac_tx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ac_tx.add_theme_constant_override("separation", 2)
+	ac_h.add_child(ac_tx)
+
+	var ac_name := Label.new()
+	ac_name.text = "Администрация и ИТ"
+	ac_name.add_theme_font_size_override("font_size", 12)
+	ac_name.add_theme_color_override("font_color", Color.WHITE)
+	ac_tx.add_child(ac_name)
+
+	var ac_sub := Label.new()
+	ac_sub.text = "Приказы и уведомления"
+	ac_sub.clip_text = true
+	ac_sub.add_theme_font_size_override("font_size", 10)
+	ac_sub.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
+	ac_tx.add_child(ac_sub)
+
+	for dummy in [
+		["УЧ", Color(0.25, 0.52, 0.42), "Учебная часть", "Пара ПО-2409 по расписанию"],
+		["КИ", Color(0.44, 0.35, 0.66), "Кафедра ИТ", "ЛР №23 · шаблоны готовы"],
+		["ПО", Color(0.58, 0.42, 0.24), "Куратор ПО-2409", "Проверяйте телефоны на входе"],
+	]:
+		var d_row := HBoxContainer.new()
+		d_row.add_theme_constant_override("separation", 8)
+		sb_v.add_child(d_row)
+
+		var dav := PanelContainer.new()
+		dav.custom_minimum_size = Vector2(30.0, 30.0)
+		var dst := StyleBoxFlat.new()
+		dst.bg_color = dummy[1]
+		dst.set_corner_radius_all(15)
+		dav.add_theme_stylebox_override("panel", dst)
+		d_row.add_child(dav)
+
+		var davl := Label.new()
+		davl.text = dummy[0]
+		davl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		davl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		davl.add_theme_font_size_override("font_size", 10)
+		davl.add_theme_color_override("font_color", Color.WHITE)
+		dav.add_child(davl)
+
+		var dv := VBoxContainer.new()
+		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dv.add_theme_constant_override("separation", 1)
+		d_row.add_child(dv)
+
+		var dn := Label.new()
+		dn.text = dummy[2]
+		dn.add_theme_font_size_override("font_size", 11)
+		dn.add_theme_color_override("font_color", UiStyleScript.TG_TEXT)
+		dv.add_child(dn)
+
+		var dm := Label.new()
+		dm.text = dummy[3]
+		dm.clip_text = true
+		dm.add_theme_font_size_override("font_size", 10)
+		dm.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+		dv.add_child(dm)
+
+	# Правая область переписки Telegram
+	var right_col := VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_theme_constant_override("separation", 0)
+	split.add_child(right_col)
+
+	var chat_head := PanelContainer.new()
+	var ch_st := StyleBoxFlat.new()
+	ch_st.bg_color = UiStyleScript.TG_SIDEBAR
+	ch_st.border_color = UiStyleScript.TG_BORDER
+	ch_st.border_width_bottom = 1
+	ch_st.content_margin_left = 12.0
+	ch_st.content_margin_right = 12.0
+	ch_st.content_margin_top = 6.0
+	ch_st.content_margin_bottom = 6.0
+	chat_head.add_theme_stylebox_override("panel", ch_st)
+	right_col.add_child(chat_head)
+
+	var ch_v := VBoxContainer.new()
+	ch_v.add_theme_constant_override("separation", 1)
+	chat_head.add_child(ch_v)
+
+	var ch_ttl := Label.new()
+	ch_ttl.text = "Администрация и ИТ-служба"
+	ch_ttl.add_theme_font_size_override("font_size", 13)
+	ch_ttl.add_theme_color_override("font_color", UiStyleScript.TG_TEXT)
+	ch_v.add_child(ch_ttl)
+
+	var ch_sub := Label.new()
+	ch_sub.text = "в сети · официальные уведомления"
+	ch_sub.add_theme_font_size_override("font_size", 10)
+	ch_sub.add_theme_color_override("font_color", UiStyleScript.TG_ONLINE)
+	ch_v.add_child(ch_sub)
+
+	_tg_scroll = ScrollContainer.new()
+	_tg_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tg_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_col.add_child(_tg_scroll)
+
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.set("theme_override_constants/margin_left", 14)
+	pad.set("theme_override_constants/margin_top", 10)
+	pad.set("theme_override_constants/margin_right", 14)
+	pad.set("theme_override_constants/margin_bottom", 10)
+	_tg_scroll.add_child(pad)
+
+	_tg_feed_box = VBoxContainer.new()
+	_tg_feed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tg_feed_box.add_theme_constant_override("separation", 8)
+	pad.add_child(_tg_feed_box)
+
+	var comp_bar := PanelContainer.new()
+	var cb_st := StyleBoxFlat.new()
+	cb_st.bg_color = UiStyleScript.TG_SIDEBAR
+	cb_st.border_color = UiStyleScript.TG_BORDER
+	cb_st.border_width_top = 1
+	cb_st.content_margin_left = 10.0
+	cb_st.content_margin_right = 10.0
+	cb_st.content_margin_top = 6.0
+	cb_st.content_margin_bottom = 6.0
+	comp_bar.add_theme_stylebox_override("panel", cb_st)
+	right_col.add_child(comp_bar)
+
+	var comp_row := HBoxContainer.new()
+	comp_row.add_theme_constant_override("separation", 8)
+	comp_bar.add_child(comp_row)
+
+	_tg_reply_input = LineEdit.new()
+	_tg_reply_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tg_reply_input.placeholder_text = "Написать сообщение..."
+	_tg_reply_input.text_submitted.connect(func(_t: String) -> void: _on_tg_send_pressed())
+	comp_row.add_child(_tg_reply_input)
+
+	var send_b := Button.new()
+	send_b.text = "Отправить"
+	send_b.custom_minimum_size = Vector2(90.0, 28.0)
+	UiStyleScript.style_button(send_b, UiStyleScript.TG_BLUE, Color("#40b8f5"), Color("#1e90d2"), Color(1, 1, 1, 0.14), Color.WHITE, 6, 10.0, 4.0, 0)
+	send_b.pressed.connect(_on_tg_send_pressed)
+	comp_row.add_child(send_b)
+
+	_refresh_telegram_ui(false)
+
+
+func _on_tg_send_pressed() -> void:
+	if _tg_reply_input == null:
+		return
+	var txt := _tg_reply_input.text.strip_edges()
+	if txt.is_empty():
+		return
+	_tg_reply_input.text = ""
+	var d: Dictionary = SaveServiceScript.load_data()
+	d = SaveServiceScript.append_telegram_message(d, "Вы", "", txt, "out_%d" % Time.get_ticks_msec())
+	var prof: Dictionary = d.get("profile", {})
+	var msgs: Array = prof.get("telegram_messages", [])
+	if not msgs.is_empty() and msgs[msgs.size() - 1] is Dictionary:
+		(msgs[msgs.size() - 1] as Dictionary)["unread"] = false
+	SaveServiceScript.save_data(d)
+	_refresh_telegram_ui(true)
+
+
+func _refresh_telegram_ui(mark_read: bool = false) -> void:
+	if _tg_feed_box == null:
+		return
+	var d: Dictionary = SaveServiceScript.load_data()
+	if mark_read:
+		d = SaveServiceScript.mark_telegram_all_read(d)
+		SaveServiceScript.save_data(d)
+	var prof: Dictionary = SaveServiceScript.get_profile(d)
+	var msgs: Array = prof.get("telegram_messages", [])
+
+	for ch in _tg_feed_box.get_children():
+		ch.queue_free()
+
+	for m_v in msgs:
+		if not (m_v is Dictionary):
+			continue
+		var m: Dictionary = m_v
+		var sender: String = str(m.get("sender", "Администрация"))
+		var is_out: bool = sender == "Вы"
+
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tg_feed_box.add_child(row)
+
+		if is_out:
+			var sp := Control.new()
+			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(sp)
+
+		var bubble := PanelContainer.new()
+		bubble.custom_minimum_size = Vector2(280.0, 0.0)
+		var b_st := StyleBoxFlat.new()
+		b_st.bg_color = UiStyleScript.TG_BUBBLE_OUT if is_out else UiStyleScript.TG_BUBBLE_IN
+		b_st.set_corner_radius_all(10)
+		b_st.content_margin_left = 10.0
+		b_st.content_margin_right = 10.0
+		b_st.content_margin_top = 7.0
+		b_st.content_margin_bottom = 7.0
+		bubble.add_theme_stylebox_override("panel", b_st)
+		row.add_child(bubble)
+
+		if not is_out:
+			var sp2 := Control.new()
+			sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(sp2)
+
+		var bv := VBoxContainer.new()
+		bv.add_theme_constant_override("separation", 3)
+		bubble.add_child(bv)
+
+		if not is_out:
+			var s_lbl := Label.new()
+			s_lbl.text = sender
+			s_lbl.add_theme_font_size_override("font_size", 11)
+			s_lbl.add_theme_color_override("font_color", UiStyleScript.TG_BLUE)
+			bv.add_child(s_lbl)
+
+		var title_s: String = str(m.get("title", ""))
+		if not title_s.is_empty():
+			var t_lbl := Label.new()
+			t_lbl.text = title_s
+			t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			t_lbl.add_theme_font_size_override("font_size", 12)
+			t_lbl.add_theme_color_override("font_color", Color.WHITE)
+			bv.add_child(t_lbl)
+
+		var body_lbl := Label.new()
+		body_lbl.text = str(m.get("body", ""))
+		body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body_lbl.add_theme_font_size_override("font_size", 11)
+		body_lbl.add_theme_color_override("font_color", UiStyleScript.TG_TEXT)
+		bv.add_child(body_lbl)
+
+		var tm_lbl := Label.new()
+		tm_lbl.text = str(m.get("time", "08:30"))
+		tm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tm_lbl.add_theme_font_size_override("font_size", 9)
+		tm_lbl.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+		bv.add_child(tm_lbl)
+
+	_refresh_desktop_unlocks()
+	if _tg_scroll != null:
+		(_tg_scroll as ScrollContainer).set_deferred("scroll_vertical", 99999)
+
+
+func _setup_shop_ui() -> void:
+	var body := _build_desktop_win_chrome(
+		_shop_win,
+		Color("#161b22"),
+		Color("#30363d"),
+		"Магазин бонусов · Подготовка к паре",
+		Color("#1f242c"),
+		"res://assets/ui/icons/shop.png"
+	)
+
+	var pad := MarginContainer.new()
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pad.set("theme_override_constants/margin_left", 14)
+	pad.set("theme_override_constants/margin_top", 10)
+	pad.set("theme_override_constants/margin_right", 14)
+	pad.set("theme_override_constants/margin_bottom", 10)
+	body.add_child(pad)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	pad.add_child(vbox)
+
+	var banner := PanelContainer.new()
+	var ban_st := UiStyleScript.make_panel(Color("#1e2734"), Color("#388bfd"), 8, 1, 0, 10.0, 6.0)
+	banner.add_theme_stylebox_override("panel", ban_st)
+	vbox.add_child(banner)
+
+	var ban_v := VBoxContainer.new()
+	ban_v.add_theme_constant_override("separation", 2)
+	banner.add_child(ban_v)
+
+	_shop_status_lbl = Label.new()
+	_shop_status_lbl.add_theme_font_size_override("font_size", 12)
+	ban_v.add_child(_shop_status_lbl)
+
+	_shop_diffs_lbl = Label.new()
+	_shop_diffs_lbl.add_theme_font_size_override("font_size", 11)
+	_shop_diffs_lbl.add_theme_color_override("font_color", Color("#9db1c8"))
+	ban_v.add_child(_shop_diffs_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+
+	var cards_box := VBoxContainer.new()
+	cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(cards_box)
+
+	var bonus_defs := [
+		{"id": "fishing_game", "icon": "res://assets/ui/icons/fishing.png", "accent": Color("#2b7de9")},
+		{"id": "phone_box_access", "icon": "res://assets/ui/icons/shop.png", "accent": Color("#2ea043")},
+		{"id": "veyon_access", "icon": "res://assets/ui/icons/veyon.svg", "accent": Color("#238636")},
+	]
+	for bdef in bonus_defs:
+		var bid: String = str(bdef["id"])
+		var cfg: Dictionary = ScoringServiceScript.UPGRADES.get(bid, {})
+
+		var card := PanelContainer.new()
+		var c_st := UiStyleScript.make_panel(Color("#21262d"), Color("#30363d"), 8, 1, 0, 10.0, 8.0)
+		card.add_theme_stylebox_override("panel", c_st)
+		cards_box.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var ic := TextureRect.new()
+		ic.texture = load(str(bdef["icon"])) as Texture2D
+		ic.custom_minimum_size = Vector2(36.0, 36.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(ic)
+
+		var txt_v := VBoxContainer.new()
+		txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_v.add_theme_constant_override("separation", 2)
+		row.add_child(txt_v)
+
+		var t_lbl := Label.new()
+		t_lbl.text = "%s  ·  Награда за: %s" % [str(cfg.get("title", bid)), str(cfg.get("difficulty_label", ""))]
+		t_lbl.add_theme_font_size_override("font_size", 13)
+		t_lbl.add_theme_color_override("font_color", Color.WHITE)
+		txt_v.add_child(t_lbl)
+
+		var d_lbl := Label.new()
+		d_lbl.text = str(cfg.get("desc", ""))
+		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_lbl.add_theme_font_size_override("font_size", 11)
+		d_lbl.add_theme_color_override("font_color", Color("#9db1c8"))
+		txt_v.add_child(d_lbl)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(142.0, 34.0)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.pressed.connect(_on_shop_claim_pressed.bind(bid))
+		row.add_child(btn)
+		_shop_cards[bid] = {"btn": btn, "accent": bdef["accent"]}
+
+	_refresh_shop_ui()
+
+
+func _refresh_shop_ui() -> void:
+	if _shop_status_lbl == null:
+		return
+	var d: Dictionary = SaveServiceScript.load_data()
+	var can_buy_now: bool = not _lesson_started
+	if can_buy_now:
+		_shop_status_lbl.text = "Доступно сейчас! Получите открытые бонусы до нажатия «Начать урок» в Excel."
+		_shop_status_lbl.add_theme_color_override("font_color", Color("#56d364"))
+	else:
+		_shop_status_lbl.text = "Урок уже запущен! Получение бонусов будет доступно перед следующей парой."
+		_shop_status_lbl.add_theme_color_override("font_color", Color("#f0b44b"))
+
+	var t_ok: bool = ScoringServiceScript.has_completed_difficulty(d, "tutorial")
+	var c_ok: bool = ScoringServiceScript.has_completed_difficulty(d, "calm")
+	var n_ok: bool = ScoringServiceScript.has_completed_difficulty(d, "normal")
+	var h_ok: bool = ScoringServiceScript.has_completed_difficulty(d, "hard")
+	if _shop_diffs_lbl != null:
+		_shop_diffs_lbl.text = "Прогресс:  Обучение [%s]   Спокойно [%s]   Обычно [%s]   Жёстко [%s]" % [
+			"✓" if t_ok else "нет",
+			"✓" if c_ok else "нет",
+			"✓" if n_ok else "нет",
+			"✓" if h_ok else "нет",
+		]
+
+	for bid in _shop_cards:
+		var info: Dictionary = _shop_cards[bid]
+		var btn := info["btn"] as Button
+		var accent: Color = info["accent"]
+		var owned: bool = ScoringServiceScript.has_upgrade(d, bid)
+		var cfg: Dictionary = ScoringServiceScript.UPGRADES.get(bid, {})
+		var req_d: String = str(cfg.get("required_difficulty", ""))
+		var diff_ok: bool = req_d.is_empty() or ScoringServiceScript.has_completed_difficulty(d, req_d)
+		if owned:
+			btn.text = "Получено ✓"
+			btn.disabled = true
+			UiStyleScript.style_button(btn, Color("#21262d"), Color("#21262d"), Color("#21262d"), Color("#30363d"), Color("#56d364"), 6, 10.0, 5.0, 1)
+		elif not diff_ok:
+			btn.text = "Пройдите обучение" if req_d == "tutorial" else "Нужна победа"
+			btn.disabled = true
+			UiStyleScript.style_button(btn, Color("#21262d"), Color("#21262d"), Color("#21262d"), Color("#30363d"), Color("#8b949e"), 6, 10.0, 5.0, 1)
+		elif not can_buy_now:
+			btn.text = "До урока"
+			btn.disabled = true
+			UiStyleScript.style_button(btn, Color("#21262d"), Color("#21262d"), Color("#21262d"), Color("#30363d"), Color("#f0b44b"), 6, 10.0, 5.0, 1)
+		else:
+			btn.text = "Получить"
+			btn.disabled = false
+			UiStyleScript.style_button(btn, accent, accent.lightened(0.14), accent.darkened(0.14), Color(1, 1, 1, 0.2), Color.WHITE, 6, 10.0, 5.0, 1)
+
+
+func _on_shop_claim_pressed(bonus_id: String) -> void:
+	if _lesson_started:
+		return
+	var d: Dictionary = SaveServiceScript.load_data()
+	var res: Dictionary = ScoringServiceScript.claim_shop_bonus(d, bonus_id)
+	var fb := get_tree().get_first_node_in_group("action_feedback")
+	if bool(res.get("ok", false)):
+		var new_data: Dictionary = res.get("data", d)
+		SaveServiceScript.save_data(new_data)
+		_refresh_shop_ui()
+		_refresh_telegram_ui(false)
+		_refresh_desktop_unlocks()
+		var session := get_tree().get_first_node_in_group("game_session")
+		if session != null and session.has_method("refresh_phone_box_access"):
+			session.refresh_phone_box_access()
+		_refresh_google_state()
+		if fb != null and fb.has_method("show_toast"):
+			var cfg: Dictionary = ScoringServiceScript.UPGRADES.get(bonus_id, {})
+			fb.show_toast("Получено: %s! Проверьте новое сообщение в Telegram." % str(cfg.get("title", bonus_id)), "good", 3.4)
+	elif fb != null and fb.has_method("show_toast"):
+		fb.show_toast(str(res.get("reason", "Недоступно")), "warn", 2.8)
+
+
+func _setup_fishing_ui() -> void:
+	var body := _build_desktop_win_chrome(
+		_fishing_win,
+		Color("#0f1924"),
+		Color("#25415c"),
+		"Рыбалка 2D · Тихое озеро",
+		Color("#172638"),
+		"res://assets/ui/icons/fishing.png"
+	)
+	var pad := MarginContainer.new()
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pad.set("theme_override_constants/margin_left", 8)
+	pad.set("theme_override_constants/margin_top", 6)
+	pad.set("theme_override_constants/margin_right", 8)
+	pad.set("theme_override_constants/margin_bottom", 6)
+	body.add_child(pad)
+
+	_fishing_game = FishingMinigameScript.new()
+	_fishing_game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fishing_game.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_child(_fishing_game)
+
+
+func _refresh_desktop_unlocks() -> void:
+	var d: Dictionary = SaveServiceScript.load_data()
+	var has_fish: bool = ScoringServiceScript.has_upgrade(d, "fishing_game")
+	var sc_fish := _shortcut_boxes.get("fishing") as Control
+	if sc_fish != null:
+		sc_fish.visible = has_fish
+	var tab_fish := tabs.get("fishing") as Control
+	if tab_fish != null:
+		tab_fish.visible = has_fish
+	if _start_fishing_btn != null:
+		_start_fishing_btn.visible = has_fish
+
+	var prof: Dictionary = SaveServiceScript.get_profile(d)
+	var unread_cnt: int = 0
+	for m in (prof.get("telegram_messages", []) as Array):
+		if m is Dictionary and bool((m as Dictionary).get("unread", false)):
+			unread_cnt += 1
+	if _tg_badge != null:
+		_tg_badge.visible = unread_cnt > 0
+		if _tg_badge_lbl != null:
+			_tg_badge_lbl.text = str(mini(unread_cnt, 9))

@@ -6,20 +6,25 @@ extends Control
 signal screenshot_to_gpt(place: String, student_name: String, tex: Texture2D)
 
 const StudentRegistry = preload("res://scripts/students/student_registry.gd")
+const StudentStateScript = preload("res://scripts/students/student_state.gd")
+const UiStyleScript = preload("res://scripts/ui/ui_style.gd")
 
 var STUDENTS: Array[Dictionary] = []
 
-const COL_TOOLBAR := Color(0.88, 0.89, 0.90)
-const COL_BG := Color(0.94, 0.94, 0.95)
-const COL_CARD := Color(1.0, 1.0, 1.0)
-const COL_BORDER := Color(0.72, 0.74, 0.76)
-const COL_ACCENT := Color(0.0, 0.47, 0.84)
-const COL_TEXT := Color(0.12, 0.12, 0.14)
+const COL_TOOLBAR := Color("#f0f0f0")
+const COL_BG := Color("#ffffff")
+const COL_CARD := Color("#ffffff")
+const COL_BEZEL := Color("#1f2937")
+const COL_BORDER := Color("#d0d7de")
+const COL_ACCENT := Color("#0078d4")
+const COL_ACCENT_SOFT := Color("#cce8ff")
+const COL_TEXT := Color("#24292f")
 
 var _selected_idx: int = 0
 var _single_view: bool = false
 
 var _cards: Array[PanelContainer] = []
+var _card_labels: Array[Label] = []
 var _card_textures: Array[TextureRect] = []
 var _textures_bound: bool = false
 
@@ -31,7 +36,13 @@ var _single_tex: TextureRect = null
 var _btn_monitor: Button = null
 var _btn_view: Button = null
 var _btn_shot: Button = null
+var _btn_answer_gpt: Button = null
 var _status_lbl: Label = null
+var _outage_panel: Panel = null
+var _outage_lbl: Label = null
+var _cooldown_active: bool = false
+var _cooldown_sec: float = 0.0
+var _locked_by_upgrade: bool = false
 
 
 func _ready() -> void:
@@ -47,6 +58,30 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not _textures_bound:
 		_bind_sim_textures()
+	_refresh_question_indicators()
+	_refresh_overlay_panel()
+
+
+func set_locked_status(locked: bool) -> void:
+	_locked_by_upgrade = locked
+	_refresh_overlay_panel()
+
+
+func set_cooldown_status(_active: bool, _seconds_left: float = 0.0) -> void:
+	_cooldown_active = false
+	_cooldown_sec = 0.0
+	_refresh_overlay_panel()
+
+
+func _refresh_overlay_panel() -> void:
+	if _outage_panel == null:
+		return
+	if _locked_by_upgrade:
+		_outage_panel.visible = true
+		if _outage_lbl != null:
+			_outage_lbl.text = "VEYON MASTER НЕ УСТАНОВЛЕН\nПройдите пару на сложности «Жёстко» и получите доступ в Магазине на ПК!\nПока ловите нарушителей, обходя аудиторию лично."
+	else:
+		_outage_panel.visible = false
 
 
 func _get_screens_sim() -> Node:
@@ -79,7 +114,7 @@ func _build_ui() -> void:
 
 	var toolbar_bg := Panel.new()
 	toolbar_bg.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	toolbar_bg.offset_bottom = 38.0
+	toolbar_bg.offset_bottom = 42.0
 	var tb_st := StyleBoxFlat.new()
 	tb_st.bg_color = COL_TOOLBAR
 	tb_st.border_color = COL_BORDER
@@ -89,11 +124,11 @@ func _build_ui() -> void:
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 8.0
-	hbox.offset_right = -8.0
-	hbox.offset_top = 4.0
-	hbox.offset_bottom = -4.0
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.offset_left = 10.0
+	hbox.offset_right = -10.0
+	hbox.offset_top = 5.0
+	hbox.offset_bottom = -5.0
+	hbox.add_theme_constant_override("separation", 8)
 	toolbar_bg.add_child(hbox)
 
 	_btn_monitor = _make_tool_btn("Мониторинг")
@@ -104,9 +139,20 @@ func _build_ui() -> void:
 	_btn_view.pressed.connect(_on_view_pressed)
 	hbox.add_child(_btn_view)
 
-	_btn_shot = _make_tool_btn("Скрин → в GPT")
+	_btn_shot = _make_tool_btn("Скрин -> в GPT")
+	var cam_tex := load("res://assets/ui/icons/camera.svg") as Texture2D
+	if cam_tex != null:
+		_btn_shot.icon = cam_tex
+		_btn_shot.expand_icon = true
+	UiStyleScript.style_button(_btn_shot, Color("#0078d4"), Color("#1a88e0"), Color("#005a9e"), Color(1, 1, 1, 0.2), Color.WHITE, 6, 12.0, 4.0, 2)
 	_btn_shot.pressed.connect(_on_shot_pressed)
 	hbox.add_child(_btn_shot)
+
+	_btn_answer_gpt = _make_tool_btn("Помощь [E] в классе")
+	_btn_answer_gpt.visible = false
+	_btn_answer_gpt.disabled = true
+	_btn_answer_gpt.pressed.connect(_on_answer_gpt_pressed)
+	hbox.add_child(_btn_answer_gpt)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -168,32 +214,33 @@ func _build_ui() -> void:
 	_single_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	svbox.add_child(_single_tex)
 
+	_outage_panel = Panel.new()
+	_outage_panel.name = "NetworkOutagePanel"
+	_outage_panel.visible = false
+	_outage_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_outage_panel.offset_top = 42.0
+	var out_st := StyleBoxFlat.new()
+	out_st.bg_color = Color(0.11, 0.12, 0.15, 0.96)
+	out_st.border_color = Color(0.75, 0.25, 0.25, 0.90)
+	out_st.set_border_width_all(2)
+	_outage_panel.add_theme_stylebox_override("panel", out_st)
+	add_child(_outage_panel)
+
+	_outage_lbl = Label.new()
+	_outage_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_outage_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_outage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_outage_lbl.text = "СБОЙ СЕТИ · НЕТ СИГНАЛА VEYON\nПроверьте аудиторию лично"
+	_outage_lbl.add_theme_font_size_override("font_size", 18)
+	_outage_lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.78))
+	_outage_panel.add_child(_outage_lbl)
+
 
 func _make_tool_btn(title: String) -> Button:
 	var btn := Button.new()
 	btn.text = title
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", 12)
-	btn.add_theme_color_override("font_color", COL_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-
-	var norm := StyleBoxFlat.new()
-	norm.bg_color = COL_CARD
-	norm.border_color = COL_BORDER
-	norm.set_border_width_all(1)
-	norm.set_corner_radius_all(3)
-	norm.content_margin_left = 10.0
-	norm.content_margin_right = 10.0
-
-	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = COL_ACCENT
-	hov.border_color = COL_ACCENT
-
-	btn.add_theme_stylebox_override("normal", norm)
-	btn.add_theme_stylebox_override("hover", hov)
-	btn.add_theme_stylebox_override("pressed", hov)
+	UiStyleScript.style_button(btn, Color("#ffffff"), Color("#e8f3fc"), COL_ACCENT_SOFT, COL_BORDER, COL_TEXT, 6, 12.0, 4.0, 0)
 	return btn
 
 
@@ -208,8 +255,23 @@ func _make_student_card(idx: int) -> PanelContainer:
 
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 2)
+	vbox.add_theme_constant_override("separation", 4)
 	card.add_child(vbox)
+
+	var bezel := PanelContainer.new()
+	bezel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bz_st := UiStyleScript.make_panel(COL_BEZEL, Color("#374151"), 5, 1, 4, 3.0, 3.0)
+	bezel.add_theme_stylebox_override("panel", bz_st)
+	vbox.add_child(bezel)
+
+	var tex_rect := TextureRect.new()
+	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bezel.add_child(tex_rect)
+	_card_textures.append(tex_rect)
 
 	var header := Label.new()
 	header.text = "%s · %s" % [info["place"], info["name"]]
@@ -218,10 +280,9 @@ func _make_student_card(idx: int) -> PanelContainer:
 	header.add_theme_font_size_override("font_size", 11)
 	header.add_theme_color_override("font_color", COL_TEXT)
 	vbox.add_child(header)
+	_card_labels.append(header)
 
-	var tex_rect := TextureRect.new()
-	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	return card
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(tex_rect)
@@ -244,21 +305,57 @@ func _refresh_selection() -> void:
 	var place: String = info["place"]
 
 	for i in range(_cards.size()):
-		var st := StyleBoxFlat.new()
-		st.bg_color = COL_CARD
-		if i == _selected_idx:
-			st.border_color = COL_ACCENT
-			st.set_border_width_all(2)
-		else:
-			st.border_color = COL_BORDER
-			st.set_border_width_all(1)
+		var st := UiStyleScript.make_panel(
+			COL_ACCENT_SOFT if i == _selected_idx else COL_CARD,
+			COL_ACCENT if i == _selected_idx else COL_BORDER,
+			8,
+			2 if i == _selected_idx else 1,
+			4 if i == _selected_idx else 2,
+			5.0,
+			5.0
+		)
 		_cards[i].add_theme_stylebox_override("panel", st)
+
+	if _btn_monitor != null and _btn_view != null:
+		UiStyleScript.style_button(_btn_monitor, COL_CARD if _single_view else COL_ACCENT_SOFT, Color("#e8f3fc"), COL_ACCENT_SOFT, COL_BORDER if _single_view else COL_ACCENT, COL_TEXT, 6, 12.0, 4.0, 0)
+		UiStyleScript.style_button(_btn_view, COL_ACCENT_SOFT if _single_view else COL_CARD, Color("#e8f3fc"), COL_ACCENT_SOFT, COL_ACCENT if _single_view else COL_BORDER, COL_TEXT, 6, 12.0, 4.0, 0)
 
 	_status_lbl.text = "Выбран: %s (%s)" % [info["name"], place]
 
 	if _single_view:
-		_single_title.text = "Удалённый просмотр — %s (%s)" % [info["name"], place]
+		_single_title.text = "Удалённый просмотр · %s (%s)" % [info["name"], place]
 		_single_tex.texture = _card_textures[_selected_idx].texture
+	_refresh_question_indicators()
+
+
+func _refresh_question_indicators() -> void:
+	var manager := get_tree().get_first_node_in_group("student_manager") if is_inside_tree() else null
+	var sel_has_q: bool = false
+	for i in range(mini(_card_labels.size(), STUDENTS.size())):
+		var info: Dictionary = STUDENTS[i]
+		var pl: String = str(info["place"])
+		var st = manager.by_place(pl) if manager != null else null
+		var has_q: bool = st != null and int(st.state) == StudentStateScript.State.QUESTION
+		var lbl: Label = _card_labels[i]
+		if has_q:
+			lbl.text = "[?] %s · %s" % [pl, info["name"]]
+			lbl.add_theme_color_override("font_color", Color(0.84, 0.36, 0.02))
+			if i == _selected_idx:
+				sel_has_q = true
+		else:
+			lbl.text = "%s · %s" % [pl, info["name"]]
+			lbl.add_theme_color_override("font_color", COL_TEXT)
+	if _btn_answer_gpt != null:
+		_btn_answer_gpt.disabled = not sel_has_q
+
+
+func _on_answer_gpt_pressed() -> void:
+	var info: Dictionary = STUDENTS[_selected_idx]
+	var place: String = str(info["place"])
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session != null and session.has_method("answer_student_question_via_gpt"):
+		session.answer_student_question_via_gpt(place)
+		_refresh_question_indicators()
 
 
 func _on_monitor_pressed() -> void:
