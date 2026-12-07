@@ -7,8 +7,6 @@ extends Node
 const StudentRegistry = preload("res://scripts/students/student_registry.gd")
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
-const AI_PLACES: PackedStringArray = ["T3", "L3", "R2", "C1", "C3"]
-
 const SNIPPETS_BY_PLACE: Dictionary = {
 	"T1": "using System;\n\nclass Program {\n    static void Main() {\n        int n = int.Parse(Console.ReadLine());\n        int sum = 0;\n        for (int i = 1; i <= n; i++) {\n            if (i % 2 == 0) {\n                sum += i;\n            }\n        }\n        Console.WriteLine(\"Sum = \" + sum);\n    }\n}",
 	"T3": "using System;\nusing System.Linq;\nusing System.Collections.Generic;\n\n/// <summary>\n/// Вычисляет нормализованное среднее чётных элементов.\n/// </summary>\npublic sealed class SequenceAnalyzer {\n    public static double CalculateMean(IEnumerable<int> source) {\n        ArgumentNullException.ThrowIfNull(source);\n        return source.Where(x => x % 2 == 0).DefaultIfEmpty(0).Average();\n    }\n}",
@@ -35,6 +33,7 @@ var powered_on: bool = true
 var _config_preset: String = "normal"
 var _config_tutorial: bool = false
 var _config_applied: bool = false
+var _paint_cursor: int = 0
 
 
 func _ready() -> void:
@@ -60,7 +59,10 @@ func _setup_screens() -> void:
 		var vp := SubViewport.new()
 		vp.name = "Viewport_" + place
 		vp.size = Vector2i(480, 270)
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		vp.disable_3d = true
+		vp.gui_disable_input = true
+		vp.handle_input_locally = false
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		add_child(vp)
 
 		var student_name: String = StudentRegistry.by_place(place).get("name", place)
@@ -78,7 +80,6 @@ func _setup_screens() -> void:
 			screen_node.material_override = mat
 
 		var full_code: String = SNIPPETS_BY_PLACE[place]
-		var is_ai: bool = place in AI_PLACES
 		var start_pos := _rng.randi_range(24, mini(85, full_code.length()))
 
 		var entry := {
@@ -92,7 +93,6 @@ func _setup_screens() -> void:
 			"state": -1,
 			"code": full_code,
 			"pos": start_pos,
-			"is_ai": is_ai,
 			"powered": powered_on,
 			"broken": false,
 			"locked": false,
@@ -102,9 +102,12 @@ func _setup_screens() -> void:
 			"dur_boot": 5.0,
 			"dur_desktop": 6.0,
 			"dur_ide": 4.0,
+			"benign_mode": "",
+			"benign_timer": 0.0,
+			"benign_cd": _rng.randf_range(14.0, 32.0),
 			"timer": _rng.randf_range(0.05, 0.25),
-			"speed": _rng.randf_range(0.08, 0.18),
-			"paste_cd": _rng.randf_range(1.0, 2.4),
+			"speed": _rng.randf_range(0.18, 0.32),
+			"dirty": true,
 		}
 		_screens.append(entry)
 		_screen_by_place[place] = entry
@@ -113,6 +116,7 @@ func _setup_screens() -> void:
 			_show_special_overlay(entry, "off")
 
 		code_label.text = _highlight_csharp(full_code.substr(0, start_pos)) + "[color=#dcdcaa]|[/color]"
+		_request_redraw(entry, true)
 
 	if _config_applied:
 		configure_for_difficulty(_config_preset, _config_tutorial)
@@ -232,10 +236,27 @@ func _apply_item_power(item: Dictionary, value: bool) -> void:
 			_show_special_overlay(item, "boot")
 
 
+func _request_redraw(item: Dictionary, immediate: bool = false) -> void:
+	if immediate:
+		var vp: SubViewport = item.get("viewport") as SubViewport
+		if vp != null:
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		item["dirty"] = false
+	else:
+		item["dirty"] = true
+
+
 func _show_special_overlay(item: Dictionary, overlay_key: String) -> void:
 	var overlays: Dictionary = item["overlays"]
+	var changed: bool = false
 	for key in overlays:
-		(overlays[key] as Control).visible = (key == overlay_key)
+		var vis: bool = (key == overlay_key)
+		var ctrl := overlays[key] as Control
+		if ctrl.visible != vis:
+			ctrl.visible = vis
+			changed = true
+	if changed:
+		_request_redraw(item, true)
 
 
 func _is_lab_published() -> bool:
@@ -281,7 +302,10 @@ func _process(delta: float) -> void:
 				var dur_ide: float = maxf(float(item.get("dur_ide", 4.0)), 0.1)
 				var bar := item.get("ide_bar") as ColorRect
 				if bar != null:
-					bar.size.x = 240.0 * clampf(bt / dur_ide, 0.0, 1.0)
+					var next_w: float = 240.0 * clampf(bt / dur_ide, 0.0, 1.0)
+					if absf(bar.size.x - next_w) >= 6.0 or bt >= dur_ide:
+						bar.size.x = next_w
+						_request_redraw(item, false)
 				if bt < dur_ide:
 					continue
 				item["boot_stage"] = 3
@@ -294,22 +318,29 @@ func _process(delta: float) -> void:
 		if state != StudentStateScript.State.WORK:
 			continue
 
+		var benign_mode: String = str(item.get("benign_mode", ""))
+		if not benign_mode.is_empty():
+			item["benign_timer"] = float(item.get("benign_timer", 0.0)) - delta
+			if float(item["benign_timer"]) <= 0.0:
+				item["benign_mode"] = ""
+				item["benign_cd"] = _rng.randf_range(20.0, 38.0)
+				_show_special_overlay(item, "")
+		else:
+			item["benign_cd"] = float(item.get("benign_cd", 20.0)) - delta
+			if float(item["benign_cd"]) <= 0.0:
+				var next_benign: String = "docs" if _rng.randf() < 0.55 else "console"
+				item["benign_mode"] = next_benign
+				item["benign_timer"] = _rng.randf_range(6.0, 11.0)
+				_show_special_overlay(item, next_benign)
+
 		var code: String = item["code"]
 		var pos: int = item["pos"]
 
-		if item["is_ai"]:
-			item["paste_cd"] -= delta
-			if item["paste_cd"] <= 0.0:
-				pos += _rng.randi_range(35, 70)
-				item["paste_cd"] = _rng.randf_range(1.6, 3.0)
-			else:
-				continue
-		else:
-			item["timer"] -= delta
-			if item["timer"] > 0.0:
-				continue
-			item["timer"] = item["speed"]
-			pos += _rng.randi_range(1, 3)
+		item["timer"] -= delta
+		if item["timer"] > 0.0:
+			continue
+		item["timer"] = item["speed"]
+		pos += _rng.randi_range(1, 3)
 
 		if pos >= code.length():
 			pos = _rng.randi_range(10, 24)
@@ -317,6 +348,24 @@ func _process(delta: float) -> void:
 		item["pos"] = pos
 		var lbl: RichTextLabel = item["label"]
 		lbl.text = _highlight_csharp(code.substr(0, pos)) + "[color=#dcdcaa]|[/color]"
+		_request_redraw(item, false)
+
+	# Батчинг перерисовки вьюпортов: не более 1 экрана за кадр, чтобы держать стабильно высокий FPS
+	if not _screens.is_empty():
+		var budget: int = 1
+		var total: int = _screens.size()
+		for step in range(total):
+			if budget <= 0:
+				break
+			var idx: int = (_paint_cursor + step) % total
+			var it: Dictionary = _screens[idx]
+			if bool(it.get("dirty", false)):
+				var vp: SubViewport = it.get("viewport") as SubViewport
+				if vp != null:
+					vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+				it["dirty"] = false
+				budget -= 1
+		_paint_cursor = (_paint_cursor + 1) % total
 
 
 func _current_state(place: String) -> int:
@@ -333,6 +382,8 @@ func _sync_state_overlays(item: Dictionary, state: int) -> void:
 	if int(item["state"]) == state:
 		return
 	item["state"] = state
+	item["benign_mode"] = ""
+	item["benign_timer"] = 0.0
 
 	var overlays: Dictionary = item["overlays"]
 	for key in overlays:
@@ -351,6 +402,23 @@ func _sync_state_overlays(item: Dictionary, state: int) -> void:
 			overlays["done"].visible = true
 		StudentStateScript.State.SLEEP:
 			overlays["sleep"].visible = true
+	_request_redraw(item, true)
+
+
+func set_benign_window(place: String, mode: String, duration: float = 8.0) -> void:
+	if not _screen_by_place.has(place):
+		return
+	var item: Dictionary = _screen_by_place[place]
+	if _current_state(place) != StudentStateScript.State.WORK or not bool(item.get("in_ide", false)):
+		return
+	if mode.is_empty():
+		item["benign_mode"] = ""
+		item["benign_timer"] = 0.0
+		_show_special_overlay(item, "")
+	elif mode == "docs" or mode == "console":
+		item["benign_mode"] = mode
+		item["benign_timer"] = duration
+		_show_special_overlay(item, mode)
 
 
 func get_screen_texture(place: String) -> Texture2D:
@@ -367,6 +435,7 @@ func set_locked(place: String, locked: bool) -> void:
 	var overlay: ColorRect = entry["lock_overlay"]
 	if overlay != null:
 		overlay.visible = locked
+	_request_redraw(entry, true)
 
 
 func is_locked(place: String) -> bool:
@@ -382,7 +451,13 @@ func is_in_ide(place: String) -> bool:
 
 
 func is_ai_cheater(place: String) -> bool:
-	return place in AI_PLACES
+	var manager = _get_manager()
+	if manager == null:
+		return false
+	var st = manager.by_place(place)
+	if st == null:
+		return false
+	return bool(st.is_cheating()) or float(st.copied) > 0.0
 
 
 func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dictionary:
@@ -516,6 +591,8 @@ func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dicti
 		"gpt": _make_gpt_overlay(state_layer),
 		"search": _make_search_overlay(state_layer),
 		"classroom": _make_classroom_overlay(state_layer),
+		"docs": _make_docs_overlay(state_layer),
+		"console": _make_console_overlay(state_layer, place),
 		"submit": _make_submit_overlay(state_layer),
 		"done": _make_done_overlay(state_layer),
 		"sleep": _make_sleep_overlay(state_layer),
@@ -809,6 +886,46 @@ func _make_classroom_overlay(parent: Control) -> ColorRect:
 	_overlay_label(bg, "ЛР23_ТРПО.docx\nMicrosoft Word", 346.0, 94.0, 108.0, 26.0, 8, Color(0.20, 0.24, 0.28))
 	_overlay_panel(bg, 340.0, 134.0, 118.0, 24.0, Color(0.95, 0.96, 0.98), Color(0.78, 0.82, 0.86), 10)
 	_overlay_label(bg, "Отменить отправку", 342.0, 138.0, 114.0, 16.0, 8, Color(0.16, 0.38, 0.72)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return bg
+
+
+func _make_docs_overlay(parent: Control) -> ColorRect:
+	# Официальная документация Microsoft Learn по C# (безобидное окно для честного ученика)
+	var bg := _make_overlay(parent, Color(0.975, 0.98, 0.99))
+	_overlay_panel(bg, 0.0, 0.0, 480.0, 24.0, Color(0.16, 0.18, 0.22))
+	_overlay_panel(bg, 12.0, 4.0, 424.0, 16.0, Color(0.11, 0.125, 0.155), Color.TRANSPARENT, 8)
+	_overlay_label(bg, "https://learn.microsoft.com/ru-ru/dotnet/csharp", 22.0, 4.0, 405.0, 16.0, 8, Color(0.82, 0.92, 0.98))
+	_overlay_label(bg, "×", 456.0, 3.0, 16.0, 18.0, 12, Color(0.88, 0.90, 0.94))
+
+	_overlay_panel(bg, 0.0, 24.0, 480.0, 28.0, Color(0.96, 0.97, 0.99), Color(0.84, 0.87, 0.91))
+	_overlay_panel(bg, 12.0, 30.0, 16.0, 16.0, Color(0.15, 0.42, 0.78), Color.TRANSPARENT, 3)
+	_overlay_label(bg, "Microsoft Learn · Документация C# (.NET)", 34.0, 29.0, 280.0, 18.0, 11, Color(0.16, 0.20, 0.28))
+	_overlay_panel(bg, 354.0, 29.0, 114.0, 18.0, Color(0.88, 0.94, 1.0), Color(0.66, 0.80, 0.96), 4)
+	_overlay_label(bg, "Справка (можно)", 356.0, 30.0, 110.0, 16.0, 8, Color(0.10, 0.36, 0.68)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_overlay_label(bg, "Класс List<T> и StringBuilder", 16.0, 60.0, 380.0, 22.0, 14, Color(0.12, 0.14, 0.18))
+	_overlay_label(bg, "Пространства имён: System.Collections.Generic, System.Text", 16.0, 82.0, 440.0, 14.0, 9, Color(0.42, 0.46, 0.52))
+	_overlay_panel(bg, 16.0, 102.0, 448.0, 72.0, Color.WHITE, Color(0.84, 0.86, 0.90), 5)
+	_overlay_label(bg, "Синтаксис и назначение:\nСтроки в C# неизменяемы. Для частой конкатенации в цикле\nрекомендуется использовать буфер StringBuilder(capacity).", 26.0, 108.0, 428.0, 56.0, 10, Color(0.20, 0.23, 0.28))
+	_overlay_panel(bg, 16.0, 182.0, 448.0, 74.0, Color(0.95, 0.96, 0.98), Color(0.82, 0.85, 0.89), 5)
+	_overlay_label(bg, "// Пример из официальной документации\nvar sb = new StringBuilder();\nsb.Append(\"Результат: \").Append(value);", 26.0, 190.0, 428.0, 58.0, 10, Color(0.16, 0.28, 0.44))
+	return bg
+
+
+func _make_console_overlay(parent: Control, place: String) -> ColorRect:
+	# Консоль отладки ConsoleApp.exe (безобидное окно тестирования кода)
+	var bg := _make_overlay(parent, Color(0.055, 0.055, 0.065))
+	_overlay_panel(bg, 0.0, 0.0, 480.0, 24.0, Color(0.92, 0.93, 0.95))
+	_overlay_label(bg, "C:\\repos\\ConsoleApp\\bin\\Debug\\ConsoleApp.exe", 10.0, 4.0, 410.0, 16.0, 9, Color(0.12, 0.14, 0.18))
+	_overlay_label(bg, "×", 458.0, 3.0, 16.0, 18.0, 12, Color(0.20, 0.22, 0.26))
+
+	_overlay_label(bg, "=== Отладочный запуск ConsoleApp (%s) ===" % place, 14.0, 36.0, 450.0, 20.0, 11, Color(0.60, 0.88, 1.0))
+	_overlay_label(bg, "[BUILD] Сборка проекта завершена (0 errors, 0 warnings)", 14.0, 64.0, 450.0, 18.0, 10, Color(0.82, 0.85, 0.88))
+	_overlay_label(bg, "[TEST 1] Входные данные: 5  -> Вывод: 120   [PASS]", 14.0, 90.0, 450.0, 18.0, 10, Color(0.45, 0.92, 0.56))
+	_overlay_label(bg, "[TEST 2] Входные данные: 0  -> Вывод: 1     [PASS]", 14.0, 112.0, 450.0, 18.0, 10, Color(0.45, 0.92, 0.56))
+	_overlay_label(bg, "[TEST 3] Граничный случай   -> Защита OK   [PASS]", 14.0, 134.0, 450.0, 18.0, 10, Color(0.45, 0.92, 0.56))
+	_overlay_label(bg, "ConsoleApp.exe (process 14820) exited with code 0.", 14.0, 174.0, 450.0, 18.0, 10, Color(0.75, 0.78, 0.82))
+	_overlay_label(bg, "Press any key to close this window . . . _", 14.0, 200.0, 450.0, 18.0, 10, Color(0.88, 0.88, 0.90))
 	return bg
 
 
