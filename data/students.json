@@ -12,7 +12,8 @@
 		"sociability": 2,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Пишет чистый код без подсказок, но часто проверяет мелочи"
 	},
 	{
 		"id": "T3",
@@ -27,7 +28,8 @@
 		"sociability": 1,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Сосредоточен на своём варианте и почти не отвлекается"
 	},
 	{
 		"id": "L1",
@@ -42,7 +44,8 @@
 		"sociability": 3,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Старательная, но иногда вступает в перешептывания с соседями"
 	},
 	{
 		"id": "L2",
@@ -57,7 +60,8 @@
 		"sociability": 2,
 		"methods": ["google"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "При первой трудности тянется искать готовые примеры в Google"
 	},
 	{
 		"id": "L3",
@@ -72,7 +76,8 @@
 		"sociability": 3,
 		"methods": ["gpt"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Быстро переключает вкладку с ChatGPT при приближении шагов"
 	},
 	{
 		"id": "L4",
@@ -87,7 +92,8 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Надеется на слитые архивы в Classroom и редко оглядывается"
 	},
 	{
 		"id": "R1",
@@ -102,7 +108,8 @@
 		"sociability": 1,
 		"methods": ["phone"],
 		"phones_known": 1,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Держит телефон на коленях, пока преподаватель смотрит в монитор"
 	},
 	{
 		"id": "R2",
@@ -117,7 +124,8 @@
 		"sociability": 4,
 		"methods": ["gpt"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Игнорирует риск, держит ChatGPT открытым и шепчет подсказки рядом"
 	},
 	{
 		"id": "R3",
@@ -132,7 +140,8 @@
 		"sociability": 2,
 		"methods": ["phone"],
 		"phones_known": 1,
-		"phones_hidden": 1
+		"phones_hidden": 1,
+		"quirk": "Сдаёт один телефон в коробку, но прячет запасной под партой"
 	},
 	{
 		"id": "R4",
@@ -147,7 +156,8 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Внимательно следит за коридором, прежде чем открыть Classroom"
 	},
 	{
 		"id": "C1",
@@ -162,7 +172,8 @@
 		"sociability": 2,
 		"methods": ["google"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Мгновенно сворачивает браузер, как только замечает взгляд"
 	},
 	{
 		"id": "C2",
@@ -177,7 +188,8 @@
 		"sociability": 1,
 		"methods": ["gpt"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Быстро нагоняет прогресс через ИИ, если оставить без присмотра"
 	},
 	{
 		"id": "C3",
@@ -192,7 +204,8 @@
 		"sociability": 3,
 		"methods": ["phone"],
 		"phones_known": 0,
-		"phones_hidden": 1
+		"phones_hidden": 1,
+		"quirk": "Прячет второй смартфон за учебником и списывает без Wi-Fi"
 	},
 	{
 		"id": "C4",
@@ -207,7 +220,8 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Тянет время на уроке и пытается подгрузить чужой архив"
 	},
 	{
 		"id": "C5",
@@ -222,6 +236,7 @@
 		"sociability": 4,
 		"methods": ["phone"],
 		"phones_known": 1,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Общительная, может сдать муляж и перешептываться на среднем ряду"
 	}
 ]
