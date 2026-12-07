@@ -10,6 +10,7 @@ signal closed
 
 const DESKTOP_SIZE := Vector2(800, 480)
 const Win10BootScript = preload("res://scripts/ui/win10_boot_screen.gd")
+const UiStyleScript = preload("res://scripts/ui/ui_style.gd")
 
 @onready var dim: ColorRect = $Root/Dim
 @onready var frame: Panel = $Root/Frame
@@ -206,10 +207,25 @@ func _build_power_overlay() -> void:
 	vbox.add_child(_boot_lbl)
 
 	_power_btn = Button.new()
-	_power_btn.text = "Включить ПК"
-	_power_btn.custom_minimum_size = Vector2(220.0, 52.0)
-	_power_btn.focus_mode = Control.FOCUS_NONE
-	_power_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_power_btn.text = " Включить ПК"
+	var pwr_tex := load("res://assets/ui/icons/power.svg") as Texture2D
+	if pwr_tex != null:
+		_power_btn.icon = pwr_tex
+		_power_btn.expand_icon = true
+	_power_btn.custom_minimum_size = Vector2(236.0, 52.0)
+	_power_btn.add_theme_font_size_override("font_size", 16)
+	UiStyleScript.style_button(
+		_power_btn,
+		UiStyleScript.FLUENT_ACCENT,
+		UiStyleScript.FLUENT_ACCENT_LIGHT,
+		Color("#005a9e"),
+		Color(1.0, 1.0, 1.0, 0.25),
+		Color.WHITE,
+		10,
+		18.0,
+		10.0,
+		8
+	)
 	_power_btn.pressed.connect(_on_power_btn_pressed)
 	vbox.add_child(_power_btn)
 

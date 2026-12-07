@@ -99,8 +99,14 @@ func _try_interact() -> void:
 				if session != null and session.has_method("wake_sleeping_student"):
 					if bool(session.wake_sleeping_student(sleep_place)):
 						return
+				if session != null and session.has_method("help_student"):
+					if bool(session.help_student(sleep_place)):
+						return
+				if session != null and session.has_method("open_student_question"):
+					if bool(session.open_student_question(sleep_place)):
+						return
 			else:
-				_toast_warn("Подойдите ближе к парте, чтобы разбудить ученика")
+				_toast_warn("Подойдите ближе к парте, чтобы взаимодействовать с учеником")
 				return
 
 	if not ray.is_colliding():

@@ -1,0 +1,27 @@
+{
+	"events": {
+		"deans_check": {
+			"title": "Проверка деканата",
+			"duration": 25.0,
+			"heavy": true,
+			"trust_bonus_walking": 5,
+			"trust_penalty_seated": -5
+		},
+		"network_outage": {
+			"title": "Сбой сети Veyon",
+			"duration": 20.0,
+			"heavy": true
+		},
+		"teacher_call": {
+			"title": "Звонок преподавателю",
+			"duration": 10.0,
+			"heavy": true
+		},
+		"checkpoint": {
+			"title": "Контрольная точка",
+			"duration": 45.0,
+			"heavy": false,
+			"risk_bonus": 1
+		}
+	}
+}

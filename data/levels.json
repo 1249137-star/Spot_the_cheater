@@ -1,0 +1,19 @@
+{
+	"levels": [
+		{
+			"level": 1,
+			"id": "level_1",
+			"title": "Контрольная пара · Группа ПО-2409",
+			"preset": "normal",
+			"summary": "6 читеров (телефон, Google, ChatGPT, Classroom) · 2 одновременно",
+			"cheaters_count": 6,
+			"allowed_methods": ["phone", "google", "gpt", "classroom"],
+			"max_concurrent_cheaters": 2,
+			"events_enabled": false,
+			"events": [],
+			"tools": [],
+			"social_cheating": false,
+			"questions_enabled": true
+		}
+	]
+}

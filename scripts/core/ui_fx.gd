@@ -97,6 +97,32 @@ func play_key() -> void:
 		_sfx_key.play()
 
 
+func play_alert(tag: String, subtitle_text: String = "") -> void:
+	if tag in ["question", "key"]:
+		if _sfx_key != null and _sfx_key.stream != null:
+			_sfx_key.pitch_scale = 1.15 if tag == "question" else 1.0
+			_sfx_key.play()
+			_sfx_key.pitch_scale = 1.0
+	else:
+		if _sfx_click != null and _sfx_click.stream != null:
+			_sfx_click.pitch_scale = 0.85 if tag in ["bell", "event"] else 1.05
+			_sfx_click.play()
+			_sfx_click.pitch_scale = 1.0
+
+	if not subtitle_text.is_empty() and is_inside_tree():
+		var sub := get_tree().get_first_node_in_group("subtitle_overlay")
+		if sub != null and sub.has_method("show_subtitle"):
+			sub.show_subtitle(subtitle_text)
+
+
+func apply_ui_scale(scale_val: float) -> void:
+	if not is_inside_tree():
+		return
+	var r := get_tree().root
+	if r != null:
+		r.content_scale_factor = clampf(scale_val, 0.8, 1.5)
+
+
 func bind_controls(root: Node) -> void:
 	if root == null:
 		return

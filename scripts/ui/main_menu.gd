@@ -1,21 +1,26 @@
 extends Node3D
 
+const SaveServiceScript := preload("res://scripts/core/save_service.gd")
+const ScoringServiceScript := preload("res://scripts/core/scoring_service.gd")
+
 @export_file("*.tscn") var game_scene_path: String = "res://scenes/game/game.tscn"
 
 var camera: Camera3D
 var menu_mesh: MeshInstance3D
 var viewport: SubViewport
-var menu_size := Vector2(1.45, 1.35)
-var vp_size := Vector2i(460, 430)
+var menu_size := Vector2(1.42, 1.32)
+var vp_size := Vector2i(460, 428)
 var time_passed := 0.0
 
 var main_vbox: VBoxContainer
 var settings_vbox: VBoxContainer
 var status_label: Label
 var title_label: Label
+var _ver_label: Label
 
 var code_screens: Array[MeshInstance3D] = []
 var screen_timers: Array[float] = []
+
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -27,84 +32,138 @@ func _ready() -> void:
 	if UiFx != null:
 		UiFx.play_menu_music()
 
+
 func _process(delta: float) -> void:
 	time_passed += delta
 	if camera:
-		camera.position.y = 1.65 + sin(time_passed * 1.1) * 0.025
-		camera.rotation_degrees.y = 16.0 + cos(time_passed * 0.8) * 0.6
+		camera.position.y = 1.54 + sin(time_passed * 1.05) * 0.022
+		camera.rotation_degrees.y = 17.5 + cos(time_passed * 0.75) * 0.55
 	if menu_mesh:
-		menu_mesh.position.y = 1.68 + cos(time_passed * 1.4) * 0.015
+		menu_mesh.position.y = 1.58 + cos(time_passed * 1.35) * 0.012
 	animate_student_code_screens(delta)
+
 
 func setup_environment() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(1.15, 1.65, 3.6)
-	camera.rotation_degrees = Vector3(-4, 16, 0)
+	camera.position = Vector3(1.18, 1.54, 3.62)
+	camera.rotation_degrees = Vector3(-5.0, 17.5, 0.0)
 	add_child(camera)
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.05, 0.08)
+	env.background_color = Color(0.024, 0.058, 0.072)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.12, 0.18, 0.25)
+	env.ambient_light_color = Color(0.11, 0.22, 0.24)
+	env.ambient_light_energy = 0.72
 	env.glow_enabled = true
-	env.glow_intensity = 1.3
-	env.glow_bloom = 0.2
+	env.glow_intensity = 1.45
+	env.glow_bloom = 0.24
 
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 
+
 func build_room() -> void:
-	create_toon_box(Vector3(9, 0.2, 9), Vector3(0, -0.1, 0), Color(0.20, 0.16, 0.13), false)
-	create_toon_box(Vector3(0.2, 4.5, 9), Vector3(-2.4, 2.25, 0), Color(0.16, 0.25, 0.22), false)
-	create_toon_box(Vector3(9, 4.5, 0.2), Vector3(0, 2.25, -3.5), Color(0.12, 0.19, 0.18), false)
+	# Тёмный кабинет-пульт управления с глубоким бирюзово-сланцевым освещением
+	create_toon_box(Vector3(10.0, 0.2, 10.0), Vector3(0.0, -0.1, 0.0), Color(0.13, 0.14, 0.13), false)
+	create_toon_box(Vector3(0.25, 4.8, 10.0), Vector3(-2.55, 2.35, 0.0), Color(0.11, 0.19, 0.18), false)
+	create_toon_box(Vector3(10.0, 4.8, 0.25), Vector3(0.0, 2.35, -3.55), Color(0.09, 0.15, 0.15), false)
+	create_toon_box(Vector3(10.0, 0.25, 10.0), Vector3(0.0, 4.2, 0.0), Color(0.06, 0.10, 0.11), false)
+
+	# Архитектурные пилястры для объёма и глубины
+	create_toon_box(Vector3(0.32, 4.4, 0.36), Vector3(-2.35, 2.1, -2.5), Color(0.09, 0.14, 0.14))
+	create_toon_box(Vector3(0.32, 4.4, 0.36), Vector3(-2.35, 2.1, 2.85), Color(0.09, 0.14, 0.14))
+
 
 func build_giant_monitor_and_desk() -> void:
 	var center_z := 0.25
 
-	create_toon_box(Vector3(1.15, 0.08, 3.6), Vector3(-1.72, 0.78, center_z), Color(0.46, 0.28, 0.15))
-	create_toon_box(Vector3(1.0, 0.74, 0.08), Vector3(-1.72, 0.37, center_z - 1.62), Color(0.13, 0.14, 0.16))
-	create_toon_box(Vector3(1.0, 0.74, 0.08), Vector3(-1.72, 0.37, center_z + 1.62), Color(0.13, 0.14, 0.16))
-	create_toon_box(Vector3(0.06, 0.55, 3.2), Vector3(-2.15, 0.45, center_z), Color(0.16, 0.18, 0.20))
+	# Консольный стол пульта наблюдения
+	create_toon_box(Vector3(1.12, 0.09, 3.65), Vector3(-1.72, 0.78, center_z), Color(0.26, 0.22, 0.18))
+	create_toon_box(Vector3(1.00, 0.74, 0.08), Vector3(-1.72, 0.37, center_z - 1.64), Color(0.12, 0.14, 0.16))
+	create_toon_box(Vector3(1.00, 0.74, 0.08), Vector3(-1.72, 0.37, center_z + 1.64), Color(0.12, 0.14, 0.16))
+	create_toon_box(Vector3(0.06, 0.56, 3.25), Vector3(-2.15, 0.45, center_z), Color(0.14, 0.16, 0.19))
 
-	create_toon_box(Vector3(0.46, 0.48, 0.22), Vector3(-1.75, 0.25, center_z + 1.38), Color(0.11, 0.12, 0.14))
+	# Разноцветные кнопки пульта вдоль края консоли (как в комнате слежения на фото)
+	var btn_colors := [
+		Color(0.92, 0.24, 0.18),
+		Color(0.20, 0.85, 0.38),
+		Color(0.96, 0.76, 0.18),
+		Color(0.24, 0.72, 0.98),
+	]
+	for bi in range(10):
+		var bz := center_z - 1.1 + float(bi) * 0.24
+		var b_col: Color = btn_colors[bi % btn_colors.size()]
+		var b_mi := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.032
+		bm.bottom_radius = 0.036
+		bm.height = 0.024
+		bm.radial_segments = 10
+		b_mi.mesh = bm
+		b_mi.position = Vector3(-1.32, 0.835, bz)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = b_col
+		bmat.emission_enabled = true
+		bmat.emission = b_col
+		bmat.emission_energy_multiplier = 0.85
+		b_mi.material_override = bmat
+		add_child(b_mi)
+
+	# Системный блок справа под столом + голубой светодиод
+	create_toon_box(Vector3(0.46, 0.50, 0.24), Vector3(-1.75, 0.26, center_z + 1.38), Color(0.10, 0.12, 0.15))
 	var pc_led := MeshInstance3D.new()
 	var led_box := BoxMesh.new()
 	led_box.size = Vector3(0.02, 0.28, 0.03)
 	pc_led.mesh = led_box
 	pc_led.position = Vector3(-1.51, 0.28, center_z + 1.38)
 	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color(0.2, 0.9, 1.0)
+	led_mat.albedo_color = Color(0.20, 0.90, 1.0)
 	led_mat.emission_enabled = true
-	led_mat.emission = Color(0.2, 0.9, 1.0)
+	led_mat.emission = Color(0.20, 0.90, 1.0)
 	led_mat.emission_energy_multiplier = 2.0
 	pc_led.material_override = led_mat
 	add_child(pc_led)
 
-	create_toon_box(Vector3(0.26, 0.01, 0.76), Vector3(-1.40, 0.825, center_z + 0.1), Color(0.12, 0.13, 0.15), false)
-	create_toon_box(Vector3(0.18, 0.02, 0.48), Vector3(-1.40, 0.835, center_z + 0.02), Color(0.18, 0.2, 0.24))
-	create_toon_box(Vector3(0.11, 0.025, 0.07), Vector3(-1.40, 0.835, center_z + 0.38), Color(0.18, 0.2, 0.24))
+	# Акцентная синяя тумба/бочка справа у стены пульта (узнаваемая деталь композиции)
+	var drum := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.26
+	dm.bottom_radius = 0.26
+	dm.height = 0.78
+	dm.radial_segments = 16
+	drum.mesh = dm
+	drum.position = Vector3(-1.95, 0.39, center_z - 2.30)
+	drum.material_override = create_toon_material(Color(0.12, 0.32, 0.62))
+	add_child(drum)
 
-	create_toon_box(Vector3(0.32, 0.025, 0.24), Vector3(-1.55, 0.835, center_z - 0.85), Color(0.92, 0.92, 0.90))
-	create_toon_box(Vector3(0.30, 0.02, 0.22), Vector3(-1.53, 0.855, center_z - 0.82), Color(0.96, 0.93, 0.82))
+	# Коврик, клавиатура, мышь и стопка конспектов
+	create_toon_box(Vector3(0.28, 0.01, 0.78), Vector3(-1.54, 0.826, center_z + 0.08), Color(0.10, 0.12, 0.14), false)
+	create_toon_box(Vector3(0.18, 0.02, 0.48), Vector3(-1.54, 0.836, center_z + 0.02), Color(0.16, 0.18, 0.22))
+	create_toon_box(Vector3(0.10, 0.025, 0.07), Vector3(-1.54, 0.836, center_z + 0.36), Color(0.16, 0.18, 0.22))
 
+	# Кружка преподавателя и настольная лампа
 	var mug := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.055
-	cyl.bottom_radius = 0.05
-	cyl.height = 0.12
+	cyl.top_radius = 0.050
+	cyl.bottom_radius = 0.045
+	cyl.height = 0.11
 	mug.mesh = cyl
-	mug.position = Vector3(-1.45, 0.88, center_z + 0.85)
-	mug.material_override = create_toon_material(Color(0.88, 0.22, 0.15))
+	mug.position = Vector3(-1.46, 0.88, center_z + 0.86)
+	mug.material_override = create_toon_material(Color(0.88, 0.24, 0.16))
 	add_child(mug)
 
-	create_toon_box(Vector3(0.16, 0.03, 0.16), Vector3(-1.82, 0.835, center_z + 1.38), Color(0.15, 0.16, 0.18))
-	create_toon_box(Vector3(0.03, 0.45, 0.03), Vector3(-1.85, 1.05, center_z + 1.41), Color(0.2, 0.22, 0.25))
-	create_toon_box(Vector3(0.22, 0.06, 0.14), Vector3(-1.75, 1.26, center_z + 1.31), Color(0.22, 0.24, 0.28))
+	create_toon_box(Vector3(0.16, 0.03, 0.16), Vector3(-1.80, 0.835, center_z + 1.38), Color(0.15, 0.16, 0.18))
+	create_toon_box(Vector3(0.03, 0.45, 0.03), Vector3(-1.84, 1.05, center_z + 1.41), Color(0.20, 0.22, 0.25))
+	create_toon_box(Vector3(0.22, 0.06, 0.14), Vector3(-1.74, 1.26, center_z + 1.31), Color(0.22, 0.24, 0.28))
 
-	create_toon_box(Vector3(0.14, 2.38, 3.95), Vector3(-2.22, 2.18, center_z), Color(0.07, 0.08, 0.10))
-	create_toon_box(Vector3(0.18, 0.28, 0.48), Vector3(-2.22, 0.92, center_z), Color(0.09, 0.10, 0.12))
+	# Офисное вращающееся кресло перед пультом (как в центре кадра на фото)
+	_build_console_chair(Vector3(-0.78, 0.0, center_z + 0.05))
+
+	# Огромная стена из 15 экранов Veyon (3x5)
+	create_toon_box(Vector3(0.14, 2.38, 3.95), Vector3(-2.24, 2.18, center_z), Color(0.06, 0.08, 0.10))
+	create_toon_box(Vector3(0.18, 0.28, 0.48), Vector3(-2.24, 0.92, center_z), Color(0.08, 0.09, 0.11))
 
 	var rows := 3
 	var cols := 5
@@ -121,55 +180,103 @@ func build_giant_monitor_and_desk() -> void:
 
 			var y_pos: float = 2.18 + (1 - r) * (scr_h + gap)
 			var z_pos: float = center_z + (c - 2) * (scr_w + gap)
-			feed.position = Vector3(-2.14, y_pos, z_pos)
+			feed.position = Vector3(-2.16, y_pos, z_pos)
 
 			var mat := StandardMaterial3D.new()
 			var tex := generate_code_screen_texture(false)
 			mat.albedo_texture = tex
 			mat.emission_enabled = true
 			mat.emission_texture = tex
-			mat.emission_energy_multiplier = 1.65
+			mat.emission_energy_multiplier = 1.85
 			feed.material_override = mat
 
 			add_child(feed)
 			code_screens.append(feed)
 			screen_timers.append(randf_range(0.4, 3.5))
 
+	# Мощное бирюзово-голубое свечение стены экранов и тёплый акцент лампы
 	var monitor_light := OmniLight3D.new()
-	monitor_light.position = Vector3(-1.35, 2.15, center_z)
-	monitor_light.light_color = Color(0.35, 0.85, 1.0)
-	monitor_light.light_energy = 3.2
-	monitor_light.omni_range = 6.5
+	monitor_light.position = Vector3(-1.30, 2.10, center_z)
+	monitor_light.light_color = Color(0.28, 0.88, 1.0)
+	monitor_light.light_energy = 3.8
+	monitor_light.omni_range = 7.2
 	add_child(monitor_light)
 
 	var desk_lamp_light := OmniLight3D.new()
-	desk_lamp_light.position = Vector3(-1.60, 1.18, center_z + 1.15)
-	desk_lamp_light.light_color = Color(1.0, 0.78, 0.45)
-	desk_lamp_light.light_energy = 1.5
-	desk_lamp_light.omni_range = 2.5
+	desk_lamp_light.position = Vector3(-1.55, 1.18, center_z + 1.15)
+	desk_lamp_light.light_color = Color(1.0, 0.68, 0.34)
+	desk_lamp_light.light_energy = 1.85
+	desk_lamp_light.omni_range = 3.2
 	add_child(desk_lamp_light)
+
+	# Если включена новогодняя версия, ставим маленькую ёлочку и на пульт в меню
+	if bool(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "new_year_mode", false)):
+		_build_menu_festive_tree(Vector3(-1.52, 0.83, center_z - 1.28))
+
+
+func _build_console_chair(pos: Vector3) -> void:
+	var chair := Node3D.new()
+	chair.position = pos
+	chair.rotation.y = deg_to_rad(14.0)
+	add_child(chair)
+
+	# Крестовина на колёсиках и газлифт
+	create_toon_box(Vector3(0.46, 0.04, 0.06), Vector3(0.0, 0.05, 0.0), Color(0.14, 0.16, 0.19), true, chair)
+	create_toon_box(Vector3(0.06, 0.04, 0.46), Vector3(0.0, 0.05, 0.0), Color(0.14, 0.16, 0.19), true, chair)
+	var col := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.032
+	cm.bottom_radius = 0.038
+	cm.height = 0.38
+	col.mesh = cm
+	col.position = Vector3(0.0, 0.25, 0.0)
+	col.material_override = create_toon_material(Color(0.16, 0.18, 0.22))
+	chair.add_child(col)
+
+	# Сиденье и спинка
+	create_toon_box(Vector3(0.42, 0.08, 0.44), Vector3(0.0, 0.46, 0.0), Color(0.12, 0.13, 0.16), true, chair)
+	create_toon_box(Vector3(0.07, 0.44, 0.38), Vector3(0.18, 0.72, 0.0), Color(0.14, 0.16, 0.20), true, chair)
+
+
+func _build_menu_festive_tree(pos: Vector3) -> void:
+	var tree := Node3D.new()
+	tree.position = pos
+	add_child(tree)
+	var pine := create_toon_material(Color(0.09, 0.38, 0.18))
+	for tier in [{"y": 0.14, "h": 0.22, "r": 0.16}, {"y": 0.28, "h": 0.18, "r": 0.11}]:
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.bottom_radius = float(tier["r"])
+		cm.top_radius = 0.015
+		cm.height = float(tier["h"])
+		cm.radial_segments = 10
+		m.mesh = cm
+		m.position = Vector3(0, float(tier["y"]), 0)
+		m.material_override = pine
+		tree.add_child(m)
+
 
 func generate_code_screen_texture(is_cheating: bool) -> ImageTexture:
 	var w := 96
 	var h := 72
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 
-	var bg: Color = Color(0.18, 0.04, 0.04) if is_cheating else Color(0.04, 0.11, 0.16)
+	var bg: Color = Color(0.20, 0.04, 0.04) if is_cheating else Color(0.05, 0.15, 0.22)
 	img.fill(bg)
 
-	var header_col: Color = Color(0.85, 0.2, 0.15) if is_cheating else Color(0.15, 0.45, 0.65)
+	var header_col: Color = Color(0.90, 0.22, 0.16) if is_cheating else Color(0.16, 0.56, 0.78)
 	for x in range(w):
 		for y in range(6):
 			img.set_pixel(x, y, header_col)
 
 	var code_colors: Array[Color] = [
-		Color(0.3, 0.9, 1.0),
-		Color(0.4, 0.95, 0.55),
-		Color(0.95, 0.8, 0.35),
-		Color(0.85, 0.85, 0.9)
+		Color(0.32, 0.94, 1.0),
+		Color(0.45, 0.96, 0.60),
+		Color(0.96, 0.84, 0.35),
+		Color(0.88, 0.90, 0.96)
 	]
 	if is_cheating:
-		code_colors = [Color(1.0, 0.35, 0.25), Color(1.0, 0.75, 0.2)]
+		code_colors = [Color(1.0, 0.36, 0.26), Color(1.0, 0.78, 0.22)]
 
 	var y := 10
 	while y < h - 4:
@@ -184,6 +291,7 @@ func generate_code_screen_texture(is_cheating: bool) -> ImageTexture:
 
 	return ImageTexture.create_from_image(img)
 
+
 func animate_student_code_screens(delta: float) -> void:
 	for i in range(code_screens.size()):
 		screen_timers[i] -= delta
@@ -193,8 +301,9 @@ func animate_student_code_screens(delta: float) -> void:
 			var mat := code_screens[i].material_override as StandardMaterial3D
 			mat.albedo_texture = tex
 			mat.emission_texture = tex
-			mat.emission_energy_multiplier = 2.2 if cheating else 1.65
+			mat.emission_energy_multiplier = 2.3 if cheating else 1.85
 			screen_timers[i] = randf_range(0.8, 2.5) if cheating else randf_range(1.2, 4.0)
+
 
 func create_toon_box(size: Vector3, pos: Vector3, color: Color, outline := true, parent: Node = self) -> void:
 	var mesh_inst := MeshInstance3D.new()
@@ -208,13 +317,14 @@ func create_toon_box(size: Vector3, pos: Vector3, color: Color, outline := true,
 		var outline_mat := StandardMaterial3D.new()
 		outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
 		outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		outline_mat.albedo_color = Color(0.04, 0.04, 0.05)
+		outline_mat.albedo_color = Color(0.03, 0.03, 0.04)
 		outline_mat.grow = true
 		outline_mat.grow_amount = 0.015
 		mat.next_pass = outline_mat
 
 	mesh_inst.material_override = mat
 	parent.add_child(mesh_inst)
+
 
 func create_toon_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -224,6 +334,7 @@ func create_toon_material(color: Color) -> StandardMaterial3D:
 	mat.roughness = 0.4
 	return mat
 
+
 func build_3d_menu() -> void:
 	viewport = SubViewport.new()
 	viewport.size = vp_size
@@ -232,50 +343,73 @@ func build_3d_menu() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
 
-	var bg_panel := PanelContainer.new()
-	bg_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.12, 0.12, 0.14, 0.95)
-	bg_style.border_width_left = 6
-	bg_style.border_width_right = 6
-	bg_style.border_width_top = 6
-	bg_style.border_width_bottom = 6
-	bg_style.border_color = Color(0.05, 0.05, 0.06)
-	bg_style.set_content_margin_all(14)
-	bg_panel.add_theme_stylebox_override("panel", bg_style)
-	viewport.add_child(bg_panel)
+	# Строгий наклонный фрейм в духе меню на референсе (тёмная шапка + полосы + оранжевый фокус)
+	var outer_vbox := VBoxContainer.new()
+	outer_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outer_vbox.add_theme_constant_override("separation", 4)
+	viewport.add_child(outer_vbox)
+
+	var top_meta := HBoxContainer.new()
+	outer_vbox.add_child(top_meta)
+	_ver_label = Label.new()
+	_ver_label.text = "Ver#1.0 · ТРПО"
+	_ver_label.add_theme_font_size_override("font_size", 14)
+	_ver_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
+	_ver_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04))
+	_ver_label.add_theme_constant_override("outline_size", 3)
+	top_meta.add_child(_ver_label)
+
+	var card := PanelContainer.new()
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var card_st := StyleBoxFlat.new()
+	card_st.bg_color = Color(0.09, 0.095, 0.115, 0.98)
+	card_st.border_color = Color(0.04, 0.04, 0.05, 1.0)
+	card_st.set_border_width_all(3)
+	card_st.set_corner_radius_all(4)
+	card_st.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	card_st.shadow_size = 14
+	card_st.set_content_margin_all(4)
+	card.add_theme_stylebox_override("panel", card_st)
+	outer_vbox.add_child(card)
 
 	var root_box := VBoxContainer.new()
-	root_box.add_theme_constant_override("separation", 8)
-	bg_panel.add_child(root_box)
+	root_box.add_theme_constant_override("separation", 4)
+	card.add_child(root_box)
 
 	var header := PanelContainer.new()
-	var header_style := StyleBoxFlat.new()
-	header_style.bg_color = Color(0.22, 0.22, 0.24)
-	header_style.set_content_margin_all(16)
-	header.add_theme_stylebox_override("panel", header_style)
+	var header_st := StyleBoxFlat.new()
+	header_st.bg_color = Color(0.13, 0.14, 0.17, 1.0)
+	header_st.border_color = Color(0.04, 0.04, 0.06, 1.0)
+	header_st.border_width_bottom = 3
+	header_st.content_margin_left = 14.0
+	header_st.content_margin_right = 14.0
+	header_st.content_margin_top = 10.0
+	header_st.content_margin_bottom = 10.0
+	header.add_theme_stylebox_override("panel", header_st)
 	root_box.add_child(header)
 
 	title_label = Label.new()
 	title_label.text = "ГЛАВНОЕ МЕНЮ"
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	title_label.add_theme_font_size_override("font_size", 36)
+	title_label.add_theme_font_size_override("font_size", 29)
 	title_label.add_theme_color_override("font_color", Color.WHITE)
+	title_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
+	title_label.add_theme_constant_override("outline_size", 4)
 	header.add_child(title_label)
 
 	main_vbox = VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 8)
+	main_vbox.add_theme_constant_override("separation", 2)
 	root_box.add_child(main_vbox)
 
 	var menu_items := [
-		{"text": "Обучение", "action": _on_tutorial_pressed},
 		{"text": "Играть", "action": _on_play_pressed},
+		{"text": "Обучение", "action": _on_tutorial_pressed},
 		{"text": "Настройки", "action": _on_options_pressed},
-		{"text": "Выход", "action": _on_exit_pressed}
+		{"text": "Выход", "action": _on_exit_pressed},
 	]
 
 	for item in menu_items:
-		var btn := create_styled_button(item["text"], 60)
+		var btn := create_styled_button(item["text"], 54)
 		btn.pressed.connect(item["action"])
 		main_vbox.add_child(btn)
 
@@ -283,18 +417,19 @@ func build_3d_menu() -> void:
 	status_label.text = ""
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	status_label.add_theme_font_size_override("font_size", 18)
-	status_label.add_theme_color_override("font_color", Color(1.0, 0.65, 0.25))
+	status_label.add_theme_font_size_override("font_size", 14)
+	status_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.20))
 	main_vbox.add_child(status_label)
+	_refresh_profile_banner()
 
 	settings_vbox = VBoxContainer.new()
-	settings_vbox.add_theme_constant_override("separation", 14)
+	settings_vbox.add_theme_constant_override("separation", 12)
 	settings_vbox.visible = false
 	root_box.add_child(settings_vbox)
 
 	var vol_label := Label.new()
 	vol_label.text = "Громкость звука: 100%"
-	vol_label.add_theme_font_size_override("font_size", 24)
+	vol_label.add_theme_font_size_override("font_size", 21)
 	vol_label.add_theme_color_override("font_color", Color.WHITE)
 	settings_vbox.add_child(vol_label)
 
@@ -302,7 +437,7 @@ func build_3d_menu() -> void:
 	vol_slider.min_value = 0.0
 	vol_slider.max_value = 100.0
 	vol_slider.value = 100.0
-	vol_slider.custom_minimum_size = Vector2(0, 32)
+	vol_slider.custom_minimum_size = Vector2(0, 30)
 	vol_slider.value_changed.connect(func(val: float) -> void:
 		vol_label.text = "Громкость звука: %d%%" % int(val)
 		var bus_idx := AudioServer.get_bus_index("Master")
@@ -313,7 +448,7 @@ func build_3d_menu() -> void:
 
 	var fullscreen_check := CheckButton.new()
 	fullscreen_check.text = "Полноэкранный режим"
-	fullscreen_check.add_theme_font_size_override("font_size", 24)
+	fullscreen_check.add_theme_font_size_override("font_size", 21)
 	fullscreen_check.add_theme_color_override("font_color", Color.WHITE)
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	fullscreen_check.toggled.connect(func(pressed: bool) -> void:
@@ -324,7 +459,33 @@ func build_3d_menu() -> void:
 	)
 	settings_vbox.add_child(fullscreen_check)
 
-	var back_btn := create_styled_button("Назад", 68)
+	var ny_check := CheckButton.new()
+	ny_check.text = "Новогодняя версия класса"
+	ny_check.add_theme_font_size_override("font_size", 21)
+	ny_check.add_theme_color_override("font_color", Color(0.75, 0.92, 1.0))
+	ny_check.button_pressed = bool(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "new_year_mode", false))
+	ny_check.toggled.connect(func(pressed: bool) -> void:
+		var cur: Dictionary = SaveServiceScript.load_data()
+		var upd: Dictionary = SaveServiceScript.set_setting(cur, "new_year_mode", pressed, get_node_or_null("/root/Bus"))
+		SaveServiceScript.save_data(upd)
+	)
+	settings_vbox.add_child(ny_check)
+
+	var unlock_shop_btn := create_styled_button("Разблокировать весь магазин", 48)
+	unlock_shop_btn.add_theme_font_size_override("font_size", 18)
+	if ScoringServiceScript.are_all_shop_bonuses_unlocked(SaveServiceScript.load_data()):
+		unlock_shop_btn.text = "Весь магазин открыт ✓"
+		unlock_shop_btn.disabled = true
+	unlock_shop_btn.pressed.connect(func() -> void:
+		var upd: Dictionary = ScoringServiceScript.unlock_all_shop(SaveServiceScript.load_data())
+		SaveServiceScript.save_data(upd)
+		unlock_shop_btn.text = "Весь магазин открыт ✓"
+		unlock_shop_btn.disabled = true
+		_refresh_profile_banner()
+	)
+	settings_vbox.add_child(unlock_shop_btn)
+
+	var back_btn := create_styled_button("Назад", 56)
 	back_btn.pressed.connect(func() -> void:
 		settings_vbox.visible = false
 		main_vbox.visible = true
@@ -338,8 +499,8 @@ func build_3d_menu() -> void:
 	var quad := QuadMesh.new()
 	quad.size = menu_size
 	menu_mesh.mesh = quad
-	menu_mesh.position = Vector3(1.58, 1.68, 1.45)
-	menu_mesh.rotation_degrees = Vector3(0, -14, 1.5)
+	menu_mesh.position = Vector3(1.42, 1.58, 1.38)
+	menu_mesh.rotation_degrees = Vector3(0.0, -14.0, 1.2)
 
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -358,37 +519,59 @@ func build_3d_menu() -> void:
 	area.add_child(col)
 	area.input_event.connect(_on_menu_input_event)
 
+
 func create_styled_button(btn_text: String, height: int) -> Button:
-	var style_normal := StyleBoxFlat.new()
-	style_normal.bg_color = Color(0.84, 0.84, 0.86)
-	style_normal.border_width_bottom = 4
-	style_normal.border_color = Color(0.45, 0.45, 0.48)
-	style_normal.content_margin_right = 20
-
-	var style_hover := StyleBoxFlat.new()
-	style_hover.bg_color = Color(0.95, 0.36, 0.06)
-	style_hover.border_width_top = 3
-	style_hover.border_width_bottom = 4
-	style_hover.border_color = Color(1.0, 0.7, 0.3)
-	style_hover.content_margin_right = 20
-
-	var style_pressed := StyleBoxFlat.new()
-	style_pressed.bg_color = Color(0.75, 0.25, 0.02)
-	style_pressed.content_margin_right = 20
-
 	var btn := Button.new()
 	btn.text = btn_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	btn.custom_minimum_size = Vector2(0, height)
-	btn.add_theme_font_size_override("font_size", 28)
-	btn.add_theme_color_override("font_color", Color(0.12, 0.12, 0.14))
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_size_override("font_size", 25)
+
+	# Светло-серые полосы с тёмной рамкой и ярким оранжевым выделением при наведении (как на фото)
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color("#dcdee3")
+	n.border_color = Color("#16181f")
+	n.set_border_width_all(2)
+	n.set_corner_radius_all(2)
+	n.content_margin_left = 16.0
+	n.content_margin_right = 20.0
+	n.content_margin_top = 6.0
+	n.content_margin_bottom = 6.0
+
+	var h := StyleBoxFlat.new()
+	h.bg_color = Color("#e85212")
+	h.border_color = Color("#ffa044")
+	h.set_border_width_all(3)
+	h.set_corner_radius_all(3)
+	h.shadow_color = Color(1.0, 0.42, 0.12, 0.72)
+	h.shadow_size = 10
+	h.content_margin_left = 16.0
+	h.content_margin_right = 20.0
+	h.content_margin_top = 6.0
+	h.content_margin_bottom = 6.0
+
+	var p := StyleBoxFlat.new()
+	p.bg_color = Color("#c84108")
+	p.border_color = Color("#ffc46b")
+	p.set_border_width_all(3)
+	p.set_corner_radius_all(3)
+	p.content_margin_left = 16.0
+	p.content_margin_right = 20.0
+	p.content_margin_top = 6.0
+	p.content_margin_bottom = 6.0
+
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("focus", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_color_override("font_color", Color("#181b21"))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_focus_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-	btn.add_theme_stylebox_override("normal", style_normal)
-	btn.add_theme_stylebox_override("hover", style_hover)
-	btn.add_theme_stylebox_override("focus", style_hover)
-	btn.add_theme_stylebox_override("pressed", style_pressed)
 	return btn
+
 
 func _on_menu_input_event(_cam: Node, event: InputEvent, click_pos: Vector3, _normal: Vector3, _shape_idx: int) -> void:
 	if event is InputEventMouse:
@@ -402,10 +585,12 @@ func _on_menu_input_event(_cam: Node, event: InputEvent, click_pos: Vector3, _no
 			cloned_event.relative = Vector2.ZERO
 		viewport.push_input(cloned_event)
 
+
 func _on_tutorial_pressed() -> void:
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		bus.start_in_tutorial = true
+		bus.use_daily_seed = false
 	if game_scene_path != "":
 		if UiFx != null and UiFx.has_method("fade_to_scene"):
 			UiFx.fade_to_scene(game_scene_path)
@@ -419,6 +604,7 @@ func _on_play_pressed() -> void:
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		bus.start_in_tutorial = false
+		bus.use_daily_seed = false
 	if game_scene_path != "":
 		if UiFx != null and UiFx.has_method("fade_to_scene"):
 			UiFx.fade_to_scene(game_scene_path)
@@ -427,10 +613,26 @@ func _on_play_pressed() -> void:
 	else:
 		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
 
+
+func _refresh_profile_banner() -> void:
+	if status_label == null:
+		return
+	var prof: Dictionary = SaveServiceScript.get_profile(SaveServiceScript.load_data())
+	var best: String = str(prof.get("best_grade", ""))
+	var played: int = int(prof.get("sessions_played", 0))
+	var comps: Array = prof.get("completed_difficulties", [])
+	var bonuses: int = (prof.get("upgrades", []) as Array).size()
+	if played > 0 and not best.is_empty():
+		status_label.text = "Ранг: %s | Пар: %d | Побед по сл.: %d/3 | Бонусов: %d" % [best, played, comps.size(), bonuses]
+	else:
+		status_label.text = "Готовы к паре · Магазин и Telegram на ПК"
+
+
 func _on_options_pressed() -> void:
 	main_vbox.visible = false
 	settings_vbox.visible = true
 	title_label.text = "НАСТРОЙКИ"
+
 
 func _on_exit_pressed() -> void:
 	get_tree().quit()

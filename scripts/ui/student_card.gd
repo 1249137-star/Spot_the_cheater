@@ -28,14 +28,29 @@ var _dialog_status: Label
 func _ready() -> void:
 	add_to_group("student_card")
 	visible = false
+	offset_left = -220.0
+	offset_top = -198.0
+	offset_right = 220.0
+	offset_bottom = -66.0
+	if name_label != null:
+		name_label.offset_right = 424.0
+	if info_label != null:
+		info_label.offset_right = 424.0
+	if action_label != null:
+		action_label.offset_right = 424.0
+		action_label.offset_bottom = 122.0
+		action_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_player = get_tree().get_first_node_in_group("player")
 	var card_st := StyleBoxFlat.new()
-	card_st.bg_color = Color(0.06, 0.09, 0.14, 0.92)
-	card_st.border_color = Color(0.32, 0.58, 0.90, 0.88)
+	card_st.bg_color = Color(0.08, 0.09, 0.12, 0.92)
+	card_st.border_color = Color(0.28, 0.62, 0.96, 0.88)
 	card_st.set_border_width_all(1)
 	card_st.border_width_left = 4
-	card_st.set_corner_radius_all(8)
-	card_st.set_content_margin_all(10)
+	card_st.set_corner_radius_all(12)
+	card_st.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	card_st.shadow_size = 12
+	card_st.shadow_offset = Vector2(0.0, 4.0)
+	card_st.set_content_margin_all(12)
 	add_theme_stylebox_override("panel", card_st)
 	_build_dialog()
 
@@ -81,28 +96,39 @@ func _process(_delta: float) -> void:
 			extra_suffix += " (+%d)" % (extras.size() - 1)
 
 	name_label.text = "%s · %s" % [student.name, student.place]
+	offset_top = -198.0
 	info_label.text = "Вариант %d · цель %d%% · Доска почета: %d%s" % [
 		student.variant, int(student.lab_target), evidence_count, extra_suffix
 	]
 	var perm_allowed: bool = false
+	var perm_reason: String = ""
 	if session != null and session.has_method("check_extra_variant_permission"):
 		var perm: Dictionary = session.check_extra_variant_permission(place)
 		perm_allowed = bool(perm.get("allowed", false))
+		perm_reason = str(perm.get("reason", ""))
+	var has_permit: bool = session != null and session.has_method("has_search_permit") and bool(session.has_search_permit())
+	var search_line: String = "[3] Обыскать парту" if has_permit else "[3] Обыск недоступен"
 
 	if int(student.state) == StudentStateScript.State.SLEEP:
-		action_label.text = "[E] Разбудить   [V] + вариант"
+		action_label.text = "[E] Разбудить   [V] + вариант\n%s" % search_line
 		action_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	elif int(student.state) == StudentStateScript.State.QUESTION:
+		action_label.text = "[E] Помочь ученику (+1 доверия)"
+		action_label.add_theme_color_override("font_color", Color(0.45, 0.85, 1.0))
 	elif int(student.state) == StudentStateScript.State.CHEAT_PHONE:
-		action_label.text = "Списывает с телефона! [V] + вариант"
+		action_label.text = "Списывает с телефона! [V] + вариант\n%s" % ("[3] Обыскать / изъять" if has_permit else "Успели к парте - жмите [V]!")
+		action_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+	elif perm_allowed and perm_reason == "caught_in_person":
+		action_label.text = "Списывает на глазах! [V] Поймать с поличным\n%s" % search_line
 		action_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 	elif perm_allowed:
-		action_label.text = "Нарушение зафиксировано · [V] + вариант"
+		action_label.text = "Нарушение зафиксировано · [V] + вариант\n%s" % search_line
 		action_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.32))
 	elif int(student.state) == StudentStateScript.State.DONE:
-		action_label.text = "Работа зачтена"
+		action_label.text = "Работа зачтена (санкции недоступны)"
 		action_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.60))
 	else:
-		action_label.text = "Работает над ЛР №23"
+		action_label.text = "Работает над ЛР №23\n%s" % search_line
 		action_label.add_theme_color_override("font_color", Color(0.75, 0.82, 0.90))
 	visible = true
 
@@ -123,9 +149,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if place.is_empty():
 		return
 
-	if event.physical_keycode == KEY_V:
+	if event.physical_keycode == KEY_3:
+		_apply_card_sanction(place, "search_desk")
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_V:
 		_open_variant(place)
 		get_viewport().set_input_as_handled()
+
+
+func _apply_card_sanction(place: String, kind: String) -> void:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if session == null or not session.has_method("apply_player_sanction"):
+		return
+	session.apply_player_sanction(place, kind)
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("play_click"):
+		ui_fx.play_click()
 
 
 func _input(event: InputEvent) -> void:
@@ -142,6 +181,27 @@ func _aimed_place() -> String:
 
 func _open_variant(place: String) -> void:
 	var session := get_tree().get_first_node_in_group("game_session")
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var student = manager.by_place(place) if manager != null else null
+	if student == null:
+		return
+
+	var base_v: int = int(student.variant)
+	var ex_cnt: int = (student.extra_variant_labels as Array).size()
+	var next_v: int = ((base_v + 3 + ex_cnt * 4) % 15) + 1
+
+	if session != null and session.has_method("apply_player_sanction"):
+		var res: Dictionary = session.apply_player_sanction(place, "extra_variant", str(next_v))
+		if not bool(res.get("ok", false)):
+			return
+		var ui_fx := get_node_or_null("/root/UiFx")
+		if ui_fx != null and ui_fx.has_method("play_click"):
+			ui_fx.play_click()
+		var fb := get_tree().get_first_node_in_group("action_feedback")
+		if fb != null and fb.has_method("show_toast") and str(res.get("emit_reason", "")) == "no_greeting":
+			fb.show_toast("%s (%s): выдан доп. вариант %d" % [str(student.name), place, next_v], "info", 2.5)
+		return
+
 	var perm_reason: String = ""
 	if session != null and session.has_method("check_extra_variant_permission"):
 		var perm: Dictionary = session.check_extra_variant_permission(place)
@@ -152,14 +212,6 @@ func _open_variant(place: String) -> void:
 			return
 		perm_reason = str(perm.get("reason", ""))
 
-	var manager := get_tree().get_first_node_in_group("student_manager")
-	var student = manager.by_place(place) if manager != null else null
-	if student == null:
-		return
-
-	var base_v: int = int(student.variant)
-	var ex_cnt: int = (student.extra_variant_labels as Array).size()
-	var next_v: int = ((base_v + 3 + ex_cnt * 4) % 15) + 1
 	var was_cheating: bool = float(student.copied) > 0.0 or bool(student.is_cheating())
 
 	student.apply_extra_variant(str(next_v))

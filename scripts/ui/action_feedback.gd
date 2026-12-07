@@ -5,7 +5,9 @@ extends CanvasLayer
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
 
 var caught_count: int = 0
+var _streak_count: int = 0
 var _caught_lbl: Label = null
+var _trust_lbl: Label = null
 var _stage_panel: PanelContainer = null
 var _stage_style: StyleBoxFlat = null
 var _stage_lbl: Label = null
@@ -14,6 +16,11 @@ var _toast_style: StyleBoxFlat = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
 var _toast_tween: Tween = null
+var _hud_refresh_t: float = 0.0
+var _last_trust_val: int = -1
+var _last_stage_txt: String = ""
+var _last_stage_vis: bool = false
+var _last_stage_border: Color = Color.TRANSPARENT
 
 
 func _ready() -> void:
@@ -21,6 +28,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("action_feedback")
 	_build_ui()
+	_update_trust_label()
+	_update_stage_banner()
 
 
 func _process(delta: float) -> void:
@@ -28,7 +37,30 @@ func _process(delta: float) -> void:
 		_toast_timer = maxf(_toast_timer - delta, 0.0)
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
-	_update_stage_banner()
+	_hud_refresh_t += delta
+	if _hud_refresh_t >= 0.20:
+		_hud_refresh_t = 0.0
+		_update_trust_label()
+		_update_stage_banner()
+
+
+func _update_trust_label() -> void:
+	if _trust_lbl == null:
+		return
+	var session := get_tree().get_first_node_in_group("game_session")
+	var trust_val: int = 7
+	if session != null and session.get("controller") != null:
+		trust_val = int(session.get("controller").trust)
+	if trust_val == _last_trust_val:
+		return
+	_last_trust_val = trust_val
+	_trust_lbl.text = "Доверие: %d/10" % trust_val
+	if trust_val >= 8:
+		_trust_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 0.68))
+	elif trust_val >= 6:
+		_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.36))
+	else:
+		_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.42, 0.38))
 
 
 func _update_stage_banner() -> void:
@@ -37,18 +69,29 @@ func _update_stage_banner() -> void:
 	var tut := get_tree().get_first_node_in_group("interactive_tutorial")
 	var session := get_tree().get_first_node_in_group("game_session")
 	if tut != null and bool(tut.get("active")):
-		_stage_panel.visible = false
+		if _last_stage_vis:
+			_last_stage_vis = false
+			_stage_panel.visible = false
 		return
 	if session != null and bool(session.get("finished")):
 		if bool(session.get("awaiting_pc_result")):
 			var ov := get_tree().get_first_node_in_group("cctv_overlay")
 			if ov != null and bool(ov.get("is_open")):
-				_stage_panel.visible = false
+				if _last_stage_vis:
+					_last_stage_vis = false
+					_stage_panel.visible = false
 			else:
-				_stage_lbl.text = "Пара окончена! Подойдите к своему ПК (C / ПКМ) и откройте итоги пары"
-				_stage_panel.visible = true
+				var end_txt := "Пара окончена! Подойдите к своему ПК (C / ПКМ) и откройте итоги пары"
+				if _last_stage_txt != end_txt:
+					_last_stage_txt = end_txt
+					_stage_lbl.text = end_txt
+				if not _last_stage_vis:
+					_last_stage_vis = true
+					_stage_panel.visible = true
 		else:
-			_stage_panel.visible = false
+			if _last_stage_vis:
+				_last_stage_vis = false
+				_stage_panel.visible = false
 		return
 
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
@@ -63,7 +106,7 @@ func _update_stage_banner() -> void:
 	if not pc_on:
 		txt = "Этап 1/4: Откройте компьютер у стола (C / ПКМ) и включите ПК"
 	elif not started:
-		txt = "Этап 1/4: Откройте Excel на ПК, выберите сложность и нажмите Начать урок"
+		txt = "Этап 1/4: Откройте Excel на ПК, выберите уровень пары и нажмите Начать урок"
 	elif not phones_ok:
 		txt = "Этап 2/4: Соберите, пересчитайте и проверьте телефоны в коробке (E)"
 	elif not published:
@@ -71,6 +114,7 @@ func _update_stage_banner() -> void:
 	else:
 		var done_cnt: int = 0
 		var sleeper_place: String = ""
+		var question_place: String = ""
 		var pending_variants: int = 0
 		var manager = session.get("student_manager") if session != null else null
 		if manager != null:
@@ -79,6 +123,8 @@ func _update_stage_banner() -> void:
 					done_cnt += 1
 				if int(st.state) == StudentStateScript.State.SLEEP and sleeper_place.is_empty():
 					sleeper_place = str(st.place)
+				if int(st.state) == StudentStateScript.State.QUESTION and question_place.is_empty():
+					question_place = str(st.place)
 				if session != null and session.has_method("check_extra_variant_permission"):
 					var perm: Dictionary = session.check_extra_variant_permission(str(st.place))
 					if bool(perm.get("allowed", false)):
@@ -92,6 +138,9 @@ func _update_stage_banner() -> void:
 		elif not sleeper_place.is_empty():
 			txt = "Кто-то уснул на паре (%s)! Найдите облачко Zzz и разбудите [E]" % sleeper_place
 			border_col = Color(0.62, 0.44, 0.96, 0.95)
+		elif not question_place.is_empty():
+			txt = "Ученик %s просит помощи · подойдите к парте и нажмите [E]" % question_place
+			border_col = Color(0.24, 0.72, 0.96, 0.95)
 		elif pending_variants > 0:
 			txt = "Нарушители ждут +вариант (%d) · подойдите [V] или откройте Excel [C]" % pending_variants
 			border_col = Color(0.96, 0.42, 0.24, 0.95)
@@ -101,15 +150,34 @@ func _update_stage_banner() -> void:
 		else:
 			txt = "Пара идёт · Сдали: %d/15 · Поймано: %d · Проверяйте Veyon [C] и обходите ряды" % [done_cnt, caught_count]
 
-	if _stage_style != null:
+	if _stage_style != null and _last_stage_border != border_col:
+		_last_stage_border = border_col
 		_stage_style.border_color = border_col
-	_stage_lbl.text = txt
-	_stage_panel.visible = true
+	if _last_stage_txt != txt:
+		_last_stage_txt = txt
+		_stage_lbl.text = txt
+	if not _last_stage_vis:
+		_last_stage_vis = true
+		_stage_panel.visible = true
 
 
 func add_caught() -> void:
 	caught_count += 1
-	_caught_lbl.text = "Поймано: %d" % caught_count
+	_refresh_caught_label()
+
+
+func set_streak(val: int) -> void:
+	_streak_count = maxi(val, 0)
+	_refresh_caught_label()
+
+
+func _refresh_caught_label() -> void:
+	if _caught_lbl == null:
+		return
+	if _streak_count >= 2:
+		_caught_lbl.text = "Поймано: %d · Серия x%d" % [caught_count, _streak_count]
+	else:
+		_caught_lbl.text = "Поймано: %d" % caught_count
 
 
 func show_toast(text: String, kind: String = "info", duration: float = 3.0) -> void:
@@ -142,26 +210,51 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	var stats_panel := PanelContainer.new()
+	stats_panel.offset_left = 16.0
+	stats_panel.offset_top = 42.0
+	stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stats_st := StyleBoxFlat.new()
+	stats_st.bg_color = Color(0.08, 0.09, 0.12, 0.82)
+	stats_st.border_color = Color(1.0, 1.0, 1.0, 0.14)
+	stats_st.set_border_width_all(1)
+	stats_st.set_corner_radius_all(10)
+	stats_st.shadow_color = Color(0.0, 0.0, 0.0, 0.32)
+	stats_st.shadow_size = 8
+	stats_st.shadow_offset = Vector2(0.0, 2.0)
+	stats_st.content_margin_left = 12.0
+	stats_st.content_margin_right = 12.0
+	stats_st.content_margin_top = 7.0
+	stats_st.content_margin_bottom = 7.0
+	stats_panel.add_theme_stylebox_override("panel", stats_st)
+	root.add_child(stats_panel)
+
+	var stats_vbox := VBoxContainer.new()
+	stats_vbox.add_theme_constant_override("separation", 2)
+	stats_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_panel.add_child(stats_vbox)
+
 	_caught_lbl = Label.new()
 	_caught_lbl.text = "Поймано: 0"
-	_caught_lbl.offset_left = 16.0
-	_caught_lbl.offset_top = 40.0
-	_caught_lbl.offset_right = 220.0
-	_caught_lbl.offset_bottom = 68.0
-	_caught_lbl.add_theme_font_size_override("font_size", 18)
-	_caught_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 0.68))
-	_caught_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
-	_caught_lbl.add_theme_constant_override("outline_size", 4)
+	_caught_lbl.add_theme_font_size_override("font_size", 15)
+	_caught_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.66))
 	_caught_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_caught_lbl)
+	stats_vbox.add_child(_caught_lbl)
+
+	_trust_lbl = Label.new()
+	_trust_lbl.text = "Доверие: 70%"
+	_trust_lbl.add_theme_font_size_override("font_size", 13)
+	_trust_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	_trust_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_vbox.add_child(_trust_lbl)
 
 	var stage_center := CenterContainer.new()
 	stage_center.anchor_left = 0.0
 	stage_center.anchor_top = 0.0
 	stage_center.anchor_right = 1.0
 	stage_center.anchor_bottom = 0.0
-	stage_center.offset_top = 10.0
-	stage_center.offset_bottom = 44.0
+	stage_center.offset_top = 12.0
+	stage_center.offset_bottom = 50.0
 	stage_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(stage_center)
 
@@ -169,22 +262,25 @@ func _build_ui() -> void:
 	_stage_panel.visible = false
 	_stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st_st := StyleBoxFlat.new()
-	st_st.bg_color = Color(0.05, 0.08, 0.13, 0.90)
-	st_st.border_color = Color(0.32, 0.58, 0.92, 0.88)
+	st_st.bg_color = Color(0.08, 0.09, 0.12, 0.88)
+	st_st.border_color = Color(0.28, 0.62, 0.96, 0.85)
 	st_st.set_border_width_all(1)
 	st_st.border_width_left = 4
-	st_st.set_corner_radius_all(8)
-	st_st.content_margin_left = 14.0
-	st_st.content_margin_right = 14.0
-	st_st.content_margin_top = 5.0
-	st_st.content_margin_bottom = 5.0
+	st_st.set_corner_radius_all(12)
+	st_st.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	st_st.shadow_size = 10
+	st_st.shadow_offset = Vector2(0.0, 3.0)
+	st_st.content_margin_left = 16.0
+	st_st.content_margin_right = 16.0
+	st_st.content_margin_top = 7.0
+	st_st.content_margin_bottom = 7.0
 	_stage_style = st_st
 	_stage_panel.add_theme_stylebox_override("panel", st_st)
 	stage_center.add_child(_stage_panel)
 
 	_stage_lbl = Label.new()
 	_stage_lbl.add_theme_font_size_override("font_size", 13)
-	_stage_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
+	_stage_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	_stage_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_panel.add_child(_stage_lbl)
 
@@ -193,8 +289,8 @@ func _build_ui() -> void:
 	top_center.anchor_top = 0.0
 	top_center.anchor_right = 1.0
 	top_center.anchor_bottom = 0.0
-	top_center.offset_top = 104.0
-	top_center.offset_bottom = 154.0
+	top_center.offset_top = 106.0
+	top_center.offset_bottom = 162.0
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_center)
 
@@ -202,11 +298,18 @@ func _build_ui() -> void:
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_style = StyleBoxFlat.new()
-	_toast_style.bg_color = Color(0.045, 0.065, 0.085, 0.92)
-	_toast_style.border_color = Color(0.32, 0.56, 0.78, 1.0)
-	_toast_style.set_border_width_all(2)
-	_toast_style.set_corner_radius_all(6)
-	_toast_style.set_content_margin_all(8)
+	_toast_style.bg_color = Color(0.08, 0.09, 0.12, 0.94)
+	_toast_style.border_color = Color(0.28, 0.62, 0.96, 0.95)
+	_toast_style.set_border_width_all(1)
+	_toast_style.border_width_left = 4
+	_toast_style.set_corner_radius_all(10)
+	_toast_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	_toast_style.shadow_size = 10
+	_toast_style.shadow_offset = Vector2(0.0, 3.0)
+	_toast_style.content_margin_left = 14.0
+	_toast_style.content_margin_right = 14.0
+	_toast_style.content_margin_top = 8.0
+	_toast_style.content_margin_bottom = 8.0
 	_toast_panel.add_theme_stylebox_override("panel", _toast_style)
 	top_center.add_child(_toast_panel)
 

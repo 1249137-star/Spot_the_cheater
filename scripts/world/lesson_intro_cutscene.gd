@@ -19,15 +19,18 @@ const FEMALE_VOICES: PackedStringArray = [
 const MALE_VOICES: PackedStringArray = [
 	"res://assets/audio/greetings/m1.mp3",
 	"res://assets/audio/greetings/m2.mp3",
+	"res://assets/audio/greetings/m3.mp3",
+	"res://assets/audio/greetings/m4.mp3",
+	"res://assets/audio/greetings/m5.mp3",
 ]
 
-const FEMALE_PITCHES: Array[float] = [0.96, 1.0, 1.05, 0.93, 1.07]
-const MALE_PITCHES: Array[float] = [0.93, 1.0, 1.08, 0.88, 1.13]
+const FEMALE_PITCHES: Array[float] = [1.0]
+const MALE_PITCHES: Array[float] = [1.0]
 
-const DOOR_POS := Vector3(-4.5, 0.0, 4.5)
-const GREET_POS := Vector3(-2.45, 0.0, 4.0)
+const DOOR_POS := Vector3(-3.00, 0.0, 4.5)
+const GREET_POS := Vector3(-1.72, 0.0, 4.0)
 const WALK_SPEED: float = 1.95
-const SPAWN_INTERVAL: float = 0.8
+const SPAWN_INTERVAL: float = 1.05
 
 var _classroom: Node3D = null
 var _screens_sim: Node = null
