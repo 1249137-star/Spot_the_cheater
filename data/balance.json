@@ -9,26 +9,42 @@
 	"hide_seconds": 2.0,
 	"honest_rate_base": 0.20,
 	"honest_rate_per_skill": 0.09,
-	"trust_start": 70,
-	"trust_min": 0,
-	"trust_max": 100,
-	"trust_reward_valid_sanction": 3,
-	"trust_reward_correct_answer": 2,
+	"trust_start": 7,
+	"trust_min": 1,
+	"trust_max": 10,
+	"trust_win_min": 6,
+	"trust_reward_valid_sanction": 1,
+	"trust_reward_correct_answer": 1,
 	"extra_variant_max": 10,
 	"extra_variant_balance_cap": 2,
 	"extra_variant_target_add": 100.0,
 	"presets": {
 		"calm": {
-			"cheat_speed_mult": 0.75,
-			"min_reaction_window_seconds": 18.0
+			"title": "Спокойно",
+			"summary": "Спокойно: 4 нарушителя · медленно списывают · награда: Рыбалка 2D",
+			"cheaters_count": 4,
+			"max_concurrent_cheaters": 2,
+			"allowed_methods": ["phone", "google", "gpt"],
+			"cheat_speed_mult": 0.70,
+			"min_reaction_window_seconds": 22.0
 		},
 		"normal": {
-			"cheat_speed_mult": 1.0,
-			"min_reaction_window_seconds": 15.0
+			"title": "Обычно",
+			"summary": "Обычно: 6 нарушителей · умеренный темп · награда: Разрешение на обыск",
+			"cheaters_count": 6,
+			"max_concurrent_cheaters": 2,
+			"allowed_methods": ["phone", "google", "gpt", "classroom"],
+			"cheat_speed_mult": 0.90,
+			"min_reaction_window_seconds": 18.0
 		},
 		"hard": {
-			"cheat_speed_mult": 1.25,
-			"min_reaction_window_seconds": 12.0
+			"title": "Жёстко",
+			"summary": "Жёстко: 9 нарушителей · высокий темп · награда: Veyon",
+			"cheaters_count": 9,
+			"max_concurrent_cheaters": 3,
+			"allowed_methods": ["phone", "google", "gpt", "classroom"],
+			"cheat_speed_mult": 1.05,
+			"min_reaction_window_seconds": 16.0
 		}
 	}
 }
