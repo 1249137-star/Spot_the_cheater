@@ -3,6 +3,10 @@ extends CanvasLayer
 ## Меню паузы: плавное появление, полосы-кнопки в стиле карточки меню,
 ## звуки и плавный возврат в главное меню.
 
+const SaveServiceScript := preload("res://scripts/core/save_service.gd")
+const ScoringServiceScript := preload("res://scripts/core/scoring_service.gd")
+const UiStyleScript := preload("res://scripts/ui/ui_style.gd")
+
 @onready var overlay: ColorRect = $Overlay
 @onready var play_button: Button = $Center/VBox/PlayButton
 @onready var main_menu_button: Button = $Center/VBox/MainMenuButton
@@ -13,9 +17,18 @@ extends CanvasLayer
 
 var _card: PanelContainer = null
 var _settings_box: VBoxContainer = null
+var _guide_box: VBoxContainer = null
+var _guide_btn: Button = null
 var _sens_slider: HSlider = null
 var _sens_value: Label = null
 var _fullscreen_check: CheckBox = null
+var _ui_scale_slider: HSlider = null
+var _ui_scale_value: Label = null
+var _unlock_shop_btn: Button = null
+var _colorblind_check: CheckBox = null
+var _subtitles_check: CheckBox = null
+var _highlight_check: CheckBox = null
+var _new_year_check: CheckBox = null
 
 
 func _ready() -> void:
@@ -27,6 +40,7 @@ func _ready() -> void:
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	_build_settings_panel()
+	_build_guide_panel()
 	if UiFx != null:
 		UiFx.bind_controls(self)
 
@@ -49,70 +63,83 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply_style() -> void:
 	status_label.visible = false
 	title_label.text = "ПАУЗА"
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	title_label.add_theme_font_size_override("font_size", 26)
-	title_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.add_theme_font_size_override("font_size", 24)
+	title_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 
 	play_button.text = "Продолжить"
 	settings_button.text = "Настройки"
 	main_menu_button.text = "Главное меню"
 
 	_card = PanelContainer.new()
-	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color(0.14, 0.13, 0.14, 0.98)
-	card_style.border_color = Color(0.08, 0.08, 0.09, 1.0)
-	card_style.set_border_width_all(4)
-	card_style.content_margin_left = 0.0
-	card_style.content_margin_top = 12.0
-	card_style.content_margin_right = 0.0
-	card_style.content_margin_bottom = 0.0
+	var card_style := UiStyleScript.make_panel(
+		Color(0.08, 0.09, 0.12, 0.94),
+		Color(1.0, 1.0, 1.0, 0.15),
+		16,
+		1,
+		18,
+		22.0,
+		20.0
+	)
 	_card.add_theme_stylebox_override("panel", card_style)
 
 	$Center.remove_child(main_vbox)
 	$Center.add_child(_card)
-	main_vbox.add_theme_constant_override("separation", 0)
+	main_vbox.add_theme_constant_override("separation", 10)
 	main_vbox.custom_minimum_size = Vector2(360, 0)
 	_card.add_child(main_vbox)
 
-	var btn_light := StyleBoxFlat.new()
-	btn_light.bg_color = Color(0.92, 0.92, 0.92, 1.0)
-	btn_light.border_color = Color(0.68, 0.68, 0.68, 1.0)
-	btn_light.border_width_bottom = 2
-	btn_light.content_margin_left = 18.0
-	btn_light.content_margin_right = 18.0
+	_guide_btn = Button.new()
+	_guide_btn.text = "Памятка по механикам"
+	_guide_btn.pressed.connect(_on_guide_pressed)
+	main_vbox.add_child(_guide_btn)
+	main_vbox.move_child(_guide_btn, play_button.get_index() + 1)
 
-	var btn_alt := StyleBoxFlat.new()
-	btn_alt.bg_color = Color(0.84, 0.84, 0.85, 1.0)
-	btn_alt.border_color = Color(0.62, 0.62, 0.64, 1.0)
-	btn_alt.border_width_bottom = 2
-	btn_alt.content_margin_left = 18.0
-	btn_alt.content_margin_right = 18.0
-
-	var btn_orange := StyleBoxFlat.new()
-	btn_orange.bg_color = Color(0.86, 0.34, 0.12, 1.0)
-	btn_orange.border_color = Color(1.0, 0.56, 0.25, 1.0)
-	btn_orange.border_width_top = 2
-	btn_orange.border_width_bottom = 2
-	btn_orange.content_margin_left = 18.0
-	btn_orange.content_margin_right = 18.0
-
-	var btns := [play_button, settings_button, main_menu_button]
+	var btns := [play_button, _guide_btn, settings_button, main_menu_button]
 	for i in range(btns.size()):
 		var btn: Button = btns[i]
-		btn.custom_minimum_size = Vector2(0, 54)
-		btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		if i % 2 == 0:
-			btn.add_theme_stylebox_override("normal", btn_light)
+		btn.custom_minimum_size = Vector2(0, 48)
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.add_theme_font_size_override("font_size", 16)
+		if i == 0:
+			UiStyleScript.style_button(
+				btn,
+				UiStyleScript.FLUENT_ACCENT,
+				UiStyleScript.FLUENT_ACCENT_LIGHT,
+				Color("#005a9e"),
+				Color(1.0, 1.0, 1.0, 0.22),
+				Color.WHITE,
+				10,
+				16.0,
+				10.0,
+				6
+			)
+		elif i == btns.size() - 1:
+			UiStyleScript.style_button(
+				btn,
+				Color(0.24, 0.11, 0.12, 0.95),
+				Color(0.68, 0.22, 0.24, 0.98),
+				Color(0.45, 0.14, 0.16, 1.0),
+				Color(0.95, 0.45, 0.45, 0.35),
+				Color(1.0, 0.90, 0.90),
+				10,
+				16.0,
+				10.0,
+				4
+			)
 		else:
-			btn.add_theme_stylebox_override("normal", btn_alt)
-		btn.add_theme_stylebox_override("hover", btn_orange)
-		btn.add_theme_stylebox_override("pressed", btn_orange)
-		btn.add_theme_color_override("font_color", Color(0.12, 0.12, 0.12))
-		btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-		btn.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-		btn.add_theme_font_size_override("font_size", 18)
+			UiStyleScript.style_button(
+				btn,
+				Color(0.15, 0.17, 0.22, 0.95),
+				Color(0.21, 0.24, 0.31, 0.98),
+				Color(0.12, 0.13, 0.17, 1.0),
+				Color(1.0, 1.0, 1.0, 0.12),
+				Color(0.94, 0.96, 1.0),
+				10,
+				16.0,
+				10.0,
+				4
+			)
 
 
 func open_pause() -> void:
@@ -130,6 +157,8 @@ func _pause() -> void:
 	main_vbox.visible = true
 	if _settings_box != null:
 		_settings_box.visible = false
+	if _guide_box != null:
+		_guide_box.visible = false
 	_sync_settings_ui()
 
 	overlay.modulate.a = 0.0
@@ -175,6 +204,8 @@ func _on_main_menu_pressed() -> void:
 func _on_settings_pressed() -> void:
 	_sync_settings_ui()
 	main_vbox.visible = false
+	if _guide_box != null:
+		_guide_box.visible = false
 	_settings_box.visible = true
 
 
@@ -183,11 +214,76 @@ func _on_settings_back() -> void:
 	main_vbox.visible = true
 
 
+func _on_guide_pressed() -> void:
+	main_vbox.visible = false
+	if _settings_box != null:
+		_settings_box.visible = false
+	if _guide_box != null:
+		_guide_box.visible = true
+
+
+func _on_guide_back() -> void:
+	if _guide_box != null:
+		_guide_box.visible = false
+	main_vbox.visible = true
+
+
+func _build_guide_panel() -> void:
+	_guide_box = VBoxContainer.new()
+	_guide_box.custom_minimum_size = Vector2(460, 0)
+	_guide_box.visible = false
+	_guide_box.add_theme_constant_override("separation", 10)
+	_card.add_child(_guide_box)
+
+	var title := Label.new()
+	title.text = "ПАМЯТКА ПО МЕХАНИКАМ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(1, 1, 1))
+	_guide_box.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(440, 330)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_guide_box.add_child(scroll)
+
+	var body := Label.new()
+	body.custom_minimum_size = Vector2(416, 0)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 13)
+	body.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	body.text = "\n".join([
+		"1. Основные этапы пары:",
+		"   Подойдите к столу ([C] или ПКМ) -> включите ПК -> откройте Excel, выберите сложность (Спокойно / Обычно / Жёстко) и нажмите Начать урок -> соберите и проверьте 15 телефонов в коробке ([E], выключайте режим полёта и ищите муляжи) -> откройте Google и отправьте ЛР №23, после чего запустится таймер.",
+		"",
+		"2. Магазин на ПК и бонусы за победы:",
+		"   На рабочем столе перед уроком доступны Telegram и Магазин. За прохождение обучения открывается «Рыбалка 2D», за победу на «Спокойно» - Коробка для телефонов, за «Обычно» - постоянный Veyon Master. Пока коробки нет, все нарушители могут списывать с телефонов!",
+		"",
+		"3. Санкции, обыск и Доверие класса (1..10):",
+		"   При наведении на ученика: [V] Поймать с поличным / выдать +вариант и [3] Обыскать парту (разрешение доступно с начала игры, но обыск без причины снижает доверие!). Стартовое доверие 7/10: для победы оно должно быть выше 5, а при падении до 1 наступает автопоражение.",
+		"",
+		"4. Сон, помощь ученику и защита ЛР:",
+		"   Облачко Zzz: разбудите [E]. Поднятая рука ('?'): подойдите к парте и помогите ученику кнопкой [E] (+1 доверия). Когда ученик подходит к столу сдавать лабу ([Y] / [N]), проверьте код через ИИ (по условию ли) и задайте 3 вопроса на завал.",
+		"",
+		"5. Итоги пары:",
+		"   После звонка откройте ПК для просмотра итоговой ведомости Excel и сообщения от администрации в Telegram."
+	])
+	scroll.add_child(body)
+
+	var back_btn := Button.new()
+	back_btn.text = "Назад"
+	back_btn.custom_minimum_size = Vector2(0, 44)
+	back_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiStyleScript.style_button(back_btn, Color(0.16, 0.18, 0.24), Color(0.24, 0.28, 0.36), Color(0.12, 0.14, 0.18), Color(1, 1, 1, 0.14), Color.WHITE, 10, 14.0, 8.0, 4)
+	back_btn.pressed.connect(_on_guide_back)
+	_guide_box.add_child(back_btn)
+
+
 func _build_settings_panel() -> void:
 	_settings_box = VBoxContainer.new()
 	_settings_box.custom_minimum_size = Vector2(360, 0)
 	_settings_box.visible = false
-	_settings_box.add_theme_constant_override("separation", 12)
+	_settings_box.add_theme_constant_override("separation", 7)
 	_card.add_child(_settings_box)
 
 	var title := Label.new()
@@ -223,60 +319,72 @@ func _build_settings_panel() -> void:
 	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	_settings_box.add_child(_fullscreen_check)
 
+	var scale_row := HBoxContainer.new()
+	_settings_box.add_child(scale_row)
+
+	var scale_lbl := Label.new()
+	scale_lbl.text = "  Масштаб UI:"
+	scale_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scale_row.add_child(scale_lbl)
+
+	_ui_scale_value = Label.new()
+	_ui_scale_value.text = "100%  "
+	scale_row.add_child(_ui_scale_value)
+
+	_ui_scale_slider = HSlider.new()
+	_ui_scale_slider.min_value = 80.0
+	_ui_scale_slider.max_value = 150.0
+	_ui_scale_slider.step = 5.0
+	_ui_scale_slider.value = 100.0
+	_ui_scale_slider.value_changed.connect(_on_ui_scale_changed)
+	_settings_box.add_child(_ui_scale_slider)
+
+	_colorblind_check = CheckBox.new()
+	_colorblind_check.text = " Режим для дальтоников"
+	_colorblind_check.focus_mode = Control.FOCUS_NONE
+	_colorblind_check.toggled.connect(_on_accessibility_toggled.bind("colorblind_mode"))
+	_settings_box.add_child(_colorblind_check)
+
+	_subtitles_check = CheckBox.new()
+	_subtitles_check.text = " Субтитры звуков"
+	_subtitles_check.focus_mode = Control.FOCUS_NONE
+	_subtitles_check.toggled.connect(_on_accessibility_toggled.bind("sound_subtitles"))
+	_settings_box.add_child(_subtitles_check)
+
+	_highlight_check = CheckBox.new()
+	_highlight_check.text = " Подсветка нарушений (помощь)"
+	_highlight_check.focus_mode = Control.FOCUS_NONE
+	_highlight_check.toggled.connect(_on_accessibility_toggled.bind("highlight_tells"))
+	_settings_box.add_child(_highlight_check)
+
+	_new_year_check = CheckBox.new()
+	_new_year_check.text = " Новогодняя версия (ёлка и гирлянды)"
+	_new_year_check.focus_mode = Control.FOCUS_NONE
+	_new_year_check.toggled.connect(_on_accessibility_toggled.bind("new_year_mode"))
+	_settings_box.add_child(_new_year_check)
+
 	var sep := HSeparator.new()
 	_settings_box.add_child(sep)
 
-	var debug_lbl := Label.new()
-	debug_lbl.text = "  Отладка (временно):"
-	debug_lbl.add_theme_font_size_override("font_size", 14)
-	debug_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
-	_settings_box.add_child(debug_lbl)
+	var shop_lbl := Label.new()
+	shop_lbl.text = "  Магазин и бонусы:"
+	shop_lbl.add_theme_font_size_override("font_size", 14)
+	shop_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
+	_settings_box.add_child(shop_lbl)
 
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation", 8)
-	_settings_box.add_child(time_row)
-
-	var skip_btn := Button.new()
-	skip_btn.text = "Промотать -60 сек"
-	skip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skip_btn.custom_minimum_size = Vector2(0, 38)
-	skip_btn.focus_mode = Control.FOCUS_NONE
-	skip_btn.pressed.connect(_on_debug_skip_60)
-	time_row.add_child(skip_btn)
-
-	var near_end_btn := Button.new()
-	near_end_btn.text = "До конца (0:05)"
-	near_end_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	near_end_btn.custom_minimum_size = Vector2(0, 38)
-	near_end_btn.focus_mode = Control.FOCUS_NONE
-	near_end_btn.pressed.connect(_on_debug_near_end)
-	time_row.add_child(near_end_btn)
-
-	var result_row := HBoxContainer.new()
-	result_row.add_theme_constant_override("separation", 8)
-	_settings_box.add_child(result_row)
-
-	var win_btn := Button.new()
-	win_btn.text = "Тест: Победа"
-	win_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	win_btn.custom_minimum_size = Vector2(0, 38)
-	win_btn.focus_mode = Control.FOCUS_NONE
-	win_btn.pressed.connect(_on_debug_force_result.bind(true))
-	result_row.add_child(win_btn)
-
-	var lose_btn := Button.new()
-	lose_btn.text = "Тест: Поражение"
-	lose_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lose_btn.custom_minimum_size = Vector2(0, 38)
-	lose_btn.focus_mode = Control.FOCUS_NONE
-	lose_btn.pressed.connect(_on_debug_force_result.bind(false))
-	result_row.add_child(lose_btn)
+	_unlock_shop_btn = Button.new()
+	_unlock_shop_btn.text = "Разблокировать весь магазин"
+	_unlock_shop_btn.custom_minimum_size = Vector2(0, 40)
+	_unlock_shop_btn.focus_mode = Control.FOCUS_NONE
+	UiStyleScript.style_button(_unlock_shop_btn, Color(0.14, 0.44, 0.28), Color(0.18, 0.56, 0.36), Color(0.10, 0.34, 0.22), Color(1, 1, 1, 0.16), Color.WHITE, 10, 14.0, 6.0, 3)
+	_unlock_shop_btn.pressed.connect(_on_unlock_all_shop_pressed)
+	_settings_box.add_child(_unlock_shop_btn)
 
 	var back_btn := Button.new()
 	back_btn.text = "Назад"
-	back_btn.custom_minimum_size = Vector2(0, 50)
-	back_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	back_btn.focus_mode = Control.FOCUS_NONE
+	back_btn.custom_minimum_size = Vector2(0, 44)
+	back_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiStyleScript.style_button(back_btn, Color(0.16, 0.18, 0.24), Color(0.24, 0.28, 0.36), Color(0.12, 0.14, 0.18), Color(1, 1, 1, 0.14), Color.WHITE, 10, 14.0, 8.0, 4)
 	back_btn.pressed.connect(_on_settings_back)
 	_settings_box.add_child(back_btn)
 
@@ -290,6 +398,40 @@ func _sync_settings_ui() -> void:
 
 	var is_full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	_fullscreen_check.set_pressed_no_signal(is_full)
+	_refresh_unlock_shop_btn()
+
+	var save_data: Dictionary = SaveServiceScript.load_data()
+	var sc_pct: float = clampf(float(SaveServiceScript.get_setting(save_data, "ui_scale", 1.0)) * 100.0, 80.0, 150.0)
+	if _ui_scale_slider != null:
+		_ui_scale_slider.set_value_no_signal(sc_pct)
+	if _ui_scale_value != null:
+		_ui_scale_value.text = "%d%%  " % int(roundf(sc_pct))
+	if _colorblind_check != null:
+		_colorblind_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "colorblind_mode", false)))
+	if _subtitles_check != null:
+		_subtitles_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "sound_subtitles", false)))
+	if _highlight_check != null:
+		_highlight_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "highlight_tells", false)))
+	if _new_year_check != null:
+		_new_year_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "new_year_mode", false)))
+
+
+func _on_ui_scale_changed(val: float) -> void:
+	if _ui_scale_value != null:
+		_ui_scale_value.text = "%d%%  " % int(roundf(val))
+	var factor: float = clampf(val / 100.0, 0.8, 1.5)
+	var bus := get_node_or_null("/root/Bus")
+	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "ui_scale", factor, bus)
+	SaveServiceScript.save_data(upd)
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("apply_ui_scale"):
+		ui_fx.apply_ui_scale(factor)
+
+
+func _on_accessibility_toggled(pressed: bool, key: String) -> void:
+	var bus := get_node_or_null("/root/Bus")
+	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), key, pressed, bus)
+	SaveServiceScript.save_data(upd)
 
 
 func _on_sens_changed(val: float) -> void:
@@ -306,24 +448,34 @@ func _on_fullscreen_toggled(pressed: bool) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
-func _on_debug_skip_60() -> void:
+func _refresh_unlock_shop_btn() -> void:
+	if _unlock_shop_btn == null:
+		return
+	var unlocked: bool = ScoringServiceScript.are_all_shop_bonuses_unlocked(SaveServiceScript.load_data())
+	_unlock_shop_btn.disabled = unlocked
+	_unlock_shop_btn.text = "Весь магазин открыт ✓" if unlocked else "Разблокировать весь магазин"
+
+
+func _on_unlock_all_shop_pressed() -> void:
+	var cur: Dictionary = SaveServiceScript.load_data()
+	var upd: Dictionary = ScoringServiceScript.unlock_all_shop(cur)
+	SaveServiceScript.save_data(upd)
+	_refresh_unlock_shop_btn()
+
 	var session := get_tree().get_first_node_in_group("game_session")
-	if session != null and session.has_method("debug_skip_time"):
-		session.debug_skip_time(60.0)
-	_resume()
+	if session != null and session.has_method("refresh_phone_box_access"):
+		session.refresh_phone_box_access()
 
+	for pc in get_tree().get_nodes_in_group("pc_desktop"):
+		if pc.has_method("_refresh_shop_ui"):
+			pc._refresh_shop_ui()
+		if pc.has_method("_refresh_desktop_unlocks"):
+			pc._refresh_desktop_unlocks()
+		if pc.has_method("_refresh_telegram_ui"):
+			pc._refresh_telegram_ui(false)
+		if pc.has_method("_refresh_google_state"):
+			pc._refresh_google_state()
 
-func _on_debug_near_end() -> void:
-	var session := get_tree().get_first_node_in_group("game_session")
-	if session != null and session.has_method("debug_set_time_left"):
-		session.debug_set_time_left(5.0)
-	_resume()
-
-
-func _on_debug_force_result(win: bool) -> void:
-	get_tree().paused = false
-	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var session := get_tree().get_first_node_in_group("game_session")
-	if session != null and session.has_method("debug_force_result"):
-		session.debug_force_result(win)
+	var fb := get_tree().get_first_node_in_group("action_feedback")
+	if fb != null and fb.has_method("show_toast"):
+		fb.show_toast("Весь магазин разблокирован! Коробка телефонов, Veyon и Рыбалка активны.", "good", 3.5)
