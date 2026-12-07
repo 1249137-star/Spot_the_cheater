@@ -4,6 +4,7 @@ extends Node
 ## Нужна для связи домена и интерфейса без прямых ссылок.
 
 var start_in_tutorial: bool = false
+var use_daily_seed: bool = false
 
 @warning_ignore("unused_signal")
 signal phase_changed(old_phase: String, new_phase: String)
