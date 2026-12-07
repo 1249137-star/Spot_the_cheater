@@ -7,20 +7,30 @@ extends Node3D
 ## - комикс-облачко Zzz, когда ученик спит на парте.
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
+const SaveServiceScript = preload("res://scripts/core/save_service.gd")
 
 var _labels: Dictionary = {}
+var _tell_markers: Dictionary = {}
 var _phone_bubbles: Dictionary = {}
 var _sleep_bubbles: Dictionary = {}
+var _question_bubbles: Dictionary = {}
 var _base_y: Dictionary = {}
 var _t: float = 0.0
+var _highlight_tells: bool = false
+var _colorblind_mode: bool = false
 var _phone_tex: Texture2D = null
 var _zzz_tex: Texture2D = null
+var _question_tex: Texture2D = null
 
 
 func _ready() -> void:
 	add_to_group("cheater_markers")
+	var save_data: Dictionary = SaveServiceScript.load_data()
+	_highlight_tells = bool(SaveServiceScript.get_setting(save_data, "highlight_tells", false))
+	_colorblind_mode = bool(SaveServiceScript.get_setting(save_data, "colorblind_mode", false))
 	_phone_tex = _build_phone_bubble_tex()
 	_zzz_tex = _build_zzz_bubble_tex()
+	_question_tex = _build_question_bubble_tex()
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		if bus.has_signal("evidence_added"):
@@ -29,7 +39,21 @@ func _ready() -> void:
 			bus.variant_changed.connect(_on_bus_event_str)
 		if bus.has_signal("sanction_applied"):
 			bus.sanction_applied.connect(_on_sanction_event)
+		if bus.has_signal("setting_changed"):
+			bus.setting_changed.connect(_on_setting_changed)
 	_setup_labels.call_deferred()
+
+
+func refresh_accessibility_settings(highlight: bool, colorblind: bool) -> void:
+	_highlight_tells = highlight
+	_colorblind_mode = colorblind
+
+
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if key == "highlight_tells":
+		_highlight_tells = bool(value)
+	elif key == "colorblind_mode":
+		_colorblind_mode = bool(value)
 
 
 func _process(delta: float) -> void:
@@ -42,10 +66,23 @@ func _process(delta: float) -> void:
 	for place in _labels:
 		var lbl: Label3D = _labels[place]
 		if lbl.visible:
-			lbl.modulate = Color(1.0, 0.34, 0.22, pulse)
+			if _colorblind_mode:
+				lbl.modulate = Color(1.0, 0.70, 0.10, pulse)
+			else:
+				lbl.modulate = Color(1.0, 0.34, 0.22, pulse)
 
 		var st = manager.by_place(str(place)) if manager != null else null
 		var base_pos: Vector3 = _base_y.get(place, Vector3.ZERO)
+		var tell_lbl := _tell_markers.get(place) as Label3D
+		if tell_lbl != null:
+			var is_tell: bool = show_live and _highlight_tells and st != null and int(st.state) in [
+				StudentStateScript.State.CHEAT_GPT,
+				StudentStateScript.State.CHEAT_SEARCH,
+				StudentStateScript.State.CHEAT_CLASSROOM,
+			]
+			tell_lbl.visible = is_tell
+			if is_tell:
+				tell_lbl.modulate = Color(0.25, 0.88, 1.0, pulse) if _colorblind_mode else Color(1.0, 0.82, 0.22, pulse)
 		var ph_sp := _phone_bubbles.get(place) as Sprite3D
 		if ph_sp != null:
 			var is_ph: bool = show_live and st != null and int(st.state) == StudentStateScript.State.CHEAT_PHONE
@@ -59,6 +96,13 @@ func _process(delta: float) -> void:
 			sl_sp.visible = is_sl
 			if is_sl:
 				sl_sp.global_position = base_pos + Vector3(0.0, 1.34 + sin(_t * 2.2) * 0.05, 0.0)
+
+		var q_sp := _question_bubbles.get(place) as Sprite3D
+		if q_sp != null:
+			var is_q: bool = show_live and st != null and int(st.state) == StudentStateScript.State.QUESTION
+			q_sp.visible = is_q
+			if is_q:
+				q_sp.global_position = base_pos + Vector3(0.0, 1.44 + sin(_t * 4.2) * 0.05, 0.0)
 
 
 func _setup_labels() -> void:
@@ -94,6 +138,21 @@ func _setup_labels() -> void:
 		lbl.global_position = desk.global_position + Vector3(0.0, 1.55, 0.0)
 		_labels[place] = lbl
 
+		var tell := Label3D.new()
+		tell.name = "TellHighlight_" + place
+		tell.text = "[!] ТЕЛЛ"
+		tell.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tell.no_depth_test = true
+		tell.font_size = 24
+		tell.pixel_size = 0.0040
+		tell.outline_size = 6
+		tell.modulate = Color(1.0, 0.82, 0.22, 1.0)
+		tell.outline_modulate = Color(0.05, 0.04, 0.02, 1.0)
+		tell.visible = false
+		add_child(tell)
+		tell.global_position = desk.global_position + Vector3(0.0, 1.24, 0.0)
+		_tell_markers[place] = tell
+
 		var ph_sp := Sprite3D.new()
 		ph_sp.name = "PhoneBubble_" + place
 		ph_sp.texture = _phone_tex
@@ -115,6 +174,17 @@ func _setup_labels() -> void:
 		add_child(sl_sp)
 		sl_sp.global_position = desk.global_position + Vector3(0.0, 1.34, 0.0)
 		_sleep_bubbles[place] = sl_sp
+
+		var q_sp := Sprite3D.new()
+		q_sp.name = "QuestionBubble_" + place
+		q_sp.texture = _question_tex
+		q_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		q_sp.no_depth_test = true
+		q_sp.pixel_size = 0.0048
+		q_sp.visible = false
+		add_child(q_sp)
+		q_sp.global_position = desk.global_position + Vector3(0.0, 1.44, 0.0)
+		_question_bubbles[place] = q_sp
 
 	refresh()
 
@@ -141,10 +211,14 @@ func refresh() -> void:
 func hide_all() -> void:
 	for place in _labels:
 		(_labels[place] as Label3D).visible = false
+	for place in _tell_markers:
+		(_tell_markers[place] as Label3D).visible = false
 	for place in _phone_bubbles:
 		(_phone_bubbles[place] as Sprite3D).visible = false
 	for place in _sleep_bubbles:
 		(_sleep_bubbles[place] as Sprite3D).visible = false
+	for place in _question_bubbles:
+		(_question_bubbles[place] as Sprite3D).visible = false
 
 
 func _on_bus_event(_arg = null) -> void:
@@ -245,4 +319,19 @@ func _build_zzz_bubble_tex() -> Texture2D:
 	_draw_thick_line(img, 61, 29, 71, 29, 1, z_col)
 	_draw_thick_line(img, 71, 29, 61, 40, 1, z_col)
 	_draw_thick_line(img, 61, 40, 71, 40, 1, z_col)
+	return ImageTexture.create_from_image(img)
+
+
+func _build_question_bubble_tex() -> Texture2D:
+	var w: int = 96
+	var h: int = 84
+	var img := _create_comic_bubble_image(w, h, Color(1.0, 0.96, 0.80, 0.98))
+	var q_col := Color(0.08, 0.36, 0.78, 1.0)
+	# Знак вопроса в центре облачка
+	_draw_thick_line(img, 39, 19, 48, 13, 3, q_col)
+	_draw_thick_line(img, 48, 13, 57, 19, 3, q_col)
+	_draw_thick_line(img, 57, 19, 55, 29, 3, q_col)
+	_draw_thick_line(img, 55, 29, 48, 36, 3, q_col)
+	_draw_thick_line(img, 48, 36, 48, 44, 3, q_col)
+	_draw_thick_line(img, 48, 52, 48, 53, 3, q_col)
 	return ImageTexture.create_from_image(img)
