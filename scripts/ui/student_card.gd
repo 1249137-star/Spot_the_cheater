@@ -42,15 +42,17 @@ func _ready() -> void:
 		action_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_player = get_tree().get_first_node_in_group("player")
 	var card_st := StyleBoxFlat.new()
-	card_st.bg_color = Color(0.08, 0.09, 0.12, 0.92)
-	card_st.border_color = Color(0.28, 0.62, 0.96, 0.88)
+	card_st.bg_color = Color(0.05, 0.05, 0.07, 0.92)
+	card_st.border_color = Color(0.86, 0.16, 0.18, 0.65)
 	card_st.set_border_width_all(1)
-	card_st.border_width_left = 4
-	card_st.set_corner_radius_all(12)
-	card_st.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
-	card_st.shadow_size = 12
-	card_st.shadow_offset = Vector2(0.0, 4.0)
-	card_st.set_content_margin_all(12)
+	card_st.set_corner_radius_all(8)
+	card_st.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	card_st.shadow_size = 10
+	card_st.shadow_offset = Vector2(0.0, 3.0)
+	card_st.content_margin_left = 14.0
+	card_st.content_margin_right = 14.0
+	card_st.content_margin_top = 10.0
+	card_st.content_margin_bottom = 10.0
 	add_theme_stylebox_override("panel", card_st)
 	_build_dialog()
 

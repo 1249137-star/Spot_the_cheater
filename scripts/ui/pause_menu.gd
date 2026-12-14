@@ -21,6 +21,8 @@ var _guide_box: VBoxContainer = null
 var _guide_btn: Button = null
 var _sens_slider: HSlider = null
 var _sens_value: Label = null
+var _vol_slider: HSlider = null
+var _vol_value: Label = null
 var _fullscreen_check: CheckBox = null
 var _ui_scale_slider: HSlider = null
 var _ui_scale_value: Label = null
@@ -73,11 +75,11 @@ func _apply_style() -> void:
 
 	_card = PanelContainer.new()
 	var card_style := UiStyleScript.make_panel(
-		Color(0.08, 0.09, 0.12, 0.94),
-		Color(1.0, 1.0, 1.0, 0.15),
-		16,
+		Color(0.05, 0.05, 0.07, 0.96),
+		Color(0.86, 0.16, 0.18, 0.48),
+		12,
 		1,
-		18,
+		16,
 		22.0,
 		20.0
 	)
@@ -293,6 +295,26 @@ func _build_settings_panel() -> void:
 	title.add_theme_color_override("font_color", Color(1, 1, 1))
 	_settings_box.add_child(title)
 
+	var vol_row := HBoxContainer.new()
+	_settings_box.add_child(vol_row)
+
+	var vol_lbl := Label.new()
+	vol_lbl.text = "  Громкость звука:"
+	vol_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vol_row.add_child(vol_lbl)
+
+	_vol_value = Label.new()
+	_vol_value.text = "100%  "
+	vol_row.add_child(_vol_value)
+
+	_vol_slider = HSlider.new()
+	_vol_slider.min_value = 0.0
+	_vol_slider.max_value = 100.0
+	_vol_slider.step = 2.0
+	_vol_slider.value = 100.0
+	_vol_slider.value_changed.connect(_on_vol_changed)
+	_settings_box.add_child(_vol_slider)
+
 	var sens_row := HBoxContainer.new()
 	_settings_box.add_child(sens_row)
 
@@ -357,29 +379,6 @@ func _build_settings_panel() -> void:
 	_highlight_check.toggled.connect(_on_accessibility_toggled.bind("highlight_tells"))
 	_settings_box.add_child(_highlight_check)
 
-	_new_year_check = CheckBox.new()
-	_new_year_check.text = " Новогодняя версия (ёлка и гирлянды)"
-	_new_year_check.focus_mode = Control.FOCUS_NONE
-	_new_year_check.toggled.connect(_on_accessibility_toggled.bind("new_year_mode"))
-	_settings_box.add_child(_new_year_check)
-
-	var sep := HSeparator.new()
-	_settings_box.add_child(sep)
-
-	var shop_lbl := Label.new()
-	shop_lbl.text = "  Магазин и бонусы:"
-	shop_lbl.add_theme_font_size_override("font_size", 14)
-	shop_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
-	_settings_box.add_child(shop_lbl)
-
-	_unlock_shop_btn = Button.new()
-	_unlock_shop_btn.text = "Разблокировать весь магазин"
-	_unlock_shop_btn.custom_minimum_size = Vector2(0, 40)
-	_unlock_shop_btn.focus_mode = Control.FOCUS_NONE
-	UiStyleScript.style_button(_unlock_shop_btn, Color(0.14, 0.44, 0.28), Color(0.18, 0.56, 0.36), Color(0.10, 0.34, 0.22), Color(1, 1, 1, 0.16), Color.WHITE, 10, 14.0, 6.0, 3)
-	_unlock_shop_btn.pressed.connect(_on_unlock_all_shop_pressed)
-	_settings_box.add_child(_unlock_shop_btn)
-
 	var back_btn := Button.new()
 	back_btn.text = "Назад"
 	back_btn.custom_minimum_size = Vector2(0, 44)
@@ -401,6 +400,11 @@ func _sync_settings_ui() -> void:
 	_refresh_unlock_shop_btn()
 
 	var save_data: Dictionary = SaveServiceScript.load_data()
+	var vol_pct: float = clampf(float(SaveServiceScript.get_setting(save_data, "sound_volume", 1.0)) * 100.0, 0.0, 100.0)
+	if _vol_slider != null:
+		_vol_slider.set_value_no_signal(vol_pct)
+	if _vol_value != null:
+		_vol_value.text = "%d%%  " % int(roundf(vol_pct))
 	var sc_pct: float = clampf(float(SaveServiceScript.get_setting(save_data, "ui_scale", 1.0)) * 100.0, 80.0, 150.0)
 	if _ui_scale_slider != null:
 		_ui_scale_slider.set_value_no_signal(sc_pct)
@@ -411,9 +415,7 @@ func _sync_settings_ui() -> void:
 	if _subtitles_check != null:
 		_subtitles_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "sound_subtitles", false)))
 	if _highlight_check != null:
-		_highlight_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "highlight_tells", false)))
-	if _new_year_check != null:
-		_new_year_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "new_year_mode", false)))
+		_highlight_check.set_pressed_no_signal(bool(SaveServiceScript.get_setting(save_data, "highlight_tells", true)))
 
 
 func _on_ui_scale_changed(val: float) -> void:
@@ -434,11 +436,26 @@ func _on_accessibility_toggled(pressed: bool, key: String) -> void:
 	SaveServiceScript.save_data(upd)
 
 
+func _on_vol_changed(val: float) -> void:
+	if _vol_value != null:
+		_vol_value.text = "%d%%  " % int(roundf(val))
+	var lin: float = clampf(val / 100.0, 0.0, 1.0)
+	var bus := get_node_or_null("/root/Bus")
+	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_volume", lin, bus)
+	SaveServiceScript.save_data(upd)
+	var ui_fx := get_node_or_null("/root/UiFx")
+	if ui_fx != null and ui_fx.has_method("apply_sound_volume"):
+		ui_fx.apply_sound_volume(lin)
+
+
 func _on_sens_changed(val: float) -> void:
 	_sens_value.text = "%.1f  " % val
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null and "mouse_sensitivity" in player:
 		player.mouse_sensitivity = val / 1000.0
+	var bus := get_node_or_null("/root/Bus")
+	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "mouse_sensitivity", val, bus)
+	SaveServiceScript.save_data(upd)
 
 
 func _on_fullscreen_toggled(pressed: bool) -> void:
@@ -446,6 +463,9 @@ func _on_fullscreen_toggled(pressed: bool) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var bus := get_node_or_null("/root/Bus")
+	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "fullscreen", pressed, bus)
+	SaveServiceScript.save_data(upd)
 
 
 func _refresh_unlock_shop_btn() -> void:

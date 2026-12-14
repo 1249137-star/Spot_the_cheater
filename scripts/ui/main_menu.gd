@@ -352,53 +352,50 @@ func build_3d_menu() -> void:
 	var top_meta := HBoxContainer.new()
 	outer_vbox.add_child(top_meta)
 	_ver_label = Label.new()
-	_ver_label.text = "Ver#1.0 · ТРПО"
-	_ver_label.add_theme_font_size_override("font_size", 14)
-	_ver_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
-	_ver_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04))
-	_ver_label.add_theme_constant_override("outline_size", 3)
+	_ver_label.text = "SPOT THE CHEATER · v1.0"
+	_ver_label.add_theme_font_size_override("font_size", 13)
+	_ver_label.add_theme_color_override("font_color", Color(0.74, 0.84, 0.94))
 	top_meta.add_child(_ver_label)
 
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var card_st := StyleBoxFlat.new()
-	card_st.bg_color = Color(0.09, 0.095, 0.115, 0.98)
-	card_st.border_color = Color(0.04, 0.04, 0.05, 1.0)
-	card_st.set_border_width_all(3)
-	card_st.set_corner_radius_all(4)
+	card_st.bg_color = Color(0.05, 0.05, 0.07, 0.96)
+	card_st.border_color = Color(0.86, 0.16, 0.18, 0.55)
+	card_st.set_border_width_all(1)
+	card_st.set_corner_radius_all(12)
 	card_st.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
-	card_st.shadow_size = 14
-	card_st.set_content_margin_all(4)
+	card_st.shadow_size = 18
+	card_st.set_content_margin_all(14)
 	card.add_theme_stylebox_override("panel", card_st)
 	outer_vbox.add_child(card)
 
 	var root_box := VBoxContainer.new()
-	root_box.add_theme_constant_override("separation", 4)
+	root_box.add_theme_constant_override("separation", 10)
 	card.add_child(root_box)
 
 	var header := PanelContainer.new()
 	var header_st := StyleBoxFlat.new()
-	header_st.bg_color = Color(0.13, 0.14, 0.17, 1.0)
-	header_st.border_color = Color(0.04, 0.04, 0.06, 1.0)
-	header_st.border_width_bottom = 3
-	header_st.content_margin_left = 14.0
-	header_st.content_margin_right = 14.0
-	header_st.content_margin_top = 10.0
-	header_st.content_margin_bottom = 10.0
+	header_st.bg_color = Color(0.09, 0.06, 0.07, 0.98)
+	header_st.border_color = Color(0.86, 0.16, 0.18, 0.65)
+	header_st.border_width_bottom = 2
+	header_st.set_corner_radius_all(8)
+	header_st.content_margin_left = 16.0
+	header_st.content_margin_right = 16.0
+	header_st.content_margin_top = 12.0
+	header_st.content_margin_bottom = 12.0
 	header.add_theme_stylebox_override("panel", header_st)
 	root_box.add_child(header)
 
 	title_label = Label.new()
 	title_label.text = "ГЛАВНОЕ МЕНЮ"
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	title_label.add_theme_font_size_override("font_size", 29)
-	title_label.add_theme_color_override("font_color", Color.WHITE)
-	title_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
-	title_label.add_theme_constant_override("outline_size", 4)
+	title_label.add_theme_font_size_override("font_size", 26)
+	title_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 	header.add_child(title_label)
 
 	main_vbox = VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 2)
+	main_vbox.add_theme_constant_override("separation", 8)
 	root_box.add_child(main_vbox)
 
 	var menu_items := [
@@ -415,40 +412,76 @@ func build_3d_menu() -> void:
 
 	status_label = Label.new()
 	status_label.text = ""
+	status_label.visible = false
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	status_label.add_theme_font_size_override("font_size", 14)
-	status_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.20))
+	status_label.add_theme_color_override("font_color", Color(0.75, 0.84, 0.94))
 	main_vbox.add_child(status_label)
-	_refresh_profile_banner()
 
 	settings_vbox = VBoxContainer.new()
-	settings_vbox.add_theme_constant_override("separation", 12)
+	settings_vbox.add_theme_constant_override("separation", 8)
 	settings_vbox.visible = false
 	root_box.add_child(settings_vbox)
 
+	var s_scroll := ScrollContainer.new()
+	s_scroll.custom_minimum_size = Vector2(0, 235)
+	s_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	settings_vbox.add_child(s_scroll)
+
+	var s_list := VBoxContainer.new()
+	s_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_list.add_theme_constant_override("separation", 8)
+	s_scroll.add_child(s_list)
+
+	var init_save: Dictionary = SaveServiceScript.load_data()
+	var init_vol: float = clampf(float(SaveServiceScript.get_setting(init_save, "sound_volume", 1.0)) * 100.0, 0.0, 100.0)
+	var init_sens: float = clampf(float(SaveServiceScript.get_setting(init_save, "mouse_sensitivity", 2.0)), 0.5, 6.0)
+
 	var vol_label := Label.new()
-	vol_label.text = "Громкость звука: 100%"
-	vol_label.add_theme_font_size_override("font_size", 21)
+	vol_label.text = "Громкость звука: %d%%" % int(roundf(init_vol))
+	vol_label.add_theme_font_size_override("font_size", 17)
 	vol_label.add_theme_color_override("font_color", Color.WHITE)
-	settings_vbox.add_child(vol_label)
+	s_list.add_child(vol_label)
 
 	var vol_slider := HSlider.new()
 	vol_slider.min_value = 0.0
 	vol_slider.max_value = 100.0
-	vol_slider.value = 100.0
-	vol_slider.custom_minimum_size = Vector2(0, 30)
+	vol_slider.step = 2.0
+	vol_slider.value = init_vol
+	vol_slider.custom_minimum_size = Vector2(0, 24)
 	vol_slider.value_changed.connect(func(val: float) -> void:
-		vol_label.text = "Громкость звука: %d%%" % int(val)
-		var bus_idx := AudioServer.get_bus_index("Master")
-		if bus_idx >= 0:
-			AudioServer.set_bus_volume_db(bus_idx, linear_to_db(maxf(val / 100.0, 0.0001)))
+		vol_label.text = "Громкость звука: %d%%" % int(roundf(val))
+		var lin: float = clampf(val / 100.0, 0.0, 1.0)
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_volume", lin, get_node_or_null("/root/Bus"))
+		SaveServiceScript.save_data(upd)
+		if UiFx != null and UiFx.has_method("apply_sound_volume"):
+			UiFx.apply_sound_volume(lin)
 	)
-	settings_vbox.add_child(vol_slider)
+	s_list.add_child(vol_slider)
+
+	var sens_label := Label.new()
+	sens_label.text = "Чувствительность мыши: %.1f" % init_sens
+	sens_label.add_theme_font_size_override("font_size", 17)
+	sens_label.add_theme_color_override("font_color", Color.WHITE)
+	s_list.add_child(sens_label)
+
+	var sens_slider := HSlider.new()
+	sens_slider.min_value = 0.5
+	sens_slider.max_value = 6.0
+	sens_slider.step = 0.1
+	sens_slider.value = init_sens
+	sens_slider.custom_minimum_size = Vector2(0, 24)
+	sens_slider.value_changed.connect(func(val: float) -> void:
+		sens_label.text = "Чувствительность мыши: %.1f" % val
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "mouse_sensitivity", val, get_node_or_null("/root/Bus"))
+		SaveServiceScript.save_data(upd)
+	)
+	s_list.add_child(sens_slider)
 
 	var fullscreen_check := CheckButton.new()
 	fullscreen_check.text = "Полноэкранный режим"
-	fullscreen_check.add_theme_font_size_override("font_size", 21)
+	fullscreen_check.add_theme_font_size_override("font_size", 17)
 	fullscreen_check.add_theme_color_override("font_color", Color.WHITE)
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	fullscreen_check.toggled.connect(func(pressed: bool) -> void:
@@ -456,42 +489,54 @@ func build_3d_menu() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		else:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	)
-	settings_vbox.add_child(fullscreen_check)
-
-	var ny_check := CheckButton.new()
-	ny_check.text = "Новогодняя версия класса"
-	ny_check.add_theme_font_size_override("font_size", 21)
-	ny_check.add_theme_color_override("font_color", Color(0.75, 0.92, 1.0))
-	ny_check.button_pressed = bool(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "new_year_mode", false))
-	ny_check.toggled.connect(func(pressed: bool) -> void:
-		var cur: Dictionary = SaveServiceScript.load_data()
-		var upd: Dictionary = SaveServiceScript.set_setting(cur, "new_year_mode", pressed, get_node_or_null("/root/Bus"))
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "fullscreen", pressed, get_node_or_null("/root/Bus"))
 		SaveServiceScript.save_data(upd)
 	)
-	settings_vbox.add_child(ny_check)
+	s_list.add_child(fullscreen_check)
 
-	var unlock_shop_btn := create_styled_button("Разблокировать весь магазин", 48)
-	unlock_shop_btn.add_theme_font_size_override("font_size", 18)
-	if ScoringServiceScript.are_all_shop_bonuses_unlocked(SaveServiceScript.load_data()):
-		unlock_shop_btn.text = "Весь магазин открыт ✓"
-		unlock_shop_btn.disabled = true
-	unlock_shop_btn.pressed.connect(func() -> void:
-		var upd: Dictionary = ScoringServiceScript.unlock_all_shop(SaveServiceScript.load_data())
+	var hl_check := CheckButton.new()
+	hl_check.text = "Подсветка нарушений"
+	hl_check.add_theme_font_size_override("font_size", 17)
+	hl_check.add_theme_color_override("font_color", Color(0.96, 0.90, 0.65))
+	hl_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "highlight_tells", true))
+	hl_check.toggled.connect(func(pressed: bool) -> void:
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "highlight_tells", pressed, get_node_or_null("/root/Bus"))
 		SaveServiceScript.save_data(upd)
-		unlock_shop_btn.text = "Весь магазин открыт ✓"
-		unlock_shop_btn.disabled = true
-		_refresh_profile_banner()
 	)
-	settings_vbox.add_child(unlock_shop_btn)
+	s_list.add_child(hl_check)
 
-	var back_btn := create_styled_button("Назад", 56)
+	var sub_check := CheckButton.new()
+	sub_check.text = "Субтитры звуков"
+	sub_check.add_theme_font_size_override("font_size", 17)
+	sub_check.add_theme_color_override("font_color", Color.WHITE)
+	sub_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "sound_subtitles", false))
+	sub_check.toggled.connect(func(pressed: bool) -> void:
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_subtitles", pressed, get_node_or_null("/root/Bus"))
+		SaveServiceScript.save_data(upd)
+	)
+	s_list.add_child(sub_check)
+
+	var cb_check := CheckButton.new()
+	cb_check.text = "Режим для дальтоников"
+	cb_check.add_theme_font_size_override("font_size", 17)
+	cb_check.add_theme_color_override("font_color", Color(0.70, 0.90, 1.0))
+	cb_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "colorblind_mode", false))
+	cb_check.toggled.connect(func(pressed: bool) -> void:
+		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "colorblind_mode", pressed, get_node_or_null("/root/Bus"))
+		SaveServiceScript.save_data(upd)
+	)
+	s_list.add_child(cb_check)
+
+	var back_btn := create_styled_button("Назад", 48)
 	back_btn.pressed.connect(func() -> void:
 		settings_vbox.visible = false
 		main_vbox.visible = true
 		title_label.text = "ГЛАВНОЕ МЕНЮ"
 	)
 	settings_vbox.add_child(back_btn)
+
+	if UiFx != null and UiFx.has_method("bind_controls"):
+		UiFx.bind_controls(viewport)
 
 	await get_tree().process_frame
 
@@ -527,49 +572,50 @@ func create_styled_button(btn_text: String, height: int) -> Button:
 	btn.custom_minimum_size = Vector2(0, height)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_font_size_override("font_size", 25)
+	btn.add_theme_font_size_override("font_size", 22)
 
-	# Светло-серые полосы с тёмной рамкой и ярким оранжевым выделением при наведении (как на фото)
 	var n := StyleBoxFlat.new()
-	n.bg_color = Color("#dcdee3")
-	n.border_color = Color("#16181f")
-	n.set_border_width_all(2)
-	n.set_corner_radius_all(2)
-	n.content_margin_left = 16.0
+	n.bg_color = Color(0.09, 0.09, 0.11, 0.96)
+	n.border_color = Color(0.82, 0.16, 0.18, 0.35)
+	n.set_border_width_all(1)
+	n.border_width_left = 3
+	n.set_corner_radius_all(8)
+	n.content_margin_left = 18.0
 	n.content_margin_right = 20.0
-	n.content_margin_top = 6.0
-	n.content_margin_bottom = 6.0
+	n.content_margin_top = 8.0
+	n.content_margin_bottom = 8.0
 
 	var h := StyleBoxFlat.new()
-	h.bg_color = Color("#e85212")
-	h.border_color = Color("#ffa044")
-	h.set_border_width_all(3)
-	h.set_corner_radius_all(3)
-	h.shadow_color = Color(1.0, 0.42, 0.12, 0.72)
+	h.bg_color = Color(0.76, 0.12, 0.16, 0.98)
+	h.border_color = Color(1.0, 0.36, 0.36, 0.9)
+	h.set_border_width_all(1)
+	h.border_width_left = 4
+	h.set_corner_radius_all(8)
+	h.shadow_color = Color(0.88, 0.14, 0.18, 0.38)
 	h.shadow_size = 10
-	h.content_margin_left = 16.0
+	h.content_margin_left = 18.0
 	h.content_margin_right = 20.0
-	h.content_margin_top = 6.0
-	h.content_margin_bottom = 6.0
+	h.content_margin_top = 8.0
+	h.content_margin_bottom = 8.0
 
 	var p := StyleBoxFlat.new()
-	p.bg_color = Color("#c84108")
-	p.border_color = Color("#ffc46b")
-	p.set_border_width_all(3)
-	p.set_corner_radius_all(3)
-	p.content_margin_left = 16.0
+	p.bg_color = Color(0.55, 0.08, 0.11, 1.0)
+	p.border_color = Color(1.0, 0.45, 0.45, 0.9)
+	p.set_border_width_all(1)
+	p.set_corner_radius_all(8)
+	p.content_margin_left = 18.0
 	p.content_margin_right = 20.0
-	p.content_margin_top = 6.0
-	p.content_margin_bottom = 6.0
+	p.content_margin_top = 8.0
+	p.content_margin_bottom = 8.0
 
 	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("focus", h)
 	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_color_override("font_color", Color("#181b21"))
+	btn.add_theme_color_override("font_color", Color(0.90, 0.94, 0.99))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_focus_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", Color(0.92, 0.97, 1.0))
 	return btn
 
 
@@ -617,15 +663,8 @@ func _on_play_pressed() -> void:
 func _refresh_profile_banner() -> void:
 	if status_label == null:
 		return
-	var prof: Dictionary = SaveServiceScript.get_profile(SaveServiceScript.load_data())
-	var best: String = str(prof.get("best_grade", ""))
-	var played: int = int(prof.get("sessions_played", 0))
-	var comps: Array = prof.get("completed_difficulties", [])
-	var bonuses: int = (prof.get("upgrades", []) as Array).size()
-	if played > 0 and not best.is_empty():
-		status_label.text = "Ранг: %s | Пар: %d | Побед по сл.: %d/3 | Бонусов: %d" % [best, played, comps.size(), bonuses]
-	else:
-		status_label.text = "Готовы к паре · Магазин и Telegram на ПК"
+	status_label.text = ""
+	status_label.visible = false
 
 
 func _on_options_pressed() -> void:

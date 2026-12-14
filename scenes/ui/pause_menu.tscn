@@ -38,15 +38,15 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Играть"
 
-[node name="MainMenuButton" type="Button" parent="Center/VBox"]
-custom_minimum_size = Vector2(0, 46)
-layout_mode = 2
-text = "Главное меню"
-
 [node name="SettingsButton" type="Button" parent="Center/VBox"]
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Настройки"
+
+[node name="MainMenuButton" type="Button" parent="Center/VBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Главное меню"
 
 [node name="Status" type="Label" parent="Center/VBox"]
 layout_mode = 2

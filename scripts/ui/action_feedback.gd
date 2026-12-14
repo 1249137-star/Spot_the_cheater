@@ -3,8 +3,10 @@ extends CanvasLayer
 ## Лёгкий динамичный HUD: счётчик пойманных нарушений под FPS и короткие тосты событий.
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
+const SaveServiceScript = preload("res://scripts/core/save_service.gd")
 
 var caught_count: int = 0
+var _colorblind_mode: bool = false
 var _streak_count: int = 0
 var _caught_lbl: Label = null
 var _trust_lbl: Label = null
@@ -27,9 +29,30 @@ func _ready() -> void:
 	layer = 50
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("action_feedback")
+	_colorblind_mode = bool(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "colorblind_mode", false))
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null and bus.has_signal("setting_changed"):
+		bus.setting_changed.connect(_on_setting_changed)
 	_build_ui()
 	_update_trust_label()
 	_update_stage_banner()
+
+
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if key == "colorblind_mode":
+		_colorblind_mode = bool(value)
+		_last_trust_val = -1
+		_update_trust_label()
+		_update_caught_label_color()
+
+
+func _update_caught_label_color() -> void:
+	if _caught_lbl == null:
+		return
+	if _colorblind_mode:
+		_caught_lbl.add_theme_color_override("font_color", Color(0.35, 0.85, 1.0))
+	else:
+		_caught_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.66))
 
 
 func _process(delta: float) -> void:
@@ -54,13 +77,23 @@ func _update_trust_label() -> void:
 	if trust_val == _last_trust_val:
 		return
 	_last_trust_val = trust_val
-	_trust_lbl.text = "Доверие: %d/10" % trust_val
-	if trust_val >= 8:
-		_trust_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 0.68))
-	elif trust_val >= 6:
-		_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.36))
+	if _colorblind_mode:
+		var tag: String = " [OK]" if trust_val >= 8 else (" [!]" if trust_val < 5 else "")
+		_trust_lbl.text = "Доверие: %d/10%s" % [trust_val, tag]
+		if trust_val >= 8:
+			_trust_lbl.add_theme_color_override("font_color", Color(0.35, 0.85, 1.0))
+		elif trust_val >= 5:
+			_trust_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
+		else:
+			_trust_lbl.add_theme_color_override("font_color", Color(1.0, 0.62, 0.14))
 	else:
-		_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.42, 0.38))
+		_trust_lbl.text = "Доверие: %d/10" % trust_val
+		if trust_val >= 8:
+			_trust_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 0.68))
+		elif trust_val >= 6:
+			_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.36))
+		else:
+			_trust_lbl.add_theme_color_override("font_color", Color(0.98, 0.42, 0.38))
 
 
 func _update_stage_banner() -> void:
@@ -186,11 +219,15 @@ func show_toast(text: String, kind: String = "info", duration: float = 3.0) -> v
 	_toast_lbl.text = text
 	match kind:
 		"good":
-			_toast_style.border_color = Color(0.28, 0.82, 0.46, 1.0)
-			_toast_lbl.add_theme_color_override("font_color", Color(0.75, 0.98, 0.82))
+			if _colorblind_mode:
+				_toast_style.border_color = Color(0.28, 0.78, 1.0, 1.0)
+				_toast_lbl.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0))
+			else:
+				_toast_style.border_color = Color(0.28, 0.82, 0.46, 1.0)
+				_toast_lbl.add_theme_color_override("font_color", Color(0.75, 0.98, 0.82))
 		"warn":
-			_toast_style.border_color = Color(0.95, 0.52, 0.22, 1.0)
-			_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.72))
+			_toast_style.border_color = Color(1.0, 0.62, 0.14, 1.0) if _colorblind_mode else Color(0.95, 0.52, 0.22, 1.0)
+			_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65) if _colorblind_mode else Color(1.0, 0.86, 0.72))
 		_:
 			_toast_style.border_color = Color(0.32, 0.56, 0.78, 1.0)
 			_toast_lbl.add_theme_color_override("font_color", Color(0.9, 0.94, 0.98))
@@ -237,7 +274,7 @@ func _build_ui() -> void:
 	_caught_lbl = Label.new()
 	_caught_lbl.text = "Поймано: 0"
 	_caught_lbl.add_theme_font_size_override("font_size", 15)
-	_caught_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.66))
+	_update_caught_label_color()
 	_caught_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_vbox.add_child(_caught_lbl)
 
@@ -262,16 +299,15 @@ func _build_ui() -> void:
 	_stage_panel.visible = false
 	_stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st_st := StyleBoxFlat.new()
-	st_st.bg_color = Color(0.08, 0.09, 0.12, 0.88)
-	st_st.border_color = Color(0.28, 0.62, 0.96, 0.85)
+	st_st.bg_color = Color(0.05, 0.05, 0.07, 0.90)
+	st_st.border_color = Color(0.86, 0.16, 0.18, 0.72)
 	st_st.set_border_width_all(1)
-	st_st.border_width_left = 4
-	st_st.set_corner_radius_all(12)
-	st_st.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
-	st_st.shadow_size = 10
-	st_st.shadow_offset = Vector2(0.0, 3.0)
-	st_st.content_margin_left = 16.0
-	st_st.content_margin_right = 16.0
+	st_st.set_corner_radius_all(8)
+	st_st.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+	st_st.shadow_size = 8
+	st_st.shadow_offset = Vector2(0.0, 2.0)
+	st_st.content_margin_left = 18.0
+	st_st.content_margin_right = 18.0
 	st_st.content_margin_top = 7.0
 	st_st.content_margin_bottom = 7.0
 	_stage_style = st_st
@@ -298,14 +334,13 @@ func _build_ui() -> void:
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_style = StyleBoxFlat.new()
-	_toast_style.bg_color = Color(0.08, 0.09, 0.12, 0.94)
-	_toast_style.border_color = Color(0.28, 0.62, 0.96, 0.95)
+	_toast_style.bg_color = Color(0.05, 0.05, 0.07, 0.94)
+	_toast_style.border_color = Color(0.86, 0.16, 0.18, 0.85)
 	_toast_style.set_border_width_all(1)
-	_toast_style.border_width_left = 4
-	_toast_style.set_corner_radius_all(10)
-	_toast_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
-	_toast_style.shadow_size = 10
-	_toast_style.shadow_offset = Vector2(0.0, 3.0)
+	_toast_style.set_corner_radius_all(8)
+	_toast_style.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+	_toast_style.shadow_size = 8
+	_toast_style.shadow_offset = Vector2(0.0, 2.0)
 	_toast_style.content_margin_left = 14.0
 	_toast_style.content_margin_right = 14.0
 	_toast_style.content_margin_top = 8.0

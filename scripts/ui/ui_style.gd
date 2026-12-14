@@ -5,16 +5,16 @@ extends RefCounted
 ## ChatGPT Dark, Google Classroom M3, Telegram Night, Veyon Master).
 
 # Windows 11 / Fluent 2
-const FLUENT_BG_BASE := Color("#141414")
-const FLUENT_BG_PANEL := Color("#1f1f1f")
-const FLUENT_BG_CARD := Color("#292929")
-const FLUENT_BG_HOVER := Color("#383838")
-const FLUENT_STROKE_1 := Color("#666666")
-const FLUENT_STROKE_2 := Color("#525252")
-const FLUENT_STROKE_3 := Color("#3d3d3d")
-const FLUENT_ACCENT := Color("#0078d4")
-const FLUENT_ACCENT_LIGHT := Color("#479ef5")
-const FLUENT_NY_ACCENT := Color("#38bdf8")
+const FLUENT_BG_BASE := Color("#0a0a0d")
+const FLUENT_BG_PANEL := Color("#121217")
+const FLUENT_BG_CARD := Color("#18181f")
+const FLUENT_BG_HOVER := Color("#26161a")
+const FLUENT_STROKE_1 := Color("#ef4444")
+const FLUENT_STROKE_2 := Color("#7f1d1d")
+const FLUENT_STROKE_3 := Color("#2c1d21")
+const FLUENT_ACCENT := Color("#dc2626")
+const FLUENT_ACCENT_LIGHT := Color("#ef4444")
+const FLUENT_NY_ACCENT := Color("#dc2626")
 
 # Excel 365
 const EXCEL_GREEN := Color("#107c41")
@@ -97,7 +97,7 @@ static func style_button(
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	var n := make_panel(bg_normal, border_col, radius, 1, shadow, pad_h, pad_v)
-	var h := make_panel(bg_hover, Color(border_col.r, border_col.g, border_col.b, minf(border_col.a + 0.28, 1.0)), radius, 1, shadow, pad_h, pad_v)
+	var h := make_panel(bg_hover, Color(border_col.r, border_col.g, border_col.b, minf(border_col.a + 0.32, 1.0)), radius, 1, maxi(shadow + 4, 4), pad_h, pad_v)
 	var p := make_panel(bg_pressed, border_col, radius, 1, maxi(shadow / 2, 0), pad_h, pad_v)
 	var d := make_panel(Color(bg_normal.r, bg_normal.g, bg_normal.b, 0.45), Color(border_col.r, border_col.g, border_col.b, 0.12), radius, 1, 0, pad_h, pad_v)
 
