@@ -51,6 +51,22 @@ var _next_btn: Button = null
 var _ask_btn: Button = null
 
 const CARRIERS: PackedStringArray = ["A1 4G", "MTS LTE", "life:) 4G"]
+const PHONE_BODY_COLORS: Array[Color] = [
+	Color(0.92, 0.93, 0.95), # белый
+	Color(0.11, 0.17, 0.30), # тёмно-синий
+	Color(0.46, 0.48, 0.52), # серый
+	Color(0.07, 0.07, 0.09), # чёрный
+]
+const PHONE_WALLPAPERS: PackedStringArray = [
+	"res://assets/ui/phone_wallpapers/wall_1.jpg",
+	"res://assets/ui/phone_wallpapers/wall_2.jpg",
+	"res://assets/ui/phone_wallpapers/wall_3.jpg",
+	"res://assets/ui/phone_wallpapers/wall_4.jpg",
+	"res://assets/ui/phone_wallpapers/wall_5.jpg",
+]
+
+var _screen_wall_rect: TextureRect = null
+var _held_frame_mat: StandardMaterial3D = null
 
 const WALL_PALETTE: Array[Color] = [
 	Color(0.09, 0.30, 0.58),
@@ -87,6 +103,7 @@ var _hand_bob_time: float = 0.0
 var _center_click_area: Control = null
 var box_enabled: bool = true
 var _collision_shape: CollisionShape3D = null
+var _lesson_ended: bool = false
 
 
 func set_box_enabled(enabled: bool) -> void:
@@ -119,6 +136,7 @@ func _process(delta: float) -> void:
 			_prompt_panel.visible = false
 		return
 	if _inspect_open and _held_phone != null and _held_phone.visible and not _phone_animating:
+		_hand_base_xform = _compute_hand_transform()
 		_hand_bob_time += delta
 		var bob_pos := Vector3(sin(_hand_bob_time * 1.6) * 0.0018, cos(_hand_bob_time * 2.1) * 0.0022, 0.0)
 		var bob_rot := Vector3(sin(_hand_bob_time * 1.9) * 0.009, cos(_hand_bob_time * 1.4) * 0.011, 0.0)
@@ -164,6 +182,9 @@ func interact() -> void:
 	if session == null or not bool(session.get("lesson_started")):
 		_toast("Сначала начните урок", "warn", 2.5)
 		return
+	if _lesson_ended or _is_lesson_over_in_session(session):
+		_toast("Урок окончен — ученики уже забрали телефоны", "info", 2.4)
+		return
 	if _state == BoxState.IDLE and bool(session.get("intro_walk_active")):
 		_toast("Дождитесь, пока все ученики займут свои места!", "info", 2.4)
 		return
@@ -178,7 +199,26 @@ func interact() -> void:
 		BoxState.MISSING_FOUND:
 			_order_remaining_phones()
 		BoxState.READY_TO_INSPECT, BoxState.INSPECTED:
+			if _filled_count <= 0:
+				_toast("В коробке больше нет телефонов", "info", 2.2)
+				return
 			_open_inspect_ui()
+
+
+func _present_students(manager) -> Array:
+	var res: Array = []
+	if manager == null:
+		return res
+	for st in (manager.students as Array):
+		if st != null and not bool(st.absent):
+			res.append(st)
+	return res
+
+
+func _expected_phone_count() -> int:
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var cnt: int = _present_students(manager).size()
+	return cnt if cnt > 0 else 9
 
 
 func _start_initial_collection() -> void:
@@ -191,7 +231,7 @@ func _start_initial_collection() -> void:
 	_state = BoxState.COLLECTING
 	_missing_places.clear()
 
-	var all_students: Array = (manager.students as Array).duplicate()
+	var all_students: Array = _present_students(manager)
 	var non_submit_count: int = 0
 	if bool(manager.get("tutorial_mode")):
 		non_submit_count = mini(2, all_students.size())
@@ -231,12 +271,13 @@ func _start_initial_collection() -> void:
 
 
 func _recount_phones() -> void:
-	if _filled_count >= 15 and _missing_places.is_empty():
+	var expected := _expected_phone_count()
+	if _filled_count >= expected and _missing_places.is_empty():
 		_state = BoxState.READY_TO_INSPECT
-		_toast("Пересчёт: 15 из 15 телефонов. Теперь проверьте каждый телефон [E]!", "good", 4.0)
+		_toast("Пересчёт: %d из %d телефонов. Теперь проверьте каждый телефон [E]!" % [expected, expected], "good", 4.0)
 	else:
 		_state = BoxState.MISSING_FOUND
-		_toast("Пересчёт: %d из 15 телефонов! Кто-то не сдал." % _filled_count, "warn", 4.0)
+		_toast("Пересчёт: %d из %d телефонов! Кто-то не сдал." % [_filled_count, expected], "warn", 4.0)
 
 
 func _order_remaining_phones() -> void:
@@ -311,8 +352,10 @@ func _send_one_student(classroom: Node3D, manager: Node, place: String, chunk: i
 	await walker.walk_route(route_to, 2.05)
 
 	if is_inside_tree():
-		walker.play_nod()
-		_set_filled_count(mini(_filled_count + chunk, target_total))
+		walker.play_put_phone()
+		await get_tree().create_timer(0.36, true).timeout
+		if is_inside_tree():
+			_set_filled_count(mini(_filled_count + chunk, target_total))
 
 	# Сразу засчитываем сдачу в коробке, пока ученик возвращается к парте
 	pending[0] -= 1
@@ -336,10 +379,32 @@ func has_collected_phones() -> bool:
 	return _filled_count > 0
 
 
+func mark_lesson_ended() -> void:
+	_lesson_ended = true
+	force_close()
+
+
+func _is_lesson_over_in_session(session: Node) -> bool:
+	if session == null:
+		return false
+	if bool(session.get("finished")):
+		return true
+	var ctrl = session.get("controller")
+	if ctrl != null and ctrl.get("phase") != null:
+		var p := str(ctrl.get("phase"))
+		return p == "Resolving" or p == "Result"
+	return false
+
+
 func take_one_phone() -> bool:
 	if _filled_count <= 0:
 		return false
 	_set_filled_count(_filled_count - 1)
+	if _filled_count <= 0:
+		_lesson_ended = true
+		_slot_data.clear()
+		_active_slot_mesh_idx = -1
+		force_close()
 	return true
 
 
@@ -361,7 +426,7 @@ func force_close() -> void:
 	_kill_phone_tween()
 	_phone_animating = false
 	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx < _phone_meshes.size():
-		_phone_meshes[_active_slot_mesh_idx].visible = true
+		_phone_meshes[_active_slot_mesh_idx].visible = (_active_slot_mesh_idx < _filled_count)
 		_active_slot_mesh_idx = -1
 	if _held_phone != null:
 		_held_phone.visible = false
@@ -383,6 +448,8 @@ func force_close() -> void:
 
 func _current_prompt_text() -> String:
 	var session := get_tree().get_first_node_in_group("game_session")
+	if _lesson_ended or _is_lesson_over_in_session(session):
+		return "Урок окончен — коробка пуста" if _filled_count <= 0 else "Урок окончен — ученики забирают телефоны"
 	if _state == BoxState.IDLE and session != null and bool(session.get("intro_walk_active")):
 		return "Дождитесь, пока ученики рассядутся по местам..."
 	match _state:
@@ -393,9 +460,9 @@ func _current_prompt_text() -> String:
 		BoxState.COLLECTED_UNCOUNTED:
 			return "[E] Пересчитать телефоны"
 		BoxState.MISSING_FOUND:
-			return "[E] Пригрозить +вариантом и досдать (%d/15)" % _filled_count
+			return "[E] Пригрозить +вариантом и досдать (%d/%d)" % [_filled_count, _expected_phone_count()]
 		BoxState.READY_TO_INSPECT:
-			return "[E] Взять и проверить телефоны (%d/15)" % _filled_count
+			return "[E] Взять и проверить телефоны (%d/%d)" % [_filled_count, _expected_phone_count()]
 		BoxState.INSPECTED:
 			return "[E] Коробка проверена (осмотреть снова)"
 	return "[E] Коробка для телефонов"
@@ -480,7 +547,7 @@ func _init_inspect_slots() -> void:
 	if manager == null:
 		return
 
-	var students: Array = (manager.students as Array).duplicate()
+	var students: Array = _present_students(manager)
 	var dead_places: Dictionary = {}
 	if bool(manager.get("tutorial_mode")):
 		dead_places["R4"] = true
@@ -511,6 +578,8 @@ func _init_inspect_slots() -> void:
 			"has_sim": true,
 			"carrier": CARRIERS[_rng.randi_range(0, CARRIERS.size() - 1)],
 			"wall_col": WALL_PALETTE[_rng.randi_range(0, WALL_PALETTE.size() - 1)],
+			"wall_path": PHONE_WALLPAPERS[_rng.randi_range(0, PHONE_WALLPAPERS.size() - 1)],
+			"body_col": PHONE_BODY_COLORS[i % PHONE_BODY_COLORS.size()],
 			"battery": _rng.randi_range(22, 99),
 			"notif": PHONE_NOTIFS[_rng.randi_range(0, PHONE_NOTIFS.size() - 1)],
 			"clock": "09:%02d" % _rng.randi_range(35, 58),
@@ -703,7 +772,25 @@ func _on_ask_whose_pressed() -> void:
 		_sequence_return_and_next(slot_idx)
 	else:
 		_animate_place_dummy_on_table(false)
+
+	# Автоматический плавный поворот камеры преподавателя на ученика, чей муляж обнаружен,
+	# с возвратом взгляда на коробку, чтобы проверка остальных телефонов не срывалась
+	var player := get_tree().get_first_node_in_group("player")
+	var classroom := _find_classroom()
+	if player != null and player.has_method("look_at_world_point") and classroom != null:
+		var look_target: Vector3 = NpcWalkerScript.get_seat_pos(classroom, pl) + Vector3(0.0, 1.15, 0.0)
+		player.look_at_world_point(look_target, 0.40)
+		_restore_camera_to_box_after(player, 1.35)
+
 	_play_fake_phone_culprit_scene(pl, st_name, slot_idx)
+
+
+func _restore_camera_to_box_after(player: Node, delay_sec: float) -> void:
+	await get_tree().create_timer(delay_sec, true).timeout
+	if not is_inside_tree() or not _inspect_open or not is_instance_valid(player):
+		return
+	if player.has_method("look_at_world_point"):
+		player.look_at_world_point(global_position + Vector3(0.0, 0.08, 0.0), 0.40)
 
 
 func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_idx: int = -1) -> void:
@@ -807,6 +894,7 @@ func _compute_hand_transform() -> Transform3D:
 func _take_slot_to_hand(idx: int, animated: bool = true) -> void:
 	if _held_phone == null:
 		return
+	_hand_base_xform = _compute_hand_transform()
 	_kill_phone_tween()
 	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx != idx and _active_slot_mesh_idx < _phone_meshes.size():
 		_phone_meshes[_active_slot_mesh_idx].visible = true
@@ -1004,6 +1092,12 @@ func _refresh_inspect_view() -> void:
 	else:
 		var wall_c: Color = cur.get("wall_col", Color(0.09, 0.30, 0.56))
 		scr_st.bg_color = wall_c
+		if _screen_wall_rect != null:
+			var w_tex := load(str(cur.get("wall_path", ""))) as Texture2D
+			_screen_wall_rect.texture = w_tex
+			_screen_wall_rect.visible = (w_tex != null)
+		if _held_frame_mat != null:
+			_held_frame_mat.albedo_color = cur.get("body_col", Color(0.20, 0.22, 0.26))
 		if _screen_carrier_lbl != null:
 			if is_air:
 				_screen_carrier_lbl.text = "✈ Полёт"
@@ -1100,6 +1194,13 @@ func _build_held_phone_3d() -> void:
 	_phone_screen.add_theme_stylebox_override("panel", init_scr_st)
 	_held_viewport.add_child(_phone_screen)
 
+	_screen_wall_rect = TextureRect.new()
+	_screen_wall_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_screen_wall_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_screen_wall_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_screen_wall_rect.visible = false
+	_phone_screen.add_child(_screen_wall_rect)
+
 	_screen_idle_lbl = Label.new()
 	_screen_idle_lbl.text = "Экран выключен\n\nНажмите кнопку питания\nсправа или пробел"
 	_screen_idle_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1162,102 +1263,33 @@ func _build_held_phone_3d() -> void:
 	_screen_top_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	status_row.add_child(_screen_top_lbl)
 
-	# Виджет времени и уведомления на рабочем столе смартфона
-	var clock_card := PanelContainer.new()
-	var cc_st := StyleBoxFlat.new()
-	cc_st.bg_color = Color(0.05, 0.08, 0.15, 0.36)
-	cc_st.border_color = Color(1.0, 1.0, 1.0, 0.14)
-	cc_st.set_border_width_all(1)
-	cc_st.set_corner_radius_all(16)
-	cc_st.content_margin_left = 10.0
-	cc_st.content_margin_right = 10.0
-	cc_st.content_margin_top = 8.0
-	cc_st.content_margin_bottom = 8.0
-	clock_card.add_theme_stylebox_override("panel", cc_st)
-	_screen_on_box.add_child(clock_card)
+	# Виджет времени в стиле экрана блокировки iPhone (без лишних уведомлений и иконок)
+	var clock_wrap := VBoxContainer.new()
+	clock_wrap.add_theme_constant_override("separation", 2)
+	clock_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_screen_on_box.add_child(clock_wrap)
 
-	var cc_vb := VBoxContainer.new()
-	cc_vb.add_theme_constant_override("separation", 2)
-	clock_card.add_child(cc_vb)
+	var top_pad := Control.new()
+	top_pad.custom_minimum_size = Vector2(0.0, 18.0)
+	clock_wrap.add_child(top_pad)
 
 	_screen_clock_lbl = Label.new()
 	_screen_clock_lbl.text = "09:41"
 	_screen_clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_clock_lbl.add_theme_font_size_override("font_size", 36)
+	_screen_clock_lbl.add_theme_font_size_override("font_size", 48)
 	_screen_clock_lbl.add_theme_color_override("font_color", Color.WHITE)
-	cc_vb.add_child(_screen_clock_lbl)
+	_screen_clock_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
+	_screen_clock_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	clock_wrap.add_child(_screen_clock_lbl)
 
 	var date_sub := Label.new()
-	date_sub.text = "Воскресенье, 6 декабря"
+	date_sub.text = "Понедельник, 14 декабря"
 	date_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	date_sub.add_theme_font_size_override("font_size", 10)
-	date_sub.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
-	cc_vb.add_child(date_sub)
-
-	var notif_card := PanelContainer.new()
-	var nc_st := StyleBoxFlat.new()
-	nc_st.bg_color = Color(0.08, 0.11, 0.18, 0.72)
-	nc_st.border_color = Color(1.0, 1.0, 1.0, 0.22)
-	nc_st.set_border_width_all(1)
-	nc_st.set_corner_radius_all(14)
-	nc_st.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
-	nc_st.shadow_size = 8
-	nc_st.content_margin_left = 10.0
-	nc_st.content_margin_right = 10.0
-	nc_st.content_margin_top = 8.0
-	nc_st.content_margin_bottom = 8.0
-	notif_card.add_theme_stylebox_override("panel", nc_st)
-	_screen_on_box.add_child(notif_card)
-
-	_screen_notif_lbl = Label.new()
-	_screen_notif_lbl.text = "Уведомлений нет"
-	_screen_notif_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_notif_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_screen_notif_lbl.add_theme_font_size_override("font_size", 11)
-	_screen_notif_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
-	notif_card.add_child(_screen_notif_lbl)
-
-	# Сетка цветных иконок рабочего стола (4x2)
-	var apps_grid := GridContainer.new()
-	apps_grid.columns = 4
-	apps_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	apps_grid.add_theme_constant_override("h_separation", 8)
-	apps_grid.add_theme_constant_override("v_separation", 10)
-	_screen_on_box.add_child(apps_grid)
-
-	var phone_apps: Array = [
-		["TG", "Telegram", Color(0.18, 0.62, 0.92)],
-		["VK", "VK", Color(0.15, 0.45, 0.85)],
-		["YT", "YouTube", Color(0.85, 0.18, 0.18)],
-		["📷", "Камера", Color(0.28, 0.32, 0.38)],
-		["🎵", "Музыка", Color(0.82, 0.24, 0.54)],
-		["🕒", "Часы", Color(0.22, 0.26, 0.34)],
-		["📅", "Пары", Color(0.16, 0.62, 0.38)],
-		["⚙", "Настр.", Color(0.36, 0.40, 0.46)],
-	]
-	for app_item in phone_apps:
-		apps_grid.add_child(_make_phone_app_icon(str(app_item[0]), str(app_item[1]), app_item[2]))
-
-	# Нижний док с 4 основными приложениями
-	var dock_panel := PanelContainer.new()
-	var dk_st := StyleBoxFlat.new()
-	dk_st.bg_color = Color(1.0, 1.0, 1.0, 0.18)
-	dk_st.set_corner_radius_all(14)
-	dk_st.set_content_margin_all(6)
-	dock_panel.add_theme_stylebox_override("panel", dk_st)
-	_screen_on_box.add_child(dock_panel)
-
-	var dock_row := HBoxContainer.new()
-	dock_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	dock_row.add_theme_constant_override("separation", 10)
-	dock_panel.add_child(dock_row)
-	for dock_it in [
-		["📞", "", Color(0.16, 0.72, 0.36)],
-		["💬", "", Color(0.20, 0.56, 0.92)],
-		["🌐", "", Color(0.18, 0.46, 0.86)],
-		["🖼", "", Color(0.90, 0.56, 0.16)],
-	]:
-		dock_row.add_child(_make_phone_app_icon(str(dock_it[0]), str(dock_it[1]), dock_it[2]))
+	date_sub.add_theme_font_size_override("font_size", 12)
+	date_sub.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0, 0.92))
+	date_sub.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
+	date_sub.add_theme_constant_override("shadow_offset_y", 1)
+	clock_wrap.add_child(date_sub)
 
 	# Индикатор жестов (Home Indicator)
 	var home_wrap := CenterContainer.new()
@@ -1283,6 +1315,7 @@ func _build_held_phone_3d() -> void:
 	frame_mat.albedo_color = Color(0.20, 0.22, 0.26)
 	frame_mat.metallic = 0.48
 	frame_mat.roughness = 0.28
+	_held_frame_mat = frame_mat
 	frame_mi.material_override = frame_mat
 	_held_phone.add_child(frame_mi)
 
@@ -1689,11 +1722,16 @@ func _build_box_mesh() -> void:
 
 	for row in range(3):
 		for col in range(5):
+			var idx_slot: int = row * 5 + col
 			var cx: float = -inner_w * 0.5 + (inner_w / 5.0) * (float(col) + 0.5)
 			var cz: float = -inner_d * 0.5 + (inner_d / 3.0) * (float(row) + 0.5)
 			var pm := MeshInstance3D.new()
 			pm.mesh = phone_mesh
-			pm.material_override = phone_mat
+			var slot_mat := StandardMaterial3D.new()
+			slot_mat.albedo_color = PHONE_BODY_COLORS[idx_slot % PHONE_BODY_COLORS.size()]
+			slot_mat.metallic = 0.38
+			slot_mat.roughness = 0.26
+			pm.material_override = slot_mat
 			pm.position = Vector3(cx, 0.068, cz)
 			pm.rotation.x = deg_to_rad(-10.0)
 			pm.visible = false

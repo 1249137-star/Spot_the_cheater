@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## WASD + мышь, гравитация, луч взаимодействия из камеры,
 ## посадка на стул преподавателя по E / правой кнопке мыши.
 
+const SaveServiceScript := preload("res://scripts/core/save_service.gd")
+
 @export var speed: float = 3.0
 @export var sprint_speed: float = 4.6
 @export var mouse_sensitivity: float = 0.002
@@ -30,6 +32,17 @@ var _controls_enabled: bool = true
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var save_d: Dictionary = SaveServiceScript.load_data()
+	var sens_scaled: float = clampf(float(SaveServiceScript.get_setting(save_d, "mouse_sensitivity", 2.0)), 0.5, 6.0)
+	mouse_sensitivity = sens_scaled / 1000.0
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null and bus.has_signal("setting_changed"):
+		bus.setting_changed.connect(_on_setting_changed)
+
+
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if key == "mouse_sensitivity":
+		mouse_sensitivity = clampf(float(value), 0.5, 6.0) / 1000.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -257,3 +270,27 @@ func set_controls_enabled(value: bool) -> void:
 	if not value:
 		velocity = Vector3.ZERO
 	print("[Игрок] управление %s" % ("включено" if value else "выключено"))
+
+
+func look_at_world_point(target_pos: Vector3, duration: float = 0.45) -> void:
+	if camera == null or not is_inside_tree():
+		return
+	var eye_pos: Vector3 = camera.global_position
+	var dir: Vector3 = (target_pos - eye_pos)
+	if dir.length_squared() < 0.001:
+		return
+	var flat_dir := Vector3(dir.x, 0.0, dir.z).normalized()
+	var target_yaw: float = atan2(-flat_dir.x, -flat_dir.z)
+	var horiz: float = maxf(Vector2(dir.x, dir.z).length(), 0.001)
+	var target_pitch: float = clampf(atan2(dir.y, horiz), deg_to_rad(-80.0), deg_to_rad(80.0))
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	if _is_seated:
+		var rel_yaw: float = wrapf(target_yaw - rotation.y - _seat_yaw, -PI, PI)
+		tw.tween_property(self, "_seat_yaw", _seat_yaw + rel_yaw, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(camera, "rotation:x", target_pitch, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		var dyaw: float = wrapf(target_yaw - rotation.y, -PI, PI)
+		tw.tween_property(self, "rotation:y", rotation.y + dyaw, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(camera, "rotation:x", target_pitch, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)

@@ -3,17 +3,17 @@
 		"title": "Замечание",
 		"requirement": "suspicion",
 		"duration_seconds": 1.5,
-		"cooldown_seconds": 20.0,
+		"cooldown_seconds": 5.0,
 		"false_trust_cost": 1,
-		"risk_cooldown_seconds": 30.0
+		"risk_cooldown_seconds": 10.0
 	},
 	"return_to_work": {
 		"title": "Вернуть к работе",
 		"requirement": "proof",
 		"duration_seconds": 2.0,
-		"cooldown_seconds": 30.0,
+		"cooldown_seconds": 5.0,
 		"false_trust_cost": 2,
-		"risk_cooldown_seconds": 60.0
+		"risk_cooldown_seconds": 15.0
 	},
 	"confiscate": {
 		"title": "Конфискация",
@@ -27,7 +27,7 @@
 		"title": "Обыск парты",
 		"requirement": "near",
 		"duration_seconds": 8.0,
-		"cooldown_seconds": 60.0,
+		"cooldown_seconds": 6.0,
 		"false_trust_cost": 1,
 		"risk_cooldown_seconds": 0.0
 	},
@@ -35,9 +35,9 @@
 		"title": "Доп. вариант",
 		"requirement": "proof",
 		"duration_seconds": 4.0,
-		"cooldown_seconds": 90.0,
+		"cooldown_seconds": 0.5,
 		"false_trust_cost": 2,
-		"risk_cooldown_seconds": 90.0
+		"risk_cooldown_seconds": 5.0
 	},
 	"wipe": {
 		"title": "Овайп",

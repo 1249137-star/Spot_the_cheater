@@ -16,6 +16,7 @@ const PhoneBoxScript = preload("res://scripts/props/phone_box.gd")
 const LabCheckDialogScript = preload("res://scripts/ui/lab_check_dialog.gd")
 const CheaterMarkersScript = preload("res://scripts/world/cheater_markers.gd")
 const NewYearDecorScript = preload("res://scripts/world/new_year_decor.gd")
+const WhiteboardNyArtistScript = preload("res://scripts/world/whiteboard_ny_artist.gd")
 const ClassroomDetailerScript = preload("res://scripts/world/classroom_detailer.gd")
 const VoiceManagerScript = preload("res://scripts/core/voice_manager.gd")
 const SanctionServiceScript = preload("res://scripts/core/sanction_service.gd")
@@ -31,6 +32,7 @@ const SaveServiceScript = preload("res://scripts/core/save_service.gd")
 const ScoringServiceScript = preload("res://scripts/core/scoring_service.gd")
 const SubtitleOverlayScript = preload("res://scripts/ui/subtitle_overlay.gd")
 const PostProcessFxScript = preload("res://scripts/ui/post_process_fx.gd")
+const WindowsBootOverlayScript = preload("res://scripts/ui/windows_boot_overlay.gd")
 
 signal session_started
 signal time_changed(seconds_left: float)
@@ -134,6 +136,10 @@ func _ready() -> void:
 		bus_node.sanction_applied.connect(_on_sanction_applied)
 
 	if auto_start:
+		if DisplayServer.get_name() != "headless" and get_tree().get_first_node_in_group("windows_boot_overlay") == null:
+			var boot := WindowsBootOverlayScript.new()
+			boot.name = "WindowsBootOverlay"
+			add_child(boot)
 		var in_tut := bus_node != null and bool(bus_node.get("start_in_tutorial"))
 		if in_tut:
 			_prepare_empty_classroom(false)
@@ -450,12 +456,18 @@ func wake_sleeping_student(place: String) -> bool:
 	var st = student_manager.by_place(place)
 	if st == null or int(st.state) != StudentStateScript.State.SLEEP:
 		return false
-	st.wake_up()
-	_play_voice("teacher_wake_up")
+	# Одной кнопкой и будим ученика, и сразу выдаём +вариант
+	var base_v: int = int(st.variant)
+	var ex_cnt: int = (st.extra_variant_labels as Array).size()
+	var next_v: int = ((base_v + 3 + ex_cnt * 4) % 15) + 1
 	if evidence_store != null:
 		evidence_store.add(place, "sleep", time_left, null, "Спал на уроке", "observation")
+	var res: Dictionary = apply_player_sanction(place, "extra_variant", str(next_v))
+	if not bool(res.get("ok", false)):
+		st.wake_up()
+	_play_voice("teacher_wake_up")
 	if _action_feedback != null:
-		_action_feedback.show_toast("Разбудили %s (%s)! Запись в Доске почета" % [st.name, place], "good", 3.0)
+		_action_feedback.show_toast("Разбудили %s (%s) и выдали +вариант %d!" % [st.name, place, next_v], "good", 3.2)
 	_delayed_wake_reply(place)
 	return true
 
@@ -788,6 +800,8 @@ func _apply_difficulty_preset(preset: String) -> void:
 			allow_phone = (p_cfg.get("allowed_methods", []) as Array).has("phone")
 		if allow_phone:
 			for st in student_manager.students:
+				if bool(st.absent):
+					continue
 				if not (st.methods as Array).is_empty() and not (st.methods as Array).has("phone"):
 					(st.methods as Array).append("phone")
 
@@ -800,6 +814,8 @@ func _apply_difficulty_preset(preset: String) -> void:
 
 		var candidates: Array = []
 		for st in student_manager.students:
+			if bool(st.absent):
+				continue
 			if not bool(st.has_second_phone):
 				candidates.append(st)
 		candidates.sort_custom(func(a, b) -> bool: return int(a.risk) > int(b.risk))
@@ -888,25 +904,20 @@ func _setup_world_props_and_dialogs() -> void:
 		var ny := NewYearDecorScript.new()
 		ny.name = "NewYearDecor"
 		classroom.add_child.call_deferred(ny)
-	_setup_board_text.call_deferred()
+	_setup_board_drawings.call_deferred()
 
 
-func _setup_board_text() -> void:
+func _setup_board_drawings() -> void:
 	var host := get_parent()
 	if host == null:
 		return
-	var board_face := host.find_child("BoardFace", true, false) as Node3D
-	if board_face == null or board_face.get_node_or_null("BoardTrpoText") != null:
+	var board_face := host.find_child("BoardFace", true, false) as MeshInstance3D
+	if board_face == null:
 		return
-	var lbl := Label3D.new()
-	lbl.name = "BoardTrpoText"
-	lbl.text = "ТРПО · Группа ПО-2409\nЛабораторная работа N 23: Паттерны проектирования\nПорождающие: Singleton, Factory Method, Builder\nСтруктурные: Adapter, Decorator, Facade\nПринципы SOLID и архитектура в Google Класс"
-	lbl.font_size = 34
-	lbl.pixel_size = 0.0042
-	lbl.outline_size = 0
-	lbl.modulate = Color(0.08, 0.22, 0.46, 0.96)
-	lbl.position = Vector3(0.0, 0.02, 0.015)
-	board_face.add_child(lbl)
+	var old_lbl := board_face.get_node_or_null("BoardTrpoText")
+	if old_lbl != null:
+		old_lbl.queue_free()
+	board_face.material_override = WhiteboardNyArtistScript.create_random_board_material()
 
 
 func _setup_evidence_store() -> void:
@@ -1033,6 +1044,9 @@ func _process(delta: float) -> void:
 			lesson_elapsed += delta
 		return
 
+	if sanction_service != null and lesson_started and not finished:
+		sanction_service.tick(delta)
+
 	var sim_dt := delta
 	if controller != null:
 		sim_dt = controller.step(delta, _has_pending_submits())
@@ -1052,8 +1066,6 @@ func _process(delta: float) -> void:
 
 	if student_manager != null and (controller == null or controller.phase == SessionControllerScript.PHASE_PLAYING or controller.phase == SessionControllerScript.PHASE_RESOLVING):
 		student_manager.tick(sim_dt, _teacher_context())
-	if sanction_service != null:
-		sanction_service.tick(sim_dt)
 	if question_service != null and student_manager != null and lab_published and not is_tut:
 		var allow_q: bool = not student_manager._is_teacher_busy_ui()
 		var q_events: Dictionary = question_service.tick(sim_dt, student_manager.students, allow_q)
@@ -1405,6 +1417,8 @@ func _play_lesson_end_sequence() -> void:
 	_clear_end_walkers()
 	_play_voice("teacher_lesson_end", 1.0, "dialogue")
 	var had_phones: bool = _phone_box != null and _phone_box.has_method("has_collected_phones") and _phone_box.has_collected_phones()
+	if _phone_box != null and _phone_box.has_method("mark_lesson_ended"):
+		_phone_box.mark_lesson_ended()
 	if _action_feedback != null:
 		var end_msg: String = "Пара окончена! Ученики забирают телефоны из коробки и выходят из кабинета." if had_phones else "Пара окончена! Ученики выключают компьютеры и выходят из кабинета."
 		_action_feedback.show_toast(end_msg, "info", 3.5)
@@ -1414,7 +1428,10 @@ func _play_lesson_end_sequence() -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var pool: Array = (student_manager.students as Array).duplicate()
+	var pool: Array = []
+	for st in (student_manager.students as Array):
+		if st != null and not bool(st.absent):
+			pool.append(st)
 	for i in range(pool.size() - 1, 0, -1):
 		var j: int = rng.randi_range(0, i)
 		var tmp = pool[i]
@@ -1523,6 +1540,15 @@ func _build_students_summary(culprit = null) -> Array:
 	if student_manager == null:
 		return summary
 	for student in student_manager.students:
+		if bool(student.absent):
+			summary.append({
+				"place": student.place,
+				"name": student.name,
+				"variant_text": "н",
+				"cheat_attempts": 0,
+				"status": "н",
+			})
+			continue
 		var var_text := str(student.variant)
 		for extra in student.extra_variant_labels:
 			var_text += "+" + str(extra)
