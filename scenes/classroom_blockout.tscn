@@ -41,10 +41,10 @@
 
 [sub_resource type="StandardMaterial3D" id="Mat_floor"]
 albedo_texture = ExtResource("tex_parquet")
-metallic = 0.06
-roughness = 0.34
+metallic = 0.1
+roughness = 0.28
 normal_enabled = true
-normal_scale = 0.9
+normal_scale = 1.25
 normal_texture = ExtResource("tex_parquet_normal")
 uv1_triplanar = true
 
@@ -63,9 +63,9 @@ uv1_triplanar = true
 [sub_resource type="StandardMaterial3D" id="Mat_wall"]
 albedo_color = Color(0.98, 0.91, 0.78, 1)
 albedo_texture = ExtResource("tex_wall")
-roughness = 0.82
+roughness = 0.88
 normal_enabled = true
-normal_scale = 0.45
+normal_scale = 0.72
 normal_texture = ExtResource("tex_wall_normal")
 uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_triplanar = true
@@ -302,7 +302,7 @@ emission_energy_multiplier = 0.55
 emission_texture = ExtResource("tex_window_3")
 
 [sub_resource type="QuadMesh" id="Mesh_exterior_plane"]
-size = Vector2(2.65, 2.05)
+size = Vector2(5.2, 3.6)
 
 [sub_resource type="BoxMesh" id="Mesh_keyboard_long"]
 size = Vector3(0.45, 0.02, 0.15)
@@ -440,21 +440,21 @@ background_mode = 2
 sky = SubResource("Sky_day")
 ambient_light_source = 3
 ambient_light_color = Color(0.76, 0.72, 0.66, 1)
-ambient_light_sky_contribution = 0.08
-ambient_light_energy = 0.34
+ambient_light_sky_contribution = 0.14
+ambient_light_energy = 0.32
 tonemap_mode = 3
-tonemap_exposure = 1.06
-tonemap_white = 5.0
-glow_enabled = false
-glow_intensity = 0.36
-glow_bloom = 0.06
-glow_hdr_threshold = 1.08
-fog_enabled = false
-fog_light_color = Color(0.76, 0.82, 0.90, 1)
-fog_density = 0.004
+tonemap_exposure = 1.05
+tonemap_white = 4.2
+glow_enabled = true
+glow_intensity = 0.42
+glow_bloom = 0.08
+glow_hdr_threshold = 0.96
+fog_enabled = true
+fog_light_color = Color(0.14, 0.17, 0.24, 1)
+fog_density = 0.008
 adjustment_enabled = true
-adjustment_contrast = 1.12
-adjustment_saturation = 1.18
+adjustment_contrast = 1.14
+adjustment_saturation = 1.16
 
 [sub_resource type="BoxShape3D" id="Shape_floor"]
 size = Vector3(7, 0.1, 12)
@@ -911,19 +911,19 @@ material_override = SubResource("Mat_wall")
 mesh = SubResource("Mesh_wall_unit")
 
 [node name="ExteriorView_1" type="MeshInstance3D" parent="Room"]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.15, 1.62, -3.85309)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.45, 1.75, -3.8)
 material_override = SubResource("Mat_window_1")
 cast_shadow = 0
 mesh = SubResource("Mesh_exterior_plane")
 
 [node name="ExteriorView_2" type="MeshInstance3D" parent="Room"]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.15, 1.62, -0.304427)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.45, 1.75, 0.2)
 material_override = SubResource("Mat_window_2")
 cast_shadow = 0
 mesh = SubResource("Mesh_exterior_plane")
 
 [node name="ExteriorView_3" type="MeshInstance3D" parent="Room"]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.15, 1.62, 4.5)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.45, 1.75, 4.2)
 material_override = SubResource("Mat_window_3")
 cast_shadow = 0
 mesh = SubResource("Mesh_exterior_plane")
@@ -931,24 +931,24 @@ mesh = SubResource("Mesh_exterior_plane")
 [node name="Desks" type="Node3D" parent="."]
 
 [node name="Keyboard_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 0.76, -5.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 0.76, -5.35)
 material_override = SubResource("Mat_keyboard")
 mesh = SubResource("Mesh_keyboard_long")
 
 [node name="Chair_T1" parent="Desks" instance=ExtResource("7_chair")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -1.87, 0, -4.9)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -1.35, 0, -4.9)
 
 [node name="Student_L2" parent="Desks" instance=ExtResource("8_student")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -2.4, 0, -1.8)
 script = ExtResource("14_idle")
 
 [node name="Keyboard_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 0.76, -5.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.76, -5.35)
 material_override = SubResource("Mat_keyboard")
 mesh = SubResource("Mesh_keyboard_long")
 
 [node name="Chair_T3" parent="Desks" instance=ExtResource("7_chair")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.87, 0, -4.9)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.35, 0, -4.9)
 
 [node name="Keyboard_L1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.85, 0.76, -4.2)
@@ -1055,12 +1055,12 @@ mesh = SubResource("Mesh_keyboard_side")
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.05, 0, 0.72)
 
 [node name="Mouse_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.57, 0.765, -5.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, 0.765, -5.35)
 material_override = SubResource("Mat_monitor")
 mesh = SubResource("Mesh_mouse_long")
 
 [node name="Mouse_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.17, 0.765, -5.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.65, 0.765, -5.35)
 material_override = SubResource("Mat_monitor")
 mesh = SubResource("Mesh_mouse_long")
 
@@ -1125,42 +1125,42 @@ material_override = SubResource("Mat_monitor")
 mesh = SubResource("Mesh_mouse_side")
 
 [node name="DeskTop_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 0.73, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 0.73, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_long")
 
 [node name="DeskSideA_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.55, 0.355, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.03, 0.355, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_long")
 
 [node name="DeskSideB_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.19, 0.355, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.67, 0.355, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_long")
 
 [node name="DeskModesty_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 0.45, -5.85)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 0.45, -5.85)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_long")
 
 [node name="DeskTop_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 0.73, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.73, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_top_long")
 
 [node name="DeskSideA_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.19, 0.355, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.67, 0.355, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_long")
 
 [node name="DeskSideB_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.55, 0.355, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.03, 0.355, -5.55)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_panel_long")
 
 [node name="DeskModesty_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 0.45, -5.85)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.45, -5.85)
 material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_long")
 
@@ -1405,22 +1405,22 @@ material_override = SubResource("Mat_desk")
 mesh = SubResource("Mesh_desk_modesty_side")
 
 [node name="ScreenFace_T1" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 1.12, -5.782)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 1.12, -5.782)
 material_override = SubResource("Mat_screen_land")
 cast_shadow = 0
 mesh = SubResource("Mesh_screen_face")
 
 [node name="Monoblock_T1" parent="Desks" instance=ExtResource("15_monoblock")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 1.12, -5.786)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 1.12, -5.786)
 
 [node name="ScreenFace_T3" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 1.12, -5.782)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 1.12, -5.782)
 material_override = SubResource("Mat_screen_yellow")
 cast_shadow = 0
 mesh = SubResource("Mesh_screen_face")
 
 [node name="Monoblock_T3" parent="Desks" instance=ExtResource("15_monoblock")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 1.12, -5.786)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 1.12, -5.786)
 
 [node name="ScreenFace_L1" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.282, 1.12, -4.2)
@@ -1563,21 +1563,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.775, -0.4)
 material_override = SubResource("Mat_keyboard")
 mesh = SubResource("Mesh_tablet")
 
-[node name="Backpack_L2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0.78, -1.8)
-material_override = SubResource("Mat_black_fabric")
-mesh = SubResource("Mesh_backpack")
-
-[node name="Backpack_L2_Strap" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1, -1.8)
-material_override = SubResource("Mat_frame_dark")
-mesh = SubResource("Mesh_strap")
-
-[node name="Backpack_R2" type="MeshInstance3D" parent="Desks"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.85, 0.2, -1.3)
-material_override = SubResource("Mat_black_fabric")
-mesh = SubResource("Mesh_backpack")
-
 [node name="DeskTop_C5" type="MeshInstance3D" parent="Desks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.73, -2.16)
 material_override = SubResource("Mat_desk")
@@ -1672,7 +1657,7 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.05, 0, -0.72)
 script = ExtResource("14_idle")
 
 [node name="Student_T3_Revenko" parent="Desks" instance=ExtResource("18_revenko")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.87, 0, -4.9)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.35, 0, -4.9)
 script = ExtResource("14_idle")
 
 [node name="Teacher" type="Node3D" parent="."]
@@ -1750,63 +1735,64 @@ mesh = SubResource("Mesh_pen")
 
 [node name="WindowSunLight" type="DirectionalLight3D" parent="Lighting"]
 transform = Transform3D(-0.302244, -0.479016, 0.824131, 0, 0.864566, 0.502519, -0.953231, 0.151883, -0.26131, 3.35, 2.4, 0)
-light_color = Color(0.42, 0.58, 0.90, 1)
-light_energy = 0.0
+light_color = Color(0.45, 0.64, 0.98, 1)
+light_energy = 0.26
 shadow_enabled = false
 shadow_bias = 0.03
 directional_shadow_mode = 1
 directional_shadow_max_distance = 22.0
-visible = false
 
 [node name="CeilLight_-2.5_-3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.65, 2.88, -3.5)
-light_color = Color(1, 0.92, 0.78, 1)
-light_energy = 1.05
-omni_range = 8.4
-omni_attenuation = 1.3
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 0.88
+omni_range = 6.2
+omni_attenuation = 1.6
 
 [node name="CeilLight_-2.5_3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.65, 2.88, 3.5)
-light_color = Color(1, 0.92, 0.78, 1)
-light_energy = 1.05
-omni_range = 8.4
-omni_attenuation = 1.3
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 0.88
+omni_range = 6.2
+omni_attenuation = 1.6
 
 [node name="CeilLight_2.5_-3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.65, 2.88, -3.5)
-light_color = Color(1, 0.92, 0.78, 1)
-light_energy = 1.05
-omni_range = 8.4
-omni_attenuation = 1.3
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 0.88
+omni_range = 6.2
+omni_attenuation = 1.6
 
 [node name="CeilLight_2.5_3.5" type="OmniLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.65, 2.88, 3.5)
-light_color = Color(1, 0.92, 0.78, 1)
-light_energy = 1.05
-omni_range = 8.4
-omni_attenuation = 1.3
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 0.88
+omni_range = 6.2
+omni_attenuation = 1.6
 
 [node name="CeilSpot_Left" type="SpotLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -1.55, 2.86, 0)
 light_color = Color(1, 0.94, 0.82, 1)
-light_energy = 1.38
+light_energy = 1.45
 shadow_enabled = true
-shadow_bias = 0.04
-shadow_blur = 2.0
-spot_range = 9.0
+shadow_bias = 0.03
+shadow_normal_bias = 1.0
+shadow_blur = 1.4
+spot_range = 8.4
 spot_attenuation = 0.95
-spot_angle = 74.0
+spot_angle = 72.0
 
 [node name="CeilSpot_Right" type="SpotLight3D" parent="Lighting"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 1.55, 2.86, 0)
 light_color = Color(1, 0.94, 0.82, 1)
-light_energy = 1.38
+light_energy = 1.45
 shadow_enabled = true
-shadow_bias = 0.04
-shadow_blur = 2.0
-spot_range = 9.0
+shadow_bias = 0.03
+shadow_normal_bias = 1.0
+shadow_blur = 1.4
+spot_range = 8.4
 spot_attenuation = 0.95
-spot_angle = 74.0
+spot_angle = 72.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
@@ -1840,11 +1826,11 @@ shape = SubResource("Shape_wall_side")
 [node name="DeskCollision" type="StaticBody3D" parent="."]
 
 [node name="Desk_T1" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.87, 0.375, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 0.375, -5.55)
 shape = SubResource("Shape_desk_long")
 
 [node name="Desk_T3" type="CollisionShape3D" parent="DeskCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.87, 0.375, -5.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.375, -5.55)
 shape = SubResource("Shape_desk_long")
 
 [node name="Desk_L1" type="CollisionShape3D" parent="DeskCollision"]

@@ -12,9 +12,6 @@ const SaveServiceScript := preload("res://scripts/core/save_service.gd")
 var enabled: bool = false
 
 var _decor_root: Node3D = null
-var _board_ny_mat: StandardMaterial3D = null
-var _orig_board_mat: Material = null
-var _board_mat_saved: bool = false
 
 var _garland_mats: Array[StandardMaterial3D] = []
 var _snow_mm: MultiMesh = null
@@ -22,6 +19,7 @@ var _snow_positions: PackedVector3Array = PackedVector3Array()
 var _snow_speeds: PackedFloat32Array = PackedFloat32Array()
 var _snow_sways: PackedFloat32Array = PackedFloat32Array()
 var _phase_t: float = 0.0
+var _fx_accum: float = 0.0
 
 var _orig_ext_mats: Dictionary = {}
 var _orig_sky_top: Color = Color(0.025, 0.045, 0.11, 1.0)
@@ -35,14 +33,11 @@ func _ready() -> void:
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null and bus.has_signal("setting_changed"):
 		bus.setting_changed.connect(_on_setting_changed)
-	var save_data: Dictionary = SaveServiceScript.load_data()
-	var is_ny: bool = bool(SaveServiceScript.get_setting(save_data, "new_year_mode", false))
-	set_enabled(is_ny)
+	set_enabled(true)
 
 
-func _on_setting_changed(key: String, value: Variant) -> void:
-	if key == "new_year_mode":
-		set_enabled(bool(value))
+func _on_setting_changed(_key: String, _value: Variant) -> void:
+	pass
 
 
 func set_enabled(value: bool) -> void:
@@ -62,8 +57,13 @@ func _process(delta: float) -> void:
 	if not enabled:
 		return
 	_phase_t += delta
+	_fx_accum += delta
+	if _fx_accum < 0.033:
+		return
+	var step_dt: float = _fx_accum
+	_fx_accum = 0.0
 
-	# Мягкое мерцание гирлянд на доске и настольной ёлочке
+	# Мягкое мерцание гирлянд на доске и настольной ёлочке (~30 Гц)
 	for i in range(_garland_mats.size()):
 		var mat := _garland_mats[i]
 		if mat == null:
@@ -74,15 +74,16 @@ func _process(delta: float) -> void:
 	# Лёгкий снегопад за 3 окнами (X = 5.28..5.56)
 	if _snow_mm != null:
 		var count: int = _snow_mm.instance_count
+		var xform := Transform3D.IDENTITY
 		for i in range(count):
 			var p: Vector3 = _snow_positions[i]
-			p.y -= _snow_speeds[i] * delta
+			p.y -= _snow_speeds[i] * step_dt
 			if p.y < 0.78:
 				p.y = 2.42
 			var x_off: float = sin(_phase_t * 1.4 + _snow_sways[i]) * 0.06
 			var z_off: float = cos(_phase_t * 1.1 + _snow_sways[i]) * 0.10
 			_snow_positions[i] = p
-			var xform := Transform3D(Basis.IDENTITY, Vector3(p.x + x_off, p.y, p.z + z_off))
+			xform.origin = Vector3(p.x + x_off, p.y, p.z + z_off)
 			_snow_mm.set_instance_transform(i, xform)
 
 
@@ -134,38 +135,17 @@ func _build_back_wall_carpet_and_banner() -> void:
 		carp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		back_root.add_child(carp)
 
-	# Красные объёмные буквы «С НОВЫМ [ёлка] ГОДОМ!» над ковром (фото 1, 3)
-	var letter_col := Color(0.76, 0.12, 0.15)
+	# Красная объёмная надпись «С НОВЫМ ГОДОМ!» над ковром без лишних фигур
+	var letter_col := Color(0.80, 0.14, 0.16)
 	var l1 := Label3D.new()
-	l1.text = "С НОВЫМ"
-	l1.position = Vector3(-0.36, 2.34, -5.935)
+	l1.text = "С НОВЫМ ГОДОМ!"
+	l1.position = Vector3(0.0, 2.34, -5.935)
 	l1.font_size = 42
 	l1.outline_size = 4
 	l1.pixel_size = 0.0036
 	l1.modulate = letter_col
 	l1.outline_modulate = Color(0.32, 0.04, 0.06)
 	back_root.add_child(l1)
-
-	var l2 := Label3D.new()
-	l2.text = "ГОДОМ!"
-	l2.position = Vector3(0.40, 2.34, -5.935)
-	l2.font_size = 42
-	l2.outline_size = 4
-	l2.pixel_size = 0.0036
-	l2.modulate = letter_col
-	l2.outline_modulate = Color(0.32, 0.04, 0.06)
-	back_root.add_child(l2)
-
-	# Маленький плоский зелёный силуэт ёлочки между словами
-	var tree_lbl := Label3D.new()
-	tree_lbl.text = "▲"
-	tree_lbl.position = Vector3(0.03, 2.35, -5.932)
-	tree_lbl.font_size = 44
-	tree_lbl.outline_size = 2
-	tree_lbl.pixel_size = 0.0038
-	tree_lbl.modulate = Color(0.08, 0.34, 0.16)
-	tree_lbl.outline_modulate = Color(0.04, 0.16, 0.08)
-	back_root.add_child(tree_lbl)
 
 
 func _build_ceiling_rain_and_circles() -> void:
@@ -296,14 +276,15 @@ func _build_left_wall_socks_and_tinsel() -> void:
 	white_mat.albedo_color = Color(0.97, 0.97, 0.99)
 	white_mat.roughness = 0.88
 
-	# 1. 2 красных носка между пилоном двери и «Лидерами IT-рынка» + 3 носка за «Диаграммой»
-	for idx in range(5):
-		var zs := [2.95, 2.55, -1.75, -2.25, -2.75]
-		var sz: float = zs[idx]
+	# 1. Крупные красные носки в свободных промежутках между стендами левой стены
+	var sock_zs := [2.85, 2.35, 0.55, -1.15, -2.75, -4.30]
+	for idx in range(sock_zs.size()):
+		var sz: float = sock_zs[idx]
 		var sock := Node3D.new()
 		sock.name = "ChristmasSock_%d" % idx
 		sock.position = Vector3(-3.43, 2.15, sz)
 		sock.rotation.y = PI * 0.5
+		sock.scale = Vector3(1.45, 1.45, 1.25)
 		left_root.add_child(sock)
 
 		# Белая опушка сверху
@@ -429,14 +410,16 @@ func _build_paper_cutouts() -> void:
 		{"kind": "cane", "pos": Vector3(2.85, 1.82, -5.94), "rot_y": 0.0, "tilt": -0.22},
 		{"kind": "ging", "pos": Vector3(2.95, 1.50, -5.94), "rot_y": 0.0, "tilt": 0.05},
 
-		# Левая стена и дверь (x = -3.43, rot_y = PI * 0.5)
-		{"kind": "ging", "pos": Vector3(-3.43, 1.58, 3.35), "rot_y": PI * 0.5, "tilt": -0.08},
-		{"kind": "cane", "pos": Vector3(-3.43, 1.72, 2.75), "rot_y": PI * 0.5, "tilt": 0.24},
-		{"kind": "ging", "pos": Vector3(-3.43, 1.58, 2.25), "rot_y": PI * 0.5, "tilt": 0.06},
-		{"kind": "cane", "pos": Vector3(-3.43, 1.75, 0.55), "rot_y": PI * 0.5, "tilt": -0.22},
-		{"kind": "ging", "pos": Vector3(-3.43, 1.52, -1.25), "rot_y": PI * 0.5, "tilt": 0.05},
-		{"kind": "cane", "pos": Vector3(-3.43, 1.70, -2.05), "rot_y": PI * 0.5, "tilt": 0.25},
-		{"kind": "ging", "pos": Vector3(-3.43, 1.48, -3.35), "rot_y": PI * 0.5, "tilt": -0.06},
+		# Левая стена и дверь (в промежутках между стендами, x = -3.43, rot_y = PI * 0.5)
+		{"kind": "ging", "pos": Vector3(-3.43, 1.62, 3.25), "rot_y": PI * 0.5, "tilt": -0.08},
+		{"kind": "cane", "pos": Vector3(-3.43, 1.72, 2.62), "rot_y": PI * 0.5, "tilt": 0.24},
+		{"kind": "ging", "pos": Vector3(-3.43, 1.54, 2.18), "rot_y": PI * 0.5, "tilt": 0.06},
+		{"kind": "cane", "pos": Vector3(-3.43, 1.72, 0.72), "rot_y": PI * 0.5, "tilt": -0.22},
+		{"kind": "ging", "pos": Vector3(-3.43, 1.44, 0.36), "rot_y": PI * 0.5, "tilt": 0.07},
+		{"kind": "ging", "pos": Vector3(-3.43, 1.56, -1.15), "rot_y": PI * 0.5, "tilt": 0.05},
+		{"kind": "cane", "pos": Vector3(-3.43, 1.70, -2.75), "rot_y": PI * 0.5, "tilt": 0.25},
+		{"kind": "ging", "pos": Vector3(-3.43, 1.48, -4.30), "rot_y": PI * 0.5, "tilt": -0.06},
+		{"kind": "cane", "pos": Vector3(-3.43, 1.68, -5.75), "rot_y": PI * 0.5, "tilt": 0.20},
 		# На дверном полотне (z = 4.2..4.8)
 		{"kind": "ging", "pos": Vector3(-3.42, 1.25, 4.52), "rot_y": PI * 0.5, "tilt": 0.08},
 		{"kind": "cane", "pos": Vector3(-3.42, 1.62, 4.30), "rot_y": PI * 0.5, "tilt": -0.24},
@@ -455,7 +438,7 @@ func _build_paper_cutouts() -> void:
 
 	for spec in cutouts:
 		var holder_xf := Transform3D(
-			Basis(Vector3.UP, float(spec["rot_y"])) * Basis(Vector3.BACK, float(spec["tilt"])),
+			Basis(Vector3.UP, float(spec["rot_y"])) * Basis(Vector3.BACK, float(spec["tilt"])) * Basis.from_scale(Vector3(1.55, 1.55, 1.25)),
 			spec["pos"] as Vector3
 		)
 		if str(spec["kind"]) == "ging":
@@ -501,6 +484,15 @@ func _build_desk_christmas_tree(origin: Vector3) -> void:
 	tree_root.name = "ChristmasTree"
 	tree_root.position = origin
 	_decor_root.add_child(tree_root)
+
+	var tree_light := OmniLight3D.new()
+	tree_light.light_color = Color(1.0, 0.76, 0.34)
+	tree_light.light_energy = 0.52
+	tree_light.omni_range = 2.6
+	tree_light.omni_attenuation = 1.6
+	tree_light.shadow_enabled = false
+	tree_light.position = Vector3(0.0, 0.38, 0.0)
+	tree_root.add_child(tree_light)
 
 	var pot_mat := StandardMaterial3D.new()
 	pot_mat.albedo_color = Color(0.55, 0.18, 0.16)
@@ -611,29 +603,28 @@ func _build_student_santa_hats() -> void:
 		return
 
 	var red_mat := StandardMaterial3D.new()
-	red_mat.albedo_color = Color(0.86, 0.12, 0.14)
-	red_mat.roughness = 0.78
+	red_mat.albedo_color = Color(0.84, 0.10, 0.13)
+	red_mat.roughness = 0.86
+	red_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var white_mat := StandardMaterial3D.new()
 	white_mat.albedo_color = Color(0.98, 0.98, 1.0)
-	white_mat.roughness = 0.90
+	white_mat.roughness = 0.96
 
-	var brim_mesh := CylinderMesh.new()
-	brim_mesh.top_radius = 0.112
-	brim_mesh.bottom_radius = 0.116
-	brim_mesh.height = 0.045
-	brim_mesh.radial_segments = 12
+	var brim_mesh := TorusMesh.new()
+	brim_mesh.inner_radius = 0.108
+	brim_mesh.outer_radius = 0.156
+	brim_mesh.rings = 22
+	brim_mesh.ring_segments = 12
 
-	var cone_mesh := CylinderMesh.new()
-	cone_mesh.bottom_radius = 0.104
-	cone_mesh.top_radius = 0.012
-	cone_mesh.height = 0.25
-	cone_mesh.radial_segments = 12
+	var hat_cloth := _create_curved_santa_hat_mesh()
+	var cone_mesh: ArrayMesh = hat_cloth["mesh"]
+	var tip_pos: Vector3 = hat_cloth["tip"]
 
 	var pom_mesh := SphereMesh.new()
-	pom_mesh.radius = 0.030
-	pom_mesh.height = 0.060
-	pom_mesh.radial_segments = 8
-	pom_mesh.rings = 5
+	pom_mesh.radius = 0.034
+	pom_mesh.height = 0.068
+	pom_mesh.radial_segments = 12
+	pom_mesh.rings = 8
 
 	_santa_hats.clear()
 	for child in desks.get_children():
@@ -647,18 +638,92 @@ func _build_student_santa_hats() -> void:
 		attach.bone_name = "head"
 		sk.add_child(attach)
 
+		var cname := str(child.name)
+		var hat_y: float = 0.246
+		var hat_z: float = -0.008
+		var hat_scale := Vector3.ONE
+		if cname == "Student_L2":
+			hat_y = 0.266
+			hat_z = -0.012
+		elif cname == "Student_R3_Vlad":
+			hat_y = 0.260
+			hat_z = -0.010
+			hat_scale = Vector3(1.10, 1.04, 1.10)
+
 		var hat := Node3D.new()
 		hat.name = "SantaHat"
-		hat.position = Vector3(0.0, 0.155, -0.01)
-		hat.rotation = Vector3(deg_to_rad(-14.0), 0.0, deg_to_rad(5.0))
+		hat.position = Vector3(0.0, hat_y, hat_z)
+		hat.rotation = Vector3(deg_to_rad(-4.0), 0.0, 0.0)
+		hat.scale = hat_scale
 		hat.visible = enabled
 		attach.add_child(hat)
 
-		_ny_mesh(hat, brim_mesh, white_mat, Vector3.ZERO, Vector3.ZERO)
-		_ny_mesh(hat, cone_mesh, red_mat, Vector3(0.0, 0.135, -0.01), Vector3(deg_to_rad(-10.0), 0.0, 0.0))
-		_ny_mesh(hat, pom_mesh, white_mat, Vector3(0.0, 0.26, -0.032), Vector3.ZERO)
+		var brim_mi := _ny_mesh(hat, brim_mesh, white_mat, Vector3.ZERO, Vector3.ZERO)
+		brim_mi.scale = Vector3(1.0, 0.78, 1.0)
+		_ny_mesh(hat, cone_mesh, red_mat, Vector3.ZERO, Vector3.ZERO)
+		_ny_mesh(hat, pom_mesh, white_mat, tip_pos, Vector3.ZERO)
 
 		_santa_hats.append(hat)
+
+
+func _create_curved_santa_hat_mesh() -> Dictionary:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: int = 14
+	var segs: int = 20
+	var ring_verts: Array[PackedVector3Array] = []
+	var tip := Vector3.ZERO
+
+	for r_i in range(rings + 1):
+		var t: float = float(r_i) / float(rings)
+		var center := Vector3(
+			0.038 * pow(t, 1.85),
+			0.245 * sin(t * PI * 0.56),
+			-0.148 * pow(t, 1.65)
+		)
+		var next_t: float = minf(1.0, t + 0.03)
+		var next_c := Vector3(
+			0.038 * pow(next_t, 1.85),
+			0.245 * sin(next_t * PI * 0.56),
+			-0.148 * pow(next_t, 1.65)
+		)
+		var tangent := (next_c - center).normalized()
+		if tangent.length_squared() < 0.001:
+			tangent = Vector3(0.1, 0.4, -0.9).normalized()
+		var side := tangent.cross(Vector3.RIGHT)
+		if side.length_squared() < 0.001:
+			side = tangent.cross(Vector3.FORWARD)
+		side = side.normalized()
+		var right := side.cross(tangent).normalized()
+
+		var rad: float = lerpf(0.132, 0.015, pow(t, 0.85)) * (1.0 + 0.045 * sin(t * PI * 3.0))
+		var pts := PackedVector3Array()
+		for s_i in range(segs):
+			var ang: float = (float(s_i) / float(segs)) * TAU
+			var offset := (right * cos(ang) + side * sin(ang)) * rad
+			pts.append(center + offset)
+		ring_verts.append(pts)
+		if r_i == rings:
+			tip = center
+
+	for r_i in range(rings):
+		var cur: PackedVector3Array = ring_verts[r_i]
+		var nxt: PackedVector3Array = ring_verts[r_i + 1]
+		for s_i in range(segs):
+			var s_next: int = (s_i + 1) % segs
+			var a := cur[s_i]
+			var b := cur[s_next]
+			var c := nxt[s_next]
+			var d := nxt[s_i]
+			st.add_vertex(a)
+			st.add_vertex(c)
+			st.add_vertex(b)
+			st.add_vertex(a)
+			st.add_vertex(d)
+			st.add_vertex(c)
+
+	st.generate_normals()
+	return {"mesh": st.commit(), "tip": tip}
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -736,28 +801,6 @@ func _apply_atmosphere(is_ny: bool) -> void:
 				ext.material_override = ny_mat
 		else:
 			ext.material_override = _orig_ext_mats[ext_name]
-
-	# Новогодние маркерные рисунки на доске (безопасное переключение туда и обратно)
-	var board_face := parent_node.find_child("BoardFace", true, false) as MeshInstance3D
-	if board_face != null:
-		if not _board_mat_saved:
-			_orig_board_mat = board_face.material_override
-			_board_mat_saved = true
-		if is_ny:
-			if _board_ny_mat == null:
-				var btex := load("res://assets/textures/room/whiteboard_ny_drawings.png") as Texture2D
-				if btex != null:
-					_board_ny_mat = StandardMaterial3D.new()
-					_board_ny_mat.albedo_texture = btex
-					_board_ny_mat.roughness = 0.28
-			if _board_ny_mat != null:
-				board_face.material_override = _board_ny_mat
-		else:
-			board_face.material_override = _orig_board_mat
-
-	var board_lbl := parent_node.find_child("BoardTrpoText", true, false) as Label3D
-	if board_lbl != null:
-		board_lbl.visible = not is_ny
 
 	# Сохраняем тёмный зимний вечер за окнами в обеих версиях
 	var world_env := parent_node.find_child("WorldEnvironment", true, false) as WorldEnvironment

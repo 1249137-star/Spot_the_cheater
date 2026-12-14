@@ -4,7 +4,7 @@ extends Node3D
 ## Реконструкция реального кабинета по фотографиям:
 ## клавиатуры (keyboard.glb) в ImportedProps, мыши с ковриками, веб-камеры,
 ## системный блок, реальные стенды/плакаты, пожарный шкаф, кабель-каналы,
-## удлинитель-пилот, ноутбук на подоконнике, рюкзаки и коллайдеры стульев/учеников.
+## удлинитель-пилот, ноутбук на подоконнике и коллайдеры стульев/учеников.
 
 
 func _ready() -> void:
@@ -24,13 +24,9 @@ func _build_details() -> void:
 	props_root.name = "ImportedProps"
 	detail_root.add_child(props_root)
 
-	var mat_pad := StandardMaterial3D.new()
-	mat_pad.albedo_color = Color(0.08, 0.09, 0.12)
-	mat_pad.roughness = 0.90
-
 	var mat_keycaps := StandardMaterial3D.new()
-	mat_keycaps.albedo_color = Color(0.11, 0.12, 0.15)
-	mat_keycaps.roughness = 0.52
+	mat_keycaps.albedo_color = Color(0.055, 0.055, 0.065)
+	mat_keycaps.roughness = 0.72
 
 	var mat_metal := StandardMaterial3D.new()
 	mat_metal.albedo_color = Color(0.22, 0.24, 0.28)
@@ -54,8 +50,6 @@ func _build_details() -> void:
 	mat_led_blue.emission = Color(0.20, 0.72, 1.0)
 	mat_led_blue.emission_energy_multiplier = 2.0
 
-	var mesh_pad := BoxMesh.new()
-	mesh_pad.size = Vector3(0.22, 0.004, 0.24)
 	var mesh_mouse_dome := SphereMesh.new()
 	mesh_mouse_dome.radius = 0.032
 	mesh_mouse_dome.height = 0.034
@@ -128,7 +122,9 @@ func _build_details() -> void:
 						kb_rot = PI
 					else:
 						kb_rot = 0.0
-					_spawn_glb_prop(props_root, kb_scene, gp - Vector3(0.0, 0.008, 0.0), Vector3(1.38, 1.38, 1.38), kb_rot, Vector3(-0.141, 0.0, 0.059))
+					var kb_inst := _spawn_glb_prop(props_root, kb_scene, gp - Vector3(0.0, 0.008, 0.0), Vector3(1.38, 1.38, 1.38), kb_rot, Vector3(-0.141, 0.0, 0.059))
+					if kb_inst != null:
+						_tint_black_recursive(kb_inst, mat_keycaps)
 				else:
 					_add_mesh(detail_root, mesh_key_main, mat_keycaps, gp + Vector3(0, 0.012, 0).rotated(Vector3.UP, rot_y), Vector3(0, rot_y, 0))
 					var num_off := Vector3(0.155, 0.012, 0.0).rotated(Vector3.UP, rot_y)
@@ -137,13 +133,12 @@ func _build_details() -> void:
 					_add_mesh(detail_root, mesh_spacebar, mat_metal, gp + sp_off, Vector3(0, rot_y, 0))
 			elif cname.begins_with("Mouse_") or cname == "TeacherMouse":
 				var rot_y_m := PI * 0.5 if ((cname.contains("_L") or cname.contains("_R") or cname.contains("_C")) and not cname.contains("_T")) else 0.0
-				_add_mesh(detail_root, mesh_pad, mat_pad, Vector3(gp.x, 0.752, gp.z), Vector3(0, rot_y_m, 0))
-				var dome := _add_mesh(detail_root, mesh_mouse_dome, mat_case, Vector3(gp.x, 0.768, gp.z), Vector3(0, rot_y_m, 0))
+				var dome := _add_mesh(detail_root, mesh_mouse_dome, mat_case, Vector3(gp.x, 0.764, gp.z), Vector3(0, rot_y_m, 0))
 				dome.scale = Vector3(0.92, 0.65, 1.38)
 				_add_mesh(detail_root, mesh_scroll, mat_led_blue, Vector3(gp.x, 0.779, gp.z), Vector3(0, rot_y_m, PI * 0.5))
 			elif cname.begins_with("Monoblock_") or cname == "Monoblock_Teacher":
 				var mon_xf := n3.global_transform
-				var cam_local := Vector3(0.0, 0.215, 0.012)
+				var cam_local := Vector3(0.0, 0.168, 0.008)
 				var cam_m := _add_mesh_xf(detail_root, mesh_webcam, mat_case, mon_xf * Transform3D(Basis.IDENTITY, cam_local))
 				var lens_m := MeshInstance3D.new()
 				lens_m.mesh = mesh_cam_lens
@@ -195,16 +190,6 @@ func _build_real_architecture(detail_root: Node3D) -> void:
 	mat_fire_glass.albedo_color = Color(0.12, 0.14, 0.17)
 	mat_fire_glass.roughness = 0.20
 
-	# 1. Выступ-пилон на левой стене между дверным проёмом и зоной парт (x = -3.40, z = 3.25)
-	var mesh_pil := BoxMesh.new()
-	mesh_pil.size = Vector3(0.20, 3.0, 0.22)
-	_add_mesh(arch_root, mesh_pil, mat_wall_cream, Vector3(-3.40, 1.50, 3.25), Vector3.ZERO)
-
-	# 2. Потолочный короб-ригель в передней зоне под суженную ширину 7.0 м
-	var mesh_beam := BoxMesh.new()
-	mesh_beam.size = Vector3(6.96, 0.28, 0.24)
-	_add_mesh(arch_root, mesh_beam, mat_wall_cream, Vector3(0.0, 2.86, 2.65), Vector3.ZERO)
-
 	# 3. Скрученный короб проекционного экрана над доской (z = 5.93, y = 2.42)
 	var mesh_scr_box := BoxMesh.new()
 	mesh_scr_box.size = Vector3(3.10, 0.10, 0.11)
@@ -225,10 +210,10 @@ func _build_real_architecture(detail_root: Node3D) -> void:
 	mesh_fc_lock.size = Vector3(0.03, 0.06, 0.025)
 	_add_mesh(arch_root, mesh_fc_lock, mat_dark, Vector3(-2.91, 0.88, 5.81), Vector3.ZERO)
 
-	# Небольшой белый электрощиток/коробочка правее пожарного ящика (x = -2.68, y = 1.62)
+	# Небольшой белый электрощиток правее пожарного ящика без пересечения со стендом
 	var mesh_small_box := BoxMesh.new()
 	mesh_small_box.size = Vector3(0.12, 0.20, 0.06)
-	_add_mesh(arch_root, mesh_small_box, mat_white, Vector3(-2.68, 1.62, 5.95), Vector3.ZERO)
+	_add_mesh(arch_root, mesh_small_box, mat_white, Vector3(-2.78, 1.62, 5.95), Vector3.ZERO)
 
 	# 5. Тройной выключатель у двери (x = -3.47, y = 1.15, z = 3.72)
 	var mesh_sw_plate := BoxMesh.new()
@@ -288,6 +273,33 @@ func _build_real_wall_stands(detail_root: Node3D) -> void:
 		Vector2(0.94, 1.24),
 		Color(0.92, 0.94, 0.96)
 	)
+	_add_textured_board(
+		stands_root,
+		"Stand_Solid",
+		"res://assets/textures/room/stand_solid.png",
+		Vector3(-3.46, 1.72, -1.95),
+		PI * 0.5,
+		Vector2(0.94, 1.24),
+		Color(0.18, 0.38, 0.68)
+	)
+	_add_textured_board(
+		stands_root,
+		"Stand_Patterns",
+		"res://assets/textures/room/stand_patterns.png",
+		Vector3(-3.46, 1.72, -3.55),
+		PI * 0.5,
+		Vector2(0.94, 1.24),
+		Color(0.62, 0.16, 0.20)
+	)
+	_add_textured_board(
+		stands_root,
+		"Stand_CleanCode",
+		"res://assets/textures/room/stand_clean_code.png",
+		Vector3(-3.46, 1.72, -5.05),
+		PI * 0.5,
+		Vector2(0.94, 1.24),
+		Color(0.16, 0.48, 0.32)
+	)
 
 	# 2) Передняя стена (z = 5.95): слева от доски — «КОМПЬЮТЕР И БЕЗОПАСНОСТЬ»,
 	#    справа — тёмный стенд 2x3 и рамка с гербом и флагом РБ.
@@ -313,11 +325,18 @@ func _build_real_wall_stands(detail_root: Node3D) -> void:
 		stands_root,
 		"Stand_BelarusEmblem",
 		"res://assets/textures/room/belarus_emblem_frame.png",
-		Vector3(-1.78, 2.28, 5.95),
+		Vector3(-2.22, 2.38, 5.95),
 		PI,
 		Vector2(0.28, 0.36),
 		Color(0.32, 0.20, 0.12)
 	)
+
+
+func _tint_black_recursive(node: Node, black_mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = black_mat
+	for ch in node.get_children():
+		_tint_black_recursive(ch, black_mat)
 
 
 func _add_textured_board(
@@ -413,10 +432,6 @@ func _build_real_desk_and_floor_details(detail_root: Node3D, props_root: Node3D)
 		_spawn_glb_prop(props_root, s_speaker, Vector3(-0.34, 0.750, 1.64), Vector3(0.34, 0.34, 0.34), PI - 0.22, Vector3(-0.074, 0.0, 0.074))
 		_spawn_glb_prop(props_root, s_speaker, Vector3(0.34, 0.750, 1.64), Vector3(0.34, 0.34, 0.34), PI + 0.22, Vector3(-0.074, 0.0, 0.074))
 
-	var s_trash := load("res://assets/models/props/trash_basket.glb") as PackedScene
-	if s_trash != null:
-		_spawn_glb_prop(props_root, s_trash, Vector3(-2.75, 0.0, 5.65), Vector3(0.85, 0.85, 0.85), 0.25, Vector3.ZERO)
-
 	var s_plant := load("res://assets/models/props/plant_small.glb") as PackedScene
 	if s_plant != null:
 		_spawn_glb_prop(props_root, s_plant, Vector3(3.36, 0.89, -0.32), Vector3(1.0, 1.0, 1.0), 0.4, Vector3.ZERO)
@@ -441,46 +456,6 @@ func _build_real_desk_and_floor_details(detail_root: Node3D, props_root: Node3D)
 	m_stk1.size = Vector3(0.05, 0.003, 0.06)
 	_add_mesh(laptop, m_stk1, mat_white_plastic, Vector3(0.04, 0.012, -0.07), Vector3(0.0, 0.25, 0.0))
 	_add_mesh(laptop, m_stk1, mat_white_plastic, Vector3(-0.05, 0.012, 0.08), Vector3(0.0, -0.35, 0.0))
-
-	# 4. 4 ученических рюкзака на полу рядом со стульями (без коллизий, общие меши)
-	var m_bp_main := BoxMesh.new()
-	m_bp_main.size = Vector3(0.30, 0.42, 0.18)
-	var m_bp_pocket := BoxMesh.new()
-	m_bp_pocket.size = Vector3(0.24, 0.22, 0.06)
-	var m_bp_handle := BoxMesh.new()
-	m_bp_handle.size = Vector3(0.10, 0.05, 0.03)
-	var mat_bp_trim := StandardMaterial3D.new()
-	mat_bp_trim.albedo_color = Color(0.08, 0.08, 0.10)
-	mat_bp_trim.roughness = 0.78
-
-	_add_backpack(extras, Vector3(1.30, 0.0, 0.28), 0.55, Color(0.24, 0.27, 0.22), m_bp_main, m_bp_pocket, m_bp_handle, mat_bp_trim)   # хаки у C4
-	_add_backpack(extras, Vector3(1.30, 0.0, -2.05), -0.45, Color(0.11, 0.12, 0.14), m_bp_main, m_bp_pocket, m_bp_handle, mat_bp_trim) # чёрный у C6
-	_add_backpack(extras, Vector3(2.25, 0.0, 2.75), 1.95, Color(0.13, 0.14, 0.17), m_bp_main, m_bp_pocket, m_bp_handle, mat_bp_trim)   # тёмный у R4
-	_add_backpack(extras, Vector3(-1.42, 0.0, -5.05), 0.22, Color(0.12, 0.13, 0.16), m_bp_main, m_bp_pocket, m_bp_handle, mat_bp_trim) # у T1/задней стены
-
-
-func _add_backpack(
-	parent: Node3D,
-	pos: Vector3,
-	rot_y: float,
-	col: Color,
-	m_main: Mesh,
-	m_pocket: Mesh,
-	m_handle: Mesh,
-	mat_trim: Material
-) -> void:
-	var bp := Node3D.new()
-	bp.position = pos
-	bp.rotation.y = rot_y
-	parent.add_child(bp)
-
-	var mat_bp := StandardMaterial3D.new()
-	mat_bp.albedo_color = col
-	mat_bp.roughness = 0.88
-
-	_add_mesh(bp, m_main, mat_bp, Vector3(0.0, 0.21, 0.0), Vector3(-0.10, 0.0, 0.0))
-	_add_mesh(bp, m_pocket, mat_bp, Vector3(0.0, 0.14, 0.10), Vector3(-0.10, 0.0, 0.0))
-	_add_mesh(bp, m_handle, mat_trim, Vector3(0.0, 0.44, -0.02), Vector3.ZERO)
 
 
 func _build_colliders(classroom: Node) -> void:

@@ -16,7 +16,7 @@ var _sleep_bubbles: Dictionary = {}
 var _question_bubbles: Dictionary = {}
 var _base_y: Dictionary = {}
 var _t: float = 0.0
-var _highlight_tells: bool = false
+var _highlight_tells: bool = true
 var _colorblind_mode: bool = false
 var _phone_tex: Texture2D = null
 var _zzz_tex: Texture2D = null
@@ -26,7 +26,7 @@ var _question_tex: Texture2D = null
 func _ready() -> void:
 	add_to_group("cheater_markers")
 	var save_data: Dictionary = SaveServiceScript.load_data()
-	_highlight_tells = bool(SaveServiceScript.get_setting(save_data, "highlight_tells", false))
+	_highlight_tells = bool(SaveServiceScript.get_setting(save_data, "highlight_tells", true))
 	_colorblind_mode = bool(SaveServiceScript.get_setting(save_data, "colorblind_mode", false))
 	_phone_tex = _build_phone_bubble_tex()
 	_zzz_tex = _build_zzz_bubble_tex()
@@ -75,14 +75,21 @@ func _process(delta: float) -> void:
 		var base_pos: Vector3 = _base_y.get(place, Vector3.ZERO)
 		var tell_lbl := _tell_markers.get(place) as Label3D
 		if tell_lbl != null:
-			var is_tell: bool = show_live and _highlight_tells and st != null and int(st.state) in [
+			var st_val: int = int(st.state) if st != null else -1
+			var is_tell: bool = show_live and _highlight_tells and st != null and st_val in [
 				StudentStateScript.State.CHEAT_GPT,
 				StudentStateScript.State.CHEAT_SEARCH,
 				StudentStateScript.State.CHEAT_CLASSROOM,
 			]
 			tell_lbl.visible = is_tell
 			if is_tell:
-				tell_lbl.modulate = Color(0.25, 0.88, 1.0, pulse) if _colorblind_mode else Color(1.0, 0.82, 0.22, pulse)
+				if st_val == StudentStateScript.State.CHEAT_GPT:
+					tell_lbl.text = "⚠ ИИ на экране"
+				elif st_val == StudentStateScript.State.CHEAT_SEARCH:
+					tell_lbl.text = "🔍 Гуглит ответ"
+				else:
+					tell_lbl.text = "📋 Списывает файл"
+				tell_lbl.modulate = Color(0.25, 0.88, 1.0, pulse) if _colorblind_mode else Color(1.0, 0.84, 0.24, pulse)
 		var ph_sp := _phone_bubbles.get(place) as Sprite3D
 		if ph_sp != null:
 			var is_ph: bool = show_live and st != null and int(st.state) == StudentStateScript.State.CHEAT_PHONE
@@ -140,17 +147,17 @@ func _setup_labels() -> void:
 
 		var tell := Label3D.new()
 		tell.name = "TellHighlight_" + place
-		tell.text = "[!] ТЕЛЛ"
+		tell.text = "⚠ Списывает"
 		tell.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tell.no_depth_test = true
-		tell.font_size = 24
-		tell.pixel_size = 0.0040
+		tell.font_size = 26
+		tell.pixel_size = 0.0044
 		tell.outline_size = 6
-		tell.modulate = Color(1.0, 0.82, 0.22, 1.0)
+		tell.modulate = Color(1.0, 0.84, 0.24, 1.0)
 		tell.outline_modulate = Color(0.05, 0.04, 0.02, 1.0)
 		tell.visible = false
 		add_child(tell)
-		tell.global_position = desk.global_position + Vector3(0.0, 1.24, 0.0)
+		tell.global_position = desk.global_position + Vector3(0.0, 1.30, 0.0)
 		_tell_markers[place] = tell
 
 		var ph_sp := Sprite3D.new()
