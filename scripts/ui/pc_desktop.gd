@@ -40,6 +40,7 @@ var active_bars: Dictionary = {}
 var icons: Dictionary = {}
 
 var active_app: String = APP_NONE
+var _colorblind_mode: bool = false
 
 var _tb_clock_lbl: Label = null
 var _tb_date_lbl: Label = null
@@ -151,6 +152,10 @@ func _ready() -> void:
 
 	_start_panel = $Taskbar/Start
 	_style_windows10_desktop()
+	_colorblind_mode = bool(SaveServiceScript.get_setting(SaveServiceScript.load_data(), "colorblind_mode", false))
+	var bus := get_node_or_null("/root/Bus")
+	if bus != null and bus.has_signal("setting_changed"):
+		bus.setting_changed.connect(_on_pc_setting_changed)
 	_style_veyon_window()
 	_setup_start_menu()
 	_excel_rows = _build_excel_rows()
@@ -168,6 +173,13 @@ func _ready() -> void:
 	var feed := $CCTVWindow/Feed
 	if feed != null and feed.has_signal("screenshot_to_gpt"):
 		feed.screenshot_to_gpt.connect(_on_veyon_screenshot_to_gpt)
+
+
+func _on_pc_setting_changed(key: String, value: Variant) -> void:
+	if key == "colorblind_mode":
+		_colorblind_mode = bool(value)
+		_update_sheet_tabs_style()
+		refresh_excel_state()
 
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
@@ -596,9 +608,54 @@ func _style_veyon_window() -> void:
 
 	var feed: Control = $CCTVWindow/Feed
 	feed.offset_left = 4.0
-	feed.offset_top = 32.0
+	feed.offset_top = 64.0
 	feed.offset_right = -4.0
 	feed.offset_bottom = -4.0
+
+	# Панель инструментов в стиле оригинального Veyon Master
+	var v_toolbar := PanelContainer.new()
+	v_toolbar.offset_left = 1.0
+	v_toolbar.offset_top = 31.0
+	v_toolbar.offset_right = 779.0
+	v_toolbar.offset_bottom = 62.0
+	var vt_st := StyleBoxFlat.new()
+	vt_st.bg_color = Color("#eef1f5")
+	vt_st.border_color = Color("#cfd6df")
+	vt_st.border_width_bottom = 1
+	vt_st.content_margin_left = 8.0
+	vt_st.content_margin_right = 8.0
+	vt_st.content_margin_top = 3.0
+	vt_st.content_margin_bottom = 3.0
+	v_toolbar.add_theme_stylebox_override("panel", vt_st)
+	win.add_child(v_toolbar)
+
+	var vt_row := HBoxContainer.new()
+	vt_row.add_theme_constant_override("separation", 10)
+	v_toolbar.add_child(vt_row)
+
+	for vt_item in [
+		["👁 Мониторинг", true],
+		["🔒 Блокировка", false],
+		["📷 Скриншот", false],
+		["📍 Кабинет ИТ-23 (15 ПК)", false],
+	]:
+		var pill := PanelContainer.new()
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color("#dce6f2") if bool(vt_item[1]) else Color("#ffffff")
+		pst.border_color = Color("#4a90d9") if bool(vt_item[1]) else Color("#d0d7de")
+		pst.set_border_width_all(1)
+		pst.set_corner_radius_all(4)
+		pst.content_margin_left = 8.0
+		pst.content_margin_right = 8.0
+		pst.content_margin_top = 2.0
+		pst.content_margin_bottom = 2.0
+		pill.add_theme_stylebox_override("panel", pst)
+		var pl := Label.new()
+		pl.text = str(vt_item[0])
+		pl.add_theme_font_size_override("font_size", 11)
+		pl.add_theme_color_override("font_color", Color("#1f2328"))
+		pill.add_child(pl)
+		vt_row.add_child(pill)
 
 
 func _style_window_close_button(btn: Button) -> void:
@@ -810,18 +867,46 @@ func _setup_excel_ui() -> void:
 	$ExcelWindow/Title.add_theme_color_override("font_color", EX_WHITE)
 	_style_window_close_button($ExcelWindow/CloseButton)
 
+	var ribbon := ColorRect.new()
+	ribbon.color = Color("#f3f3f3")
+	ribbon.offset_left = 1.0
+	ribbon.offset_top = 31.0
+	ribbon.offset_right = 779.0
+	ribbon.offset_bottom = 55.0
+	win.add_child(ribbon)
+
+	var rib_tabs := HBoxContainer.new()
+	rib_tabs.offset_left = 8.0
+	rib_tabs.offset_top = 33.0
+	rib_tabs.offset_right = 600.0
+	rib_tabs.offset_bottom = 53.0
+	rib_tabs.add_theme_constant_override("separation", 12)
+	win.add_child(rib_tabs)
+
+	for rtab in ["Файл", "Главная", "Вставка", "Разметка страницы", "Формулы", "Данные", "Вид"]:
+		var rl := Label.new()
+		rl.text = rtab
+		rl.add_theme_font_size_override("font_size", 11)
+		if rtab == "Главная":
+			rl.add_theme_color_override("font_color", EX_GREEN)
+		elif rtab == "Файл":
+			rl.add_theme_color_override("font_color", Color("#0b5c2e"))
+		else:
+			rl.add_theme_color_override("font_color", Color("#444444"))
+		rib_tabs.add_child(rl)
+
 	var fx_bar := ColorRect.new()
-	fx_bar.color = EX_RIBBON
+	fx_bar.color = EX_WHITE
 	fx_bar.offset_left = 1.0
-	fx_bar.offset_top = 31.0
+	fx_bar.offset_top = 55.0
 	fx_bar.offset_right = 779.0
-	fx_bar.offset_bottom = 58.0
+	fx_bar.offset_bottom = 78.0
 	win.add_child(fx_bar)
 
 	_excel_formula_lbl = Label.new()
-	_excel_formula_lbl.text = "A1   |   fx   Ведомость группы"
+	_excel_formula_lbl.text = "A1   |   fx   Ведомость группы ПО-2409"
 	_excel_formula_lbl.offset_left = 12.0
-	_excel_formula_lbl.offset_top = 36.0
+	_excel_formula_lbl.offset_top = 58.0
 	_excel_formula_lbl.add_theme_font_size_override("font_size", 11)
 	_excel_formula_lbl.add_theme_color_override("font_color", EX_BLACK)
 	win.add_child(_excel_formula_lbl)
@@ -829,7 +914,7 @@ func _setup_excel_ui() -> void:
 	var sheet: Control = $ExcelWindow/Sheet
 	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	sheet.offset_left = 8.0
-	sheet.offset_top = 62.0
+	sheet.offset_top = 82.0
 	sheet.offset_right = 772.0
 	sheet.offset_bottom = 358.0
 
@@ -1010,7 +1095,7 @@ func _build_excel_rows() -> Array:
 			str(student.get("place", "")),
 			str(student.get("name", "")),
 			str(student.get("variant", 0)),
-			"0",
+			"",
 		])
 		index += 1
 	return rows
@@ -1031,7 +1116,7 @@ func _switch_excel_sheet(sheet_idx: int) -> void:
 func _update_sheet_tabs_style() -> void:
 	var active_st := StyleBoxFlat.new()
 	active_st.bg_color = EX_WHITE
-	active_st.border_color = EX_GREEN
+	active_st.border_color = Color("#0b6bcb") if _colorblind_mode else EX_GREEN
 	active_st.border_width_bottom = 2
 	active_st.content_margin_left = 10.0
 	active_st.content_margin_right = 10.0
@@ -1067,22 +1152,27 @@ func refresh_excel_state() -> void:
 					cnt += 1
 					last_m = str(e.get("method", ""))
 
+		var is_absent := false
 		if manager != null:
 			var st = manager.by_place(place)
 			if st != null:
-				var var_text: String = str(st.variant)
-				for extra in st.extra_variant_labels:
-					var_text += "+" + str(extra)
-				row[3] = var_text
+				is_absent = bool(st.absent)
+				if is_absent:
+					row[3] = "н"
+				else:
+					var var_text: String = str(st.variant)
+					for extra in st.extra_variant_labels:
+						var_text += "+" + str(extra)
+					row[3] = var_text
 
 		var needs_var: bool = false
-		if session != null and session.has_method("check_extra_variant_permission"):
+		if not is_absent and session != null and session.has_method("check_extra_variant_permission"):
 			var perm: Dictionary = session.check_extra_variant_permission(place)
 			needs_var = bool(perm.get("allowed", false))
 		_row_needs_variant[i] = needs_var
 
-		if cnt == 0:
-			row[4] = "0"
+		if is_absent or cnt == 0:
+			row[4] = ""
 		else:
 			row[4] = "%d (%s)" % [cnt, _method_title(last_m)]
 
@@ -1109,7 +1199,7 @@ func _rebuild_excel_rows() -> void:
 	for i in range(_excel_rows.size()):
 		var row: Array = _excel_rows[i]
 		var ev_text := str(row[4])
-		var has_ev := ev_text != "0" and not ev_text.is_empty()
+		var has_ev := not ev_text.is_empty() and ev_text != "0"
 		var needs_v: bool = i < _row_needs_variant.size() and bool(_row_needs_variant[i])
 		for col_idx in range(row.size()):
 			var value: String = str(row[col_idx])
@@ -1171,18 +1261,18 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_id
 	if kind == 1 or kind == 2:
 		style.bg_color = EX_HEAD_BG
 	elif highlight_row and row_idx == _selected_row:
-		style.bg_color = Color(1.0, 0.74, 0.74)
+		style.bg_color = Color(1.0, 0.80, 0.45) if _colorblind_mode else Color(1.0, 0.74, 0.74)
 	elif highlight_row:
-		style.bg_color = Color(1.0, 0.87, 0.87)
+		style.bg_color = Color(1.0, 0.90, 0.70) if _colorblind_mode else Color(1.0, 0.87, 0.87)
 	elif row_idx == _selected_row:
-		style.bg_color = EX_SEL_BG
+		style.bg_color = Color(0.84, 0.92, 1.0) if _colorblind_mode else EX_SEL_BG
 	else:
 		style.bg_color = EX_WHITE
 
 	if highlight_row:
-		style.border_color = Color(0.86, 0.22, 0.22)
+		style.border_color = Color(0.88, 0.45, 0.04) if _colorblind_mode else Color(0.86, 0.22, 0.22)
 	elif row_idx == _selected_row and row_idx >= 0:
-		style.border_color = EX_GREEN
+		style.border_color = Color("#0b6bcb") if _colorblind_mode else EX_GREEN
 	else:
 		style.border_color = EX_GRID
 	style.set_border_width_all(1)
@@ -1197,7 +1287,7 @@ func _make_excel_cell(text: String, kind: int, alert: bool, row_idx: int, col_id
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", 12)
 	if alert:
-		label.add_theme_color_override("font_color", EX_ALERT)
+		label.add_theme_color_override("font_color", Color(0.76, 0.34, 0.02) if _colorblind_mode else EX_ALERT)
 	elif kind == 2:
 		label.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
 	else:
@@ -1230,6 +1320,13 @@ func _on_excel_cell_click(event: InputEvent, row_idx: int, col_idx: int) -> void
 
 	_select_excel_row(row_idx)
 
+	var place := str((_excel_rows[row_idx] as Array)[1])
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var st = manager.by_place(place) if manager != null else null
+	if st != null and bool(st.absent):
+		accept_event()
+		return
+
 	if col_idx == 3 and not _lesson_started:
 		_start_variant_edit.call_deferred(row_idx)
 	accept_event()
@@ -1243,7 +1340,13 @@ func _select_excel_row(row_idx: int) -> void:
 	var place := str(row[1])
 	_excel_formula_lbl.text = "C%d   |   fx   %s · Вариант %s · Доска почета: %s" % [row_idx + 2, row[2], row[3], row[4]]
 
-	if _lesson_started:
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var st = manager.by_place(place) if manager != null else null
+	var is_absent := st != null and bool(st.absent)
+	if is_absent:
+		_excel_info_lbl.text = "%s (%s) · отсутствует на паре (н)" % [row[2], place]
+		_extra_btn.disabled = true
+	elif _lesson_started:
 		_excel_info_lbl.text = _evidence_summary_for(place, str(row[2]))
 		_extra_btn.disabled = false
 	else:
@@ -1986,33 +2089,73 @@ func _setup_google_ui() -> void:
 	win.add_child(close_btn)
 	_style_window_close_button(close_btn)
 
-	# Шапка Google Класс в стиле Material 3
+	# Шапка Google Класс в стиле оригинала (белая панель с вкладками курса)
 	var hdr := ColorRect.new()
-	hdr.color = UiStyleScript.CLS_SHELL
+	hdr.color = UiStyleScript.CLS_WHITE
 	hdr.offset_left = 1.0
 	hdr.offset_top = 34.0
 	hdr.offset_right = 779.0
 	hdr.offset_bottom = 76.0
 	win.add_child(hdr)
 
+	var hdr_line := ColorRect.new()
+	hdr_line.color = UiStyleScript.CLS_BORDER
+	hdr_line.offset_left = 1.0
+	hdr_line.offset_top = 75.0
+	hdr_line.offset_right = 779.0
+	hdr_line.offset_bottom = 76.0
+	win.add_child(hdr_line)
+
+	var burger := Label.new()
+	burger.text = "≡"
+	burger.offset_left = 12.0
+	burger.offset_top = 41.0
+	burger.add_theme_font_size_override("font_size", 20)
+	burger.add_theme_color_override("font_color", Color("#5f6368"))
+	win.add_child(burger)
+
 	if _google_icon_tex != null:
 		var logo_rect := TextureRect.new()
 		logo_rect.texture = _google_icon_tex
-		logo_rect.offset_left = 18.0
+		logo_rect.offset_left = 36.0
 		logo_rect.offset_top = 42.0
-		logo_rect.offset_right = 44.0
-		logo_rect.offset_bottom = 68.0
+		logo_rect.offset_right = 60.0
+		logo_rect.offset_bottom = 66.0
 		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		win.add_child(logo_rect)
 
 	var crumb := Label.new()
-	crumb.text = "Google Класс  ›  ТРПО ПО-2409"
-	crumb.offset_left = 54.0
-	crumb.offset_top = 44.0
-	crumb.add_theme_font_size_override("font_size", 15)
-	crumb.add_theme_color_override("font_color", Color("#1f1f1f"))
+	crumb.text = "ТРПО · Группа ПО-2409"
+	crumb.offset_left = 68.0
+	crumb.offset_top = 45.0
+	crumb.add_theme_font_size_override("font_size", 14)
+	crumb.add_theme_color_override("font_color", Color("#3c4043"))
 	win.add_child(crumb)
+
+	var gc_tabs := HBoxContainer.new()
+	gc_tabs.offset_left = 330.0
+	gc_tabs.offset_top = 42.0
+	gc_tabs.offset_right = 690.0
+	gc_tabs.offset_bottom = 74.0
+	gc_tabs.add_theme_constant_override("separation", 22)
+	win.add_child(gc_tabs)
+
+	for gtab in ["Лента", "Задания", "Пользователи", "Оценки"]:
+		var gtl := Label.new()
+		gtl.text = gtab
+		gtl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		gtl.add_theme_font_size_override("font_size", 13)
+		gtl.add_theme_color_override("font_color", Color("#1a73e8") if gtab == "Задания" else Color("#5f6368"))
+		gc_tabs.add_child(gtl)
+
+	var active_bar_gc := ColorRect.new()
+	active_bar_gc.color = Color("#1a73e8")
+	active_bar_gc.offset_left = 392.0
+	active_bar_gc.offset_top = 73.0
+	active_bar_gc.offset_right = 454.0
+	active_bar_gc.offset_bottom = 76.0
+	win.add_child(active_bar_gc)
 
 	# Левый блок навигации (Nav Rail M3)
 	var nav := VBoxContainer.new()
@@ -2403,9 +2546,48 @@ func _setup_telegram_ui() -> void:
 	split.add_theme_constant_override("separation", 0)
 	body.add_child(split)
 
+	# Узкая левая панель папок Telegram Desktop (как на оригинальном скриншоте)
+	var folders_bar := PanelContainer.new()
+	folders_bar.custom_minimum_size = Vector2(52.0, 0.0)
+	var fb_st := StyleBoxFlat.new()
+	fb_st.bg_color = Color("#0e1621")
+	fb_st.border_color = UiStyleScript.TG_BORDER
+	fb_st.border_width_right = 1
+	fb_st.set_content_margin_all(6)
+	folders_bar.add_theme_stylebox_override("panel", fb_st)
+	split.add_child(folders_bar)
+
+	var fb_v := VBoxContainer.new()
+	fb_v.add_theme_constant_override("separation", 10)
+	folders_bar.add_child(fb_v)
+
+	for f_item in [
+		["≡", "", false],
+		["💬", "Все", true],
+		["👤", "ЛС", false],
+		["📢", "Каналы", false],
+		["⚙", "Ред.", false],
+	]:
+		var fv := VBoxContainer.new()
+		fv.add_theme_constant_override("separation", 1)
+		var fi := Label.new()
+		fi.text = str(f_item[0])
+		fi.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fi.add_theme_font_size_override("font_size", 15)
+		fi.add_theme_color_override("font_color", Color.WHITE if bool(f_item[2]) else UiStyleScript.TG_MUTED)
+		fv.add_child(fi)
+		if not str(f_item[1]).is_empty():
+			var ft := Label.new()
+			ft.text = str(f_item[1])
+			ft.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ft.add_theme_font_size_override("font_size", 8)
+			ft.add_theme_color_override("font_color", Color("#6ab2f2") if bool(f_item[2]) else UiStyleScript.TG_MUTED)
+			fv.add_child(ft)
+		fb_v.add_child(fv)
+
 	# Левый сайдбар чатов в цветах Telegram Desktop Night
 	var sidebar := PanelContainer.new()
-	sidebar.custom_minimum_size = Vector2(218.0, 0.0)
+	sidebar.custom_minimum_size = Vector2(215.0, 0.0)
 	var sb_st := StyleBoxFlat.new()
 	sb_st.bg_color = UiStyleScript.TG_SIDEBAR
 	sb_st.border_color = UiStyleScript.TG_BORDER
@@ -2483,9 +2665,10 @@ func _setup_telegram_ui() -> void:
 	ac_tx.add_child(ac_sub)
 
 	for dummy in [
-		["УЧ", Color(0.25, 0.52, 0.42), "Учебная часть", "Пара ПО-2409 по расписанию"],
-		["КИ", Color(0.44, 0.35, 0.66), "Кафедра ИТ", "ЛР №23 · шаблоны готовы"],
-		["ПО", Color(0.58, 0.42, 0.24), "Куратор ПО-2409", "Проверяйте телефоны на входе"],
+		["УЧ", Color(0.25, 0.52, 0.42), "Учебная часть", "Пара ПО-2409 по расписанию", "12:52", "2"],
+		["КИ", Color(0.44, 0.35, 0.66), "Кафедра ИТ", "ЛР №23 · шаблоны готовы", "11:40", ""],
+		["ПО", Color(0.58, 0.42, 0.24), "Куратор ПО-2409", "Проверяйте телефоны на входе", "09:15", "4"],
+		["МК", Color(0.20, 0.48, 0.72), "МКП. Твой колледж", "Новости семестра", "08:50", "12"],
 	]:
 		var d_row := HBoxContainer.new()
 		d_row.add_theme_constant_override("separation", 8)
@@ -2512,18 +2695,45 @@ func _setup_telegram_ui() -> void:
 		dv.add_theme_constant_override("separation", 1)
 		d_row.add_child(dv)
 
+		var d_top := HBoxContainer.new()
+		dv.add_child(d_top)
 		var dn := Label.new()
 		dn.text = dummy[2]
+		dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dn.add_theme_font_size_override("font_size", 11)
 		dn.add_theme_color_override("font_color", UiStyleScript.TG_TEXT)
-		dv.add_child(dn)
+		d_top.add_child(dn)
 
+		var d_time := Label.new()
+		d_time.text = dummy[4]
+		d_time.add_theme_font_size_override("font_size", 9)
+		d_time.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+		d_top.add_child(d_time)
+
+		var d_bot := HBoxContainer.new()
+		dv.add_child(d_bot)
 		var dm := Label.new()
 		dm.text = dummy[3]
+		dm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dm.clip_text = true
 		dm.add_theme_font_size_override("font_size", 10)
 		dm.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
-		dv.add_child(dm)
+		d_bot.add_child(dm)
+
+		if not str(dummy[5]).is_empty():
+			var ub := PanelContainer.new()
+			var ub_st := StyleBoxFlat.new()
+			ub_st.bg_color = Color("#3e546a")
+			ub_st.set_corner_radius_all(8)
+			ub_st.content_margin_left = 5.0
+			ub_st.content_margin_right = 5.0
+			ub.add_theme_stylebox_override("panel", ub_st)
+			var ul := Label.new()
+			ul.text = str(dummy[5])
+			ul.add_theme_font_size_override("font_size", 9)
+			ul.add_theme_color_override("font_color", Color.WHITE)
+			ub.add_child(ul)
+			d_bot.add_child(ub)
 
 	# Правая область переписки Telegram
 	var right_col := VBoxContainer.new()
@@ -2560,11 +2770,27 @@ func _setup_telegram_ui() -> void:
 	ch_sub.add_theme_color_override("font_color", UiStyleScript.TG_ONLINE)
 	ch_v.add_child(ch_sub)
 
+	var chat_bg_wrap := Control.new()
+	chat_bg_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_bg_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chat_bg_wrap.clip_contents = true
+	right_col.add_child(chat_bg_wrap)
+
+	var tg_bg_tex := load("res://assets/ui/phone_wallpapers/wall_5.jpg") as Texture2D
+	if tg_bg_tex != null:
+		var tg_wp := TextureRect.new()
+		tg_wp.texture = tg_bg_tex
+		tg_wp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tg_wp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tg_wp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tg_wp.modulate = Color(0.18, 0.20, 0.24, 0.72)
+		tg_wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chat_bg_wrap.add_child(tg_wp)
+
 	_tg_scroll = ScrollContainer.new()
-	_tg_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tg_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tg_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_tg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_col.add_child(_tg_scroll)
+	chat_bg_wrap.add_child(_tg_scroll)
 
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2595,11 +2821,23 @@ func _setup_telegram_ui() -> void:
 	comp_row.add_theme_constant_override("separation", 8)
 	comp_bar.add_child(comp_row)
 
+	var clip_lbl := Label.new()
+	clip_lbl.text = "📎"
+	clip_lbl.add_theme_font_size_override("font_size", 14)
+	clip_lbl.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+	comp_row.add_child(clip_lbl)
+
 	_tg_reply_input = LineEdit.new()
 	_tg_reply_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tg_reply_input.placeholder_text = "Написать сообщение..."
 	_tg_reply_input.text_submitted.connect(func(_t: String) -> void: _on_tg_send_pressed())
 	comp_row.add_child(_tg_reply_input)
+
+	var emoji_lbl := Label.new()
+	emoji_lbl.text = "☺"
+	emoji_lbl.add_theme_font_size_override("font_size", 15)
+	emoji_lbl.add_theme_color_override("font_color", UiStyleScript.TG_MUTED)
+	comp_row.add_child(emoji_lbl)
 
 	var send_b := Button.new()
 	send_b.text = "Отправить"
@@ -2716,20 +2954,68 @@ func _refresh_telegram_ui(mark_read: bool = false) -> void:
 func _setup_shop_ui() -> void:
 	var body := _build_desktop_win_chrome(
 		_shop_win,
-		Color("#161b22"),
-		Color("#30363d"),
-		"Магазин бонусов · Подготовка к паре",
-		Color("#1f242c"),
+		Color("#111318"),
+		Color("#282c36"),
+		"Store · Магазин программ и инструментов",
+		Color("#181b22"),
 		"res://assets/ui/icons/shop.png"
 	)
 
+	var shop_split := HBoxContainer.new()
+	shop_split.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shop_split.add_theme_constant_override("separation", 0)
+	body.add_child(shop_split)
+
+	var shop_nav := PanelContainer.new()
+	shop_nav.custom_minimum_size = Vector2(142.0, 0.0)
+	var sn_st := StyleBoxFlat.new()
+	sn_st.bg_color = Color("#161920")
+	sn_st.border_color = Color("#262a34")
+	sn_st.border_width_right = 1
+	sn_st.set_content_margin_all(10)
+	shop_nav.add_theme_stylebox_override("panel", sn_st)
+	shop_split.add_child(shop_nav)
+
+	var sn_v := VBoxContainer.new()
+	sn_v.add_theme_constant_override("separation", 6)
+	shop_nav.add_child(sn_v)
+
+	var sn_hdr := Label.new()
+	sn_hdr.text = "КАТАЛОГ"
+	sn_hdr.add_theme_font_size_override("font_size", 10)
+	sn_hdr.add_theme_color_override("font_color", Color("#7d8590"))
+	sn_v.add_child(sn_hdr)
+
+	for s_cat in [
+		["★ Витрина", true],
+		["🎮 Мини-игры", false],
+		["🛡 Инструменты", false],
+		["📦 Библиотека", false],
+	]:
+		var cp := PanelContainer.new()
+		var cp_st := StyleBoxFlat.new()
+		cp_st.bg_color = Color("#242a35") if bool(s_cat[1]) else Color(0, 0, 0, 0)
+		cp_st.set_corner_radius_all(6)
+		cp_st.content_margin_left = 8.0
+		cp_st.content_margin_right = 8.0
+		cp_st.content_margin_top = 5.0
+		cp_st.content_margin_bottom = 5.0
+		cp.add_theme_stylebox_override("panel", cp_st)
+		var cl := Label.new()
+		cl.text = str(s_cat[0])
+		cl.add_theme_font_size_override("font_size", 11)
+		cl.add_theme_color_override("font_color", Color.WHITE if bool(s_cat[1]) else Color("#9aa4b2"))
+		cp.add_child(cl)
+		sn_v.add_child(cp)
+
 	var pad := MarginContainer.new()
-	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pad.set("theme_override_constants/margin_left", 14)
 	pad.set("theme_override_constants/margin_top", 10)
 	pad.set("theme_override_constants/margin_right", 14)
 	pad.set("theme_override_constants/margin_bottom", 10)
-	body.add_child(pad)
+	shop_split.add_child(pad)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
