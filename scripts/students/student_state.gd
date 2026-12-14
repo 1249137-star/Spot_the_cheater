@@ -82,6 +82,7 @@ var entered_at: float = 0.0
 var phone_surrendered: bool = false
 var has_second_phone: bool = false
 var pc_broken: bool = false
+var absent: bool = false
 var difficulty_preset: String = "normal"
 var awaiting_lab_check: bool = false
 var sleep_enabled: bool = false
@@ -115,6 +116,7 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, cust
 	sociability = int(data.get("sociability", 1))
 	methods = (data.get("methods", []) as Array).duplicate()
 	has_second_phone = int(data.get("phones_hidden", 0)) > 0
+	absent = bool(data.get("absent", false))
 	quirk = str(data.get("quirk", ""))
 	_balance = custom_balance if not custom_balance.is_empty() else ConfigLoaderScript.load_balance()
 	_methods_cfg = custom_methods if not custom_methods.is_empty() else ConfigLoaderScript.load_methods()
@@ -126,6 +128,8 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, cust
 
 
 func tick(delta: float, context: Dictionary = {}) -> void:
+	if absent:
+		return
 	risk_cooldown = maxf(0.0, risk_cooldown - delta)
 	if temp_risk_timer > 0.0:
 		temp_risk_timer = maxf(0.0, temp_risk_timer - delta)

@@ -9,23 +9,28 @@ const UalRetargeterScript = preload("res://scripts/characters/ual_retargeter.gd"
 
 const STAND_HIPS_Y: float = 0.80
 
-const FEMALE_PLACES: PackedStringArray = ["T1", "L1", "L3", "R1", "R3", "C1", "C5"]
+const FEMALE_PLACES: PackedStringArray = ["T1", "C4", "C5"]
 
 const EXACT_MODELS := {
+	"T1": "res://assets/models/student_ulyana_anim.glb",
+	"L1": "res://assets/models/student_arseny_anim.glb",
 	"L2": "res://assets/models/student_sitting_anim.glb",
+	"L3": "res://assets/models/student_ilya_anim.glb",
 	"L4": "res://assets/models/student_ilya_anim.glb",
+	"R1": "res://assets/models/student_vlad_anim.glb",
 	"R2": "res://assets/models/student_chizhik_anim.glb",
 	"R3": "res://assets/models/student_vlad_anim.glb",
 	"R4": "res://assets/models/student_pashkevich_anim.glb",
+	"C1": "res://assets/models/student_chizhik_anim.glb",
 	"C2": "res://assets/models/student_arseny_anim.glb",
 	"C3": "res://assets/models/student_rakhlin_anim.glb",
 	"C4": "res://assets/models/student_ulyana_anim.glb",
+	"C5": "res://assets/models/student_ulyana_anim.glb",
 	"T3": "res://assets/models/student_revenko_anim.glb",
 }
 
 const FEMALE_POOL: PackedStringArray = [
 	"res://assets/models/student_ulyana_anim.glb",
-	"res://assets/models/student_sitting_anim.glb",
 ]
 
 const MALE_POOL: PackedStringArray = [
@@ -158,6 +163,8 @@ var _phase: float = 0.0
 var _idle_time: float = 0.0
 var _move_blend: float = 0.0
 var _nod_timer: float = 0.0
+var _put_phone_timer: float = 0.0
+var _hand_phone_mesh: MeshInstance3D = null
 var _cancelled: bool = false
 var move_dir: Vector3 = Vector3.ZERO
 
@@ -215,6 +222,34 @@ func play_nod() -> void:
 		_anim_player.play("ual/Yes", 0.14)
 
 
+func play_put_phone() -> void:
+	_put_phone_timer = 0.65
+	_nod_timer = 0.45
+	_ensure_hand_phone_mesh()
+	if _hand_phone_mesh != null:
+		_hand_phone_mesh.visible = true
+
+
+func _ensure_hand_phone_mesh() -> void:
+	if _hand_phone_mesh != null or _skeleton == null or not _bones.has("hand.R"):
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = str(_skeleton.get_bone_name(int(_bones["hand.R"])))
+	_skeleton.add_child(att)
+	var pm := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(0.068, 0.135, 0.008)
+	pm.mesh = bx
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.11, 0.14)
+	mat.metallic = 0.4
+	mat.roughness = 0.25
+	pm.material_override = mat
+	pm.position = Vector3(0.0, 0.05, 0.025)
+	att.add_child(pm)
+	_hand_phone_mesh = pm
+
+
 func cancel_walk() -> void:
 	_cancelled = true
 
@@ -260,6 +295,10 @@ func update_walk(delta: float, is_moving: bool) -> void:
 			_phase += delta * 6.8
 		if _nod_timer > 0.0:
 			_nod_timer = maxf(_nod_timer - delta, 0.0)
+		if _put_phone_timer > 0.0:
+			_put_phone_timer = maxf(_put_phone_timer - delta, 0.0)
+			if _hand_phone_mesh != null and _put_phone_timer <= 0.30:
+				_hand_phone_mesh.visible = false
 	else:
 		_move_blend = target_blend
 
@@ -315,6 +354,8 @@ func update_walk(delta: float, is_moving: bool) -> void:
 	# Руки в противофазе к ногам с умеренным размахом, чтобы не рвать скиннинг рукава
 	var arm_l_ang: float = s * 0.16 * amp
 	var arm_r_ang: float = -s * 0.16 * amp
+	var put_raise: float = sin(clampf(_put_phone_timer / 0.65, 0.0, 1.0) * PI) if _put_phone_timer > 0.0 else 0.0
+	arm_r_ang -= put_raise * 0.95
 	var arm_pose_l: Quaternion = Quaternion(_get_local_right(_arm_parent_world_l), arm_l_ang) * _arm_stand_l
 	var arm_pose_r: Quaternion = Quaternion(_get_local_right(_arm_parent_world_r), arm_r_ang) * _arm_stand_r
 	if _bones.has("upper_arm.L"):
@@ -328,7 +369,7 @@ func update_walk(delta: float, is_moving: bool) -> void:
 
 	# Локоть чуть досгибается вперёд, а кисти остаются в ровном rest-положении
 	var fa_bend_l: float = -maxf(0.0, -s) * 0.16 * amp
-	var fa_bend_r: float = -maxf(0.0, s) * 0.16 * amp
+	var fa_bend_r: float = -maxf(0.0, s) * 0.16 * amp - put_raise * 0.42
 	var ua_world_l: Quaternion = _arm_parent_world_l * arm_pose_l
 	var ua_world_r: Quaternion = _arm_parent_world_r * arm_pose_r
 	if _bones.has("forearm.L"):

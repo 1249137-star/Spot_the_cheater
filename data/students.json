@@ -4,7 +4,8 @@
 		"place": "T1",
 		"name": "Аня К.",
 		"variant": 1,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 5,
 		"skill": 5,
 		"risk": 1,
@@ -13,7 +14,7 @@
 		"methods": [],
 		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Пишет чистый код без подсказок, но часто проверяет мелочи"
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "T3",
@@ -34,9 +35,10 @@
 	{
 		"id": "L1",
 		"place": "L1",
-		"name": "Лиза В.",
+		"name": "Андрей В.",
 		"variant": 3,
-		"status": "зач",
+		"status": "н",
+		"absent": true,
 		"diligence": 4,
 		"skill": 3,
 		"risk": 2,
@@ -45,7 +47,7 @@
 		"methods": [],
 		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Старательная, но иногда вступает в перешептывания с соседями"
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "L2",
@@ -66,18 +68,19 @@
 	{
 		"id": "L3",
 		"place": "L3",
-		"name": "Настя Р.",
+		"name": "Денис Р.",
 		"variant": 5,
-		"status": "списал?",
+		"status": "н",
+		"absent": true,
 		"diligence": 2,
 		"skill": 3,
 		"risk": 4,
 		"attention": 3,
 		"sociability": 3,
-		"methods": ["gpt"],
+		"methods": [],
 		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Быстро переключает вкладку с ChatGPT при приближении шагов"
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "L4",
@@ -98,18 +101,19 @@
 	{
 		"id": "R1",
 		"place": "R1",
-		"name": "Соня Л.",
+		"name": "Максим Л.",
 		"variant": 7,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 2,
 		"skill": 2,
 		"risk": 3,
 		"attention": 2,
 		"sociability": 1,
-		"methods": ["phone"],
-		"phones_known": 1,
+		"methods": [],
+		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Держит телефон на коленях, пока преподаватель смотрит в монитор"
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "R2",
@@ -130,7 +134,7 @@
 	{
 		"id": "R3",
 		"place": "R3",
-		"name": "Вера М.",
+		"name": "Влад М.",
 		"variant": 9,
 		"status": "работает",
 		"diligence": 2,
@@ -162,18 +166,19 @@
 	{
 		"id": "C1",
 		"place": "C1",
-		"name": "Полина Г.",
+		"name": "Никита Г.",
 		"variant": 11,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 3,
 		"skill": 2,
 		"risk": 2,
 		"attention": 5,
 		"sociability": 2,
-		"methods": ["google"],
+		"methods": [],
 		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Мгновенно сворачивает браузер, как только замечает взгляд"
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "C2",
@@ -194,7 +199,7 @@
 	{
 		"id": "C3",
 		"place": "C3",
-		"name": "Даша Ф.",
+		"name": "Даня Ф.",
 		"variant": 13,
 		"status": "не сдал",
 		"diligence": 2,
@@ -210,7 +215,7 @@
 	{
 		"id": "C4",
 		"place": "C4",
-		"name": "Максим И.",
+		"name": "Ульяна И.",
 		"variant": 14,
 		"status": "работает",
 		"diligence": 1,
@@ -228,15 +233,16 @@
 		"place": "C5",
 		"name": "Оля Ш.",
 		"variant": 15,
-		"status": "отч",
+		"status": "н",
+		"absent": true,
 		"diligence": 3,
 		"skill": 2,
 		"risk": 2,
 		"attention": 3,
 		"sociability": 4,
-		"methods": ["phone"],
-		"phones_known": 1,
+		"methods": [],
+		"phones_known": 0,
 		"phones_hidden": 0,
-		"quirk": "Общительная, может сдать муляж и перешептываться на среднем ряду"
+		"quirk": "Отсутствует на паре"
 	}
 ]

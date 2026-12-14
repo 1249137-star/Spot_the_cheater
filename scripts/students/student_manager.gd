@@ -116,6 +116,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 	var active_cheaters := 0
 	var active_sleepers := 0
 	for student in students:
+		if bool(student.absent):
+			continue
 		if student.is_cheating():
 			active_cheaters += 1
 		if int(student.state) == StudentStateScript.State.SLEEP:
@@ -128,6 +130,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 			trust_val = int(sess.controller.trust)
 
 	for student in students:
+		if bool(student.absent):
+			continue
 		var blocked: bool = tutorial_mode or (_elapsed <= _grace_period) or (active_cheaters >= _max_concurrent_cheaters) or busy_pause
 		var sleep_blocked: bool = tutorial_mode or (_elapsed <= _grace_period) or (_sleep_cooldown > 0.0) or (active_sleepers >= 1) or busy_pause
 		var was_cheating: bool = student.is_cheating()
@@ -150,11 +154,11 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 		if _whisper_cooldown <= 0.0:
 			var whispered := false
 			for donor in students:
-				if donor == null or int(donor.state) != StudentStateScript.State.WORK or int(donor.sociability) < 4:
+				if donor == null or bool(donor.absent) or int(donor.state) != StudentStateScript.State.WORK or int(donor.sociability) < 4:
 					continue
 				for nb_place in get_neighbor_places(str(donor.place)):
 					var nb = by_place(nb_place)
-					if nb != null and float(donor.lab_progress) > float(nb.lab_progress) + 8.0:
+					if nb != null and not bool(nb.absent) and float(donor.lab_progress) > float(nb.lab_progress) + 8.0:
 						if trigger_social_whisper(donor, nb):
 							whispered = true
 							break

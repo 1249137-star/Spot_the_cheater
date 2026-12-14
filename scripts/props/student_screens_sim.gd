@@ -199,7 +199,13 @@ func configure_for_difficulty(preset: String, is_tutorial: bool = false) -> void
 
 func set_powered_on(value: bool) -> void:
 	powered_on = value
+	var manager = _get_manager()
 	for item in _screens:
+		var pl := str(item.get("place", ""))
+		var st = manager.by_place(pl) if manager != null else null
+		if st != null and bool(st.absent):
+			_apply_item_power(item, false)
+			continue
 		if not powered_on:
 			_apply_item_power(item, false)
 		elif not bool(item.get("powered", false)):
@@ -208,6 +214,11 @@ func set_powered_on(value: bool) -> void:
 
 func set_screen_powered(place: String, value: bool) -> void:
 	if not _screen_by_place.has(place):
+		return
+	var manager = _get_manager()
+	var st = manager.by_place(place) if manager != null else null
+	if st != null and bool(st.absent):
+		_apply_item_power(_screen_by_place[place], false)
 		return
 	var item: Dictionary = _screen_by_place[place]
 	if bool(item.get("powered", false)) == value:

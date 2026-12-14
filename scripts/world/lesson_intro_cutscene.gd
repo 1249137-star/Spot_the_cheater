@@ -52,7 +52,9 @@ func play(classroom: Node3D, student_manager: Node, screens_sim: Node, rng = nul
 
 	var list: Array = []
 	if student_manager != null:
-		list = (student_manager.students as Array).duplicate()
+		for st in (student_manager.students as Array):
+			if st != null and not bool(st.absent):
+				list.append(st)
 	_shuffle_list(list, rng)
 
 	if list.is_empty():
