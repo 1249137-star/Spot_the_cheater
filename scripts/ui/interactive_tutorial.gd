@@ -27,7 +27,11 @@ const STEP_DONE: int = 10
 var active: bool = false
 var _step: int = STEP_POWER_PC
 var _initial_evidence_count: int = 0
-var _initial_l3_extras: int = 0
+var _initial_valid_evidence: int = 0
+var _last_entries_count: int = 0
+var _wrong_shot_hint: bool = false
+var _cheat_target_place: String = "L2"
+var _initial_l2_extras: int = 0
 var _initial_l4_extras: int = 0
 var _boot_timer: float = 0.0
 var _cheater_triggered: bool = false
@@ -62,7 +66,11 @@ func start() -> void:
 	visible = true
 	var store := get_tree().get_first_node_in_group("evidence_store")
 	_initial_evidence_count = store.entries.size() if store != null else 0
-	_initial_l3_extras = _get_extra_count("L3")
+	_initial_valid_evidence = _count_valid_evidence(store)
+	_last_entries_count = _initial_evidence_count
+	_wrong_shot_hint = false
+	_cheat_target_place = "L2"
+	_initial_l2_extras = _get_extra_count("L2")
 	_refresh_text()
 	_play_step_voice()
 
@@ -109,29 +117,44 @@ func _process(delta: float) -> void:
 			if session != null and bool(session.get("lab_published")):
 				var store := get_tree().get_first_node_in_group("evidence_store")
 				_initial_evidence_count = store.entries.size() if store != null else 0
+				_initial_valid_evidence = _count_valid_evidence(store)
+				_last_entries_count = _initial_evidence_count
+				_wrong_shot_hint = false
 				_boot_timer = 0.0
 				_cheater_triggered = false
 				_advance_to(STEP_CATCH_VEYON)
 		STEP_CATCH_VEYON:
 			if not _cheater_triggered:
 				var sim := get_tree().get_first_node_in_group("student_screens_sim")
-				var l3_ready: bool = sim != null and sim.has_method("is_in_ide") and bool(sim.is_in_ide("L3"))
-				if l3_ready:
+				var l2_ready: bool = sim != null and sim.has_method("is_in_ide") and bool(sim.is_in_ide("L2"))
+				if l2_ready:
 					_boot_timer += delta
 					if _boot_timer >= 0.8:
 						_cheater_triggered = true
-						_trigger_demo_cheat("L3", "gpt")
+						_trigger_demo_cheat("L2", "gpt")
 						_flash_banner()
 			else:
-				_keep_demo_cheat("L3", "gpt", StudentStateScript.State.CHEAT_GPT)
-			_refresh_text()
+				_keep_demo_cheat("L2", "gpt", StudentStateScript.State.CHEAT_GPT)
 			var store := get_tree().get_first_node_in_group("evidence_store")
-			if store != null and store.entries.size() > _initial_evidence_count:
-				_initial_l3_extras = _get_extra_count("L3")
-				_advance_to(STEP_EXTRA_VARIANT)
+			if store != null and store.entries.size() > _last_entries_count:
+				_last_entries_count = store.entries.size()
+				var valid_cnt := _count_valid_evidence(store)
+				if valid_cnt > _initial_valid_evidence:
+					_wrong_shot_hint = false
+					var last_entry: Dictionary = store.entries[store.entries.size() - 1]
+					var ev_place := str(last_entry.get("student_id", "L2"))
+					_cheat_target_place = ev_place if not ev_place.is_empty() else "L2"
+					_initial_l2_extras = _get_extra_count(_cheat_target_place)
+					_advance_to(STEP_EXTRA_VARIANT)
+				else:
+					_wrong_shot_hint = true
+					if _style != null:
+						_style.border_color = Color(0.95, 0.52, 0.18, 1.0)
+						_flash_timer = 1.6
+			_refresh_text()
 		STEP_EXTRA_VARIANT:
 			_refresh_text()
-			if _get_extra_count("L3") > _initial_l3_extras:
+			if _get_extra_count(_cheat_target_place) > _initial_l2_extras:
 				_initial_l4_extras = _get_extra_count("L4")
 				_trigger_demo_cheat("L4", "phone")
 				_advance_to(STEP_PHONE_CHEAT)
@@ -244,6 +267,16 @@ func _begin_tutorial_lab_check() -> void:
 func _on_tutorial_lab_resolved(_student, _accepted: bool) -> void:
 	if active and _step == STEP_LAB_CHECK:
 		_advance_to(STEP_HONOR_BOARD)
+
+
+func _count_valid_evidence(store) -> int:
+	if store == null:
+		return 0
+	var cnt := 0
+	for e in store.entries:
+		if bool(e.get("valid", true)):
+			cnt += 1
+	return cnt
 
 
 func _get_extra_count(place: String) -> int:
@@ -403,7 +436,7 @@ func _compute_step_texts() -> PackedStringArray:
 					])
 				3:
 					return PackedStringArray([
-						"Обучение (3/10): Телефонов меньше 15! Нажмите E на коробке и прикажите досдать",
+						"Обучение (3/10): Телефонов не хватает! Нажмите E на коробке и прикажите досдать",
 						"Угроза всем выдать доп. вариант заставит сдать спрятанные смартфоны",
 					])
 				4:
@@ -419,7 +452,7 @@ func _compute_step_texts() -> PackedStringArray:
 				_:
 					return PackedStringArray([
 						"Обучение (3/10): Подойдите к коробке ТЕЛЕФОНЫ на столе и нажмите E (сдать телефоны)",
-						"Проверьте все 15 устройств до запуска лабораторной работы в Google Классе",
+						"Проверьте все устройства до запуска лабораторной работы в Google Классе",
 					])
 		STEP_PUBLISH_LAB:
 			if not pc_open:
@@ -434,9 +467,14 @@ func _compute_step_texts() -> PackedStringArray:
 				])
 			return PackedStringArray([
 				"Обучение (4/10): Нажмите Отправить лабораторную в Google Классе справа",
-				"После проверки всех 15 телефонов задание выдаётся группе и запускает таймер",
+				"После проверки всех телефонов задание выдаётся группе и запускает таймер",
 			])
 		STEP_CATCH_VEYON:
+			if _wrong_shot_hint:
+				return PackedStringArray([
+					"Обучение (5/10): На этом скриншоте нарушений нет! Вернитесь в Veyon и выберите L2 (Дима С.)",
+					"Дима С. (L2) сейчас открыл ChatGPT — нажмите на его экран и сделайте Скрин -> в GPT",
+				])
 			if not _cheater_triggered:
 				return PackedStringArray([
 					"Обучение (5/10): ПК учеников загружаются... Откройте ПК -> Veyon Master (C)",
@@ -444,26 +482,26 @@ func _compute_step_texts() -> PackedStringArray:
 				])
 			if not pc_open:
 				return PackedStringArray([
-					"Обучение (5/10): Настя Р. (L3) открыла ChatGPT! Откройте ПК (C или ПКМ)",
+					"Обучение (5/10): Дима С. (L2) открыл ChatGPT! Откройте ПК (C или ПКМ)",
 					"Различайте честную документацию Microsoft и ChatGPT: ложный скрин снижает Доверие",
 				])
 			if app != "cctv":
 				return PackedStringArray([
-					"Обучение (5/10): Настя Р. (L3) открыла ChatGPT! Откройте Veyon Master",
+					"Обучение (5/10): Дима С. (L2) открыл ChatGPT! Откройте Veyon Master",
 					"Нажмите на ярлык Veyon на рабочем столе или нижней панели задач",
 				])
 			return PackedStringArray([
-				"Обучение (5/10): Выберите L3 (Настя Р.) в Veyon и нажмите Скрин -> в GPT",
+				"Обучение (5/10): Выберите L2 (Дима С.) в Veyon и нажмите Скрин -> в GPT",
 				"Улика попадёт на Доску почета; за Microsoft Learn и консоль наказывать нельзя",
 			])
 		STEP_EXTRA_VARIANT:
 			if pc_open and app == "excel":
 				return PackedStringArray([
-					"Обучение (6/10): Нарушение L3 в Excel! Выберите L3 и нажмите + Доп. вариант",
+					"Обучение (6/10): Нарушение %s в Excel! Выберите %s и нажмите + Доп. вариант" % [_cheat_target_place, _cheat_target_place],
 					"У парты доступны: [3] Обыскать парту и [V] +вариант. Ложные обыски роняют Доверие!",
 				])
 			return PackedStringArray([
-				"Обучение (6/10): Найдите L3 под красным маркером и нажмите V (или в Excel -> + Доп. вариант)",
+				"Обучение (6/10): Найдите %s под красным маркером и нажмите V (или в Excel -> + Доп. вариант)" % _cheat_target_place,
 				"Доверие класса (1..10, старт 7): победа при > 5, на 1 - проигрыш; помощь [E] и поимки его растят",
 			])
 		STEP_PHONE_CHEAT:
