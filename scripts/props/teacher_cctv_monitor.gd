@@ -28,6 +28,8 @@ func _ready() -> void:
 
 
 func set_powered(powered: bool) -> void:
+	if viewport != null:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if powered else SubViewport.UPDATE_DISABLED
 	if screen == null:
 		return
 	screen.material_override = _on_material if powered else _off_material

@@ -6,6 +6,7 @@ extends StaticBody3D
 ## визуально проверить каждый смартфон кнопкой питания и выявить муляж.
 
 const NpcWalkerScript = preload("res://scripts/characters/npc_walker.gd")
+const UiStyle := preload("res://scripts/ui/ui_style.gd")
 
 enum BoxState {
 	IDLE,
@@ -17,7 +18,7 @@ enum BoxState {
 }
 
 const BOX_TABLE_POS := Vector3(0.72, 0.745, 1.92)
-const DROP_POINT := Vector3(1.55, 0.0, 1.92)
+const DROP_POINT := Vector3(1.48, 0.0, 1.92)
 
 var _state: int = BoxState.IDLE
 var _phone_meshes: Array[MeshInstance3D] = []
@@ -50,6 +51,22 @@ var _next_btn: Button = null
 var _ask_btn: Button = null
 
 const CARRIERS: PackedStringArray = ["A1 4G", "MTS LTE", "life:) 4G"]
+const PHONE_BODY_COLORS: Array[Color] = [
+	Color(0.92, 0.93, 0.95), # белый
+	Color(0.11, 0.17, 0.30), # тёмно-синий
+	Color(0.46, 0.48, 0.52), # серый
+	Color(0.07, 0.07, 0.09), # чёрный
+]
+const PHONE_WALLPAPERS: PackedStringArray = [
+	"res://assets/ui/phone_wallpapers/wall_1.jpg",
+	"res://assets/ui/phone_wallpapers/wall_2.jpg",
+	"res://assets/ui/phone_wallpapers/wall_3.jpg",
+	"res://assets/ui/phone_wallpapers/wall_4.jpg",
+	"res://assets/ui/phone_wallpapers/wall_5.jpg",
+]
+
+var _screen_wall_rect: TextureRect = null
+var _held_frame_mat: StandardMaterial3D = null
 
 const WALL_PALETTE: Array[Color] = [
 	Color(0.09, 0.30, 0.58),
@@ -72,6 +89,7 @@ var _inspection_done: bool = false
 var _slot_data: Array = []
 var _current_slot: int = 0
 var _culprit_scene_active: bool = false
+var _replacing_slots: Dictionary = {}
 
 var _held_phone: Node3D = null
 var _held_power_btn_mesh: MeshInstance3D = null
@@ -83,6 +101,20 @@ var _active_slot_mesh_idx: int = -1
 var _hand_base_xform := Transform3D.IDENTITY
 var _hand_bob_time: float = 0.0
 var _center_click_area: Control = null
+var box_enabled: bool = true
+var _collision_shape: CollisionShape3D = null
+var _lesson_ended: bool = false
+
+
+func set_box_enabled(enabled: bool) -> void:
+	box_enabled = enabled
+	visible = enabled
+	if _collision_shape != null:
+		_collision_shape.disabled = not enabled
+	if not enabled:
+		force_close()
+		if _prompt_panel != null:
+			_prompt_panel.visible = false
 
 
 func _ready() -> void:
@@ -99,7 +131,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not box_enabled:
+		if _prompt_panel != null:
+			_prompt_panel.visible = false
+		return
 	if _inspect_open and _held_phone != null and _held_phone.visible and not _phone_animating:
+		_hand_base_xform = _compute_hand_transform()
 		_hand_bob_time += delta
 		var bob_pos := Vector3(sin(_hand_bob_time * 1.6) * 0.0018, cos(_hand_bob_time * 2.1) * 0.0022, 0.0)
 		var bob_rot := Vector3(sin(_hand_bob_time * 1.9) * 0.009, cos(_hand_bob_time * 1.4) * 0.011, 0.0)
@@ -116,7 +153,7 @@ func _process(delta: float) -> void:
 		_prompt_panel.visible = false
 		return
 
-	if _inspect_open or _culprit_scene_active:
+	if _inspect_open:
 		_prompt_panel.visible = false
 		return
 
@@ -139,12 +176,17 @@ func _find_classroom() -> Node3D:
 
 
 func interact() -> void:
+	if not box_enabled:
+		return
 	var session := get_tree().get_first_node_in_group("game_session")
 	if session == null or not bool(session.get("lesson_started")):
 		_toast("Сначала начните урок", "warn", 2.5)
 		return
-	if _culprit_scene_active:
-		_toast("Ученик как раз несёт настоящий телефон...", "info", 2.0)
+	if _lesson_ended or _is_lesson_over_in_session(session):
+		_toast("Урок окончен — ученики уже забрали телефоны", "info", 2.4)
+		return
+	if _state == BoxState.IDLE and bool(session.get("intro_walk_active")):
+		_toast("Дождитесь, пока все ученики займут свои места!", "info", 2.4)
 		return
 
 	match _state:
@@ -157,7 +199,26 @@ func interact() -> void:
 		BoxState.MISSING_FOUND:
 			_order_remaining_phones()
 		BoxState.READY_TO_INSPECT, BoxState.INSPECTED:
+			if _filled_count <= 0:
+				_toast("В коробке больше нет телефонов", "info", 2.2)
+				return
 			_open_inspect_ui()
+
+
+func _present_students(manager) -> Array:
+	var res: Array = []
+	if manager == null:
+		return res
+	for st in (manager.students as Array):
+		if st != null and not bool(st.absent):
+			res.append(st)
+	return res
+
+
+func _expected_phone_count() -> int:
+	var manager := get_tree().get_first_node_in_group("student_manager")
+	var cnt: int = _present_students(manager).size()
+	return cnt if cnt > 0 else 9
 
 
 func _start_initial_collection() -> void:
@@ -170,7 +231,7 @@ func _start_initial_collection() -> void:
 	_state = BoxState.COLLECTING
 	_missing_places.clear()
 
-	var all_students: Array = (manager.students as Array).duplicate()
+	var all_students: Array = _present_students(manager)
 	var non_submit_count: int = 0
 	if bool(manager.get("tutorial_mode")):
 		non_submit_count = mini(2, all_students.size())
@@ -210,12 +271,13 @@ func _start_initial_collection() -> void:
 
 
 func _recount_phones() -> void:
-	if _filled_count >= 15 and _missing_places.is_empty():
+	var expected := _expected_phone_count()
+	if _filled_count >= expected and _missing_places.is_empty():
 		_state = BoxState.READY_TO_INSPECT
-		_toast("Пересчёт: 15 из 15 телефонов. Теперь проверьте каждый телефон [E]!", "good", 4.0)
+		_toast("Пересчёт: %d из %d телефонов. Теперь проверьте каждый телефон [E]!" % [expected, expected], "good", 4.0)
 	else:
 		_state = BoxState.MISSING_FOUND
-		_toast("Пересчёт: %d из 15 телефонов! Кто-то не сдал." % _filled_count, "warn", 4.0)
+		_toast("Пересчёт: %d из %d телефонов! Кто-то не сдал." % [_filled_count, expected], "warn", 4.0)
 
 
 func _order_remaining_phones() -> void:
@@ -262,7 +324,7 @@ func _run_collection_wave_async(places_to_add: Array[String], next_state: int) -
 		_send_one_student(classroom, manager, pl, 1, target_total, pending)
 		if i < places_to_add.size() - 1:
 			var t: float = 0.0
-			while t < 0.24 and is_inside_tree():
+			while t < 0.65 and is_inside_tree():
 				await get_tree().process_frame
 				t += get_process_delta_time()
 
@@ -290,8 +352,10 @@ func _send_one_student(classroom: Node3D, manager: Node, place: String, chunk: i
 	await walker.walk_route(route_to, 2.05)
 
 	if is_inside_tree():
-		walker.play_nod()
-		_set_filled_count(mini(_filled_count + chunk, target_total))
+		walker.play_put_phone()
+		await get_tree().create_timer(0.36, true).timeout
+		if is_inside_tree():
+			_set_filled_count(mini(_filled_count + chunk, target_total))
 
 	# Сразу засчитываем сдачу в коробке, пока ученик возвращается к парте
 	pending[0] -= 1
@@ -311,11 +375,46 @@ func _set_filled_count(count: int) -> void:
 		_phone_meshes[i].visible = i < _filled_count
 
 
+func has_collected_phones() -> bool:
+	return _filled_count > 0
+
+
+func mark_lesson_ended() -> void:
+	_lesson_ended = true
+	force_close()
+
+
+func _is_lesson_over_in_session(session: Node) -> bool:
+	if session == null:
+		return false
+	if bool(session.get("finished")):
+		return true
+	var ctrl = session.get("controller")
+	if ctrl != null and ctrl.get("phase") != null:
+		var p := str(ctrl.get("phase"))
+		return p == "Resolving" or p == "Result"
+	return false
+
+
+func take_one_phone() -> bool:
+	if _filled_count <= 0:
+		return false
+	_set_filled_count(_filled_count - 1)
+	if _filled_count <= 0:
+		_lesson_ended = true
+		_slot_data.clear()
+		_active_slot_mesh_idx = -1
+		force_close()
+	return true
+
+
 func get_box_state() -> int:
 	return _state
 
 
 func is_inspection_done() -> bool:
+	if not box_enabled:
+		return true
 	return _inspection_done
 
 
@@ -327,7 +426,7 @@ func force_close() -> void:
 	_kill_phone_tween()
 	_phone_animating = false
 	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx < _phone_meshes.size():
-		_phone_meshes[_active_slot_mesh_idx].visible = true
+		_phone_meshes[_active_slot_mesh_idx].visible = (_active_slot_mesh_idx < _filled_count)
 		_active_slot_mesh_idx = -1
 	if _held_phone != null:
 		_held_phone.visible = false
@@ -348,6 +447,11 @@ func force_close() -> void:
 
 
 func _current_prompt_text() -> String:
+	var session := get_tree().get_first_node_in_group("game_session")
+	if _lesson_ended or _is_lesson_over_in_session(session):
+		return "Урок окончен — коробка пуста" if _filled_count <= 0 else "Урок окончен — ученики забирают телефоны"
+	if _state == BoxState.IDLE and session != null and bool(session.get("intro_walk_active")):
+		return "Дождитесь, пока ученики рассядутся по местам..."
 	match _state:
 		BoxState.IDLE:
 			return "[E] Попросить сдать телефоны"
@@ -356,9 +460,9 @@ func _current_prompt_text() -> String:
 		BoxState.COLLECTED_UNCOUNTED:
 			return "[E] Пересчитать телефоны"
 		BoxState.MISSING_FOUND:
-			return "[E] Пригрозить +вариантом и досдать (%d/15)" % _filled_count
+			return "[E] Пригрозить +вариантом и досдать (%d/%d)" % [_filled_count, _expected_phone_count()]
 		BoxState.READY_TO_INSPECT:
-			return "[E] Взять и проверить телефоны (%d/15)" % _filled_count
+			return "[E] Взять и проверить телефоны (%d/%d)" % [_filled_count, _expected_phone_count()]
 		BoxState.INSPECTED:
 			return "[E] Коробка проверена (осмотреть снова)"
 	return "[E] Коробка для телефонов"
@@ -443,7 +547,7 @@ func _init_inspect_slots() -> void:
 	if manager == null:
 		return
 
-	var students: Array = (manager.students as Array).duplicate()
+	var students: Array = _present_students(manager)
 	var dead_places: Dictionary = {}
 	if bool(manager.get("tutorial_mode")):
 		dead_places["R4"] = true
@@ -474,6 +578,8 @@ func _init_inspect_slots() -> void:
 			"has_sim": true,
 			"carrier": CARRIERS[_rng.randi_range(0, CARRIERS.size() - 1)],
 			"wall_col": WALL_PALETTE[_rng.randi_range(0, WALL_PALETTE.size() - 1)],
+			"wall_path": PHONE_WALLPAPERS[_rng.randi_range(0, PHONE_WALLPAPERS.size() - 1)],
+			"body_col": PHONE_BODY_COLORS[i % PHONE_BODY_COLORS.size()],
 			"battery": _rng.randi_range(22, 99),
 			"notif": PHONE_NOTIFS[_rng.randi_range(0, PHONE_NOTIFS.size() - 1)],
 			"clock": "09:%02d" % _rng.randi_range(35, 58),
@@ -631,17 +737,11 @@ func _on_ask_whose_pressed() -> void:
 
 	var was_dead: bool = bool(slot["dead"])
 	slot["claimed"] = true
+	slot["replacing"] = true
+	_replacing_slots[slot_idx] = true
+	_culprit_scene_active = true
 	var pl: String = str(slot["place"])
 	var st_name: String = str(slot["name"])
-
-	var was_open: bool = _inspect_open
-	_inspect_open = false
-	if _inspect_root != null:
-		_inspect_root.visible = false
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null and player.has_method("set_controls_enabled"):
-		player.set_controls_enabled(true)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	_play_voice("teacher_phone_whose")
 	if was_dead:
@@ -661,22 +761,48 @@ func _on_ask_whose_pressed() -> void:
 		var reason_txt: String = "Сдал муляж телефона (настоящий донесён)" if was_dead else "Сдал пустышку без SIM (настоящий донесён)"
 		store.add(pl, "fake_phone", t_left, null, reason_txt, "phone_box")
 
+	if _dummy_phone_mesh != null:
+		_dummy_phone_mesh.visible = true
+	if slot_idx >= 0 and slot_idx < _phone_meshes.size():
+		_phone_meshes[slot_idx].visible = false
+
 	_check_inspection_complete()
-	_animate_place_dummy_on_table(was_open)
+	if _inspect_open:
+		_refresh_inspect_view()
+		_sequence_return_and_next(slot_idx)
+	else:
+		_animate_place_dummy_on_table(false)
+
+	# Автоматический плавный поворот камеры преподавателя на ученика, чей муляж обнаружен,
+	# с возвратом взгляда на коробку, чтобы проверка остальных телефонов не срывалась
+	var player := get_tree().get_first_node_in_group("player")
+	var classroom := _find_classroom()
+	if player != null and player.has_method("look_at_world_point") and classroom != null:
+		var look_target: Vector3 = NpcWalkerScript.get_seat_pos(classroom, pl) + Vector3(0.0, 1.15, 0.0)
+		player.look_at_world_point(look_target, 0.40)
+		_restore_camera_to_box_after(player, 1.35)
+
 	_play_fake_phone_culprit_scene(pl, st_name, slot_idx)
+
+
+func _restore_camera_to_box_after(player: Node, delay_sec: float) -> void:
+	await get_tree().create_timer(delay_sec, true).timeout
+	if not is_inside_tree() or not _inspect_open or not is_instance_valid(player):
+		return
+	if player.has_method("look_at_world_point"):
+		player.look_at_world_point(global_position + Vector3(0.0, 0.08, 0.0), 0.40)
 
 
 func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_idx: int = -1) -> void:
 	if not is_inside_tree():
 		return
-	_culprit_scene_active = true
 	var classroom := _find_classroom()
 	var manager := get_tree().get_first_node_in_group("student_manager")
 	var st = manager.by_place(place) if manager != null else null
 
 	await get_tree().create_timer(1.0, true).timeout
 	if not is_inside_tree():
-		_culprit_scene_active = false
+		_finish_slot_replace(slot_idx)
 		return
 
 	if classroom != null:
@@ -692,14 +818,18 @@ func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_id
 	walker.look_at(Vector3(0.0, 0.0, 2.2), Vector3.UP)
 	walker.play_nod()
 
-	_play_voice("student_phone_mine")
+	var vm := get_tree().get_first_node_in_group("voice_manager")
+	if vm != null and vm.has_method("play_student_voice"):
+		vm.play_student_voice("student_phone_mine", place, 1.0, "dialogue")
+	else:
+		_play_voice("student_phone_mine")
 	_toast("%s (%s) встал: «Извините, это мой... Сейчас сдам настоящий!»" % [student_name, place], "info", 3.5)
 
 	await get_tree().create_timer(1.25, true).timeout
 	if not is_inside_tree():
 		if is_instance_valid(walker):
 			walker.queue_free()
-		_culprit_scene_active = false
+		_finish_slot_replace(slot_idx)
 		return
 
 	var route_to: Array[Vector3] = NpcWalkerScript.build_desk_to_point_route(classroom, place, DROP_POINT)
@@ -716,8 +846,11 @@ func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_id
 			sl["checked"] = true
 			sl["claimed"] = true
 			sl["notif"] = "Настоящий телефон (%s)" % student_name
+		_finish_slot_replace(slot_idx)
 		if slot_idx >= 0 and slot_idx < _phone_meshes.size() and _active_slot_mesh_idx != slot_idx:
 			_phone_meshes[slot_idx].visible = true
+		if _inspect_open:
+			_refresh_inspect_view()
 		_toast("Муляж остался на столе! Настоящий в коробке, %s (%s) отмечен в Excel" % [student_name, place], "good", 4.5)
 
 	var route_back: Array[Vector3] = NpcWalkerScript.reverse_route(route_to)
@@ -728,8 +861,15 @@ func _play_fake_phone_culprit_scene(place: String, student_name: String, slot_id
 	if is_inside_tree() and (st == null or not bool(st.awaiting_lab_check)):
 		NpcWalkerScript.set_seated_student_visible(classroom, place, true)
 
-	_culprit_scene_active = false
+	_finish_slot_replace(slot_idx)
 	_check_inspection_complete()
+
+
+func _finish_slot_replace(slot_idx: int) -> void:
+	if slot_idx >= 0 and slot_idx < _slot_data.size():
+		(_slot_data[slot_idx] as Dictionary).erase("replacing")
+	_replacing_slots.erase(slot_idx)
+	_culprit_scene_active = not _replacing_slots.is_empty()
 
 
 func _kill_phone_tween() -> void:
@@ -754,6 +894,7 @@ func _compute_hand_transform() -> Transform3D:
 func _take_slot_to_hand(idx: int, animated: bool = true) -> void:
 	if _held_phone == null:
 		return
+	_hand_base_xform = _compute_hand_transform()
 	_kill_phone_tween()
 	if _active_slot_mesh_idx >= 0 and _active_slot_mesh_idx != idx and _active_slot_mesh_idx < _phone_meshes.size():
 		_phone_meshes[_active_slot_mesh_idx].visible = true
@@ -796,7 +937,7 @@ func _put_back_from_hand(idx: int) -> void:
 		_held_phone.visible = false
 		_held_phone.scale = Vector3.ONE
 		if idx >= 0 and idx < _phone_meshes.size():
-			_phone_meshes[idx].visible = true
+			_phone_meshes[idx].visible = not bool((_slot_data[idx] as Dictionary).get("replacing", false))
 		if _active_slot_mesh_idx == idx:
 			_active_slot_mesh_idx = -1
 		_phone_animating = false
@@ -817,7 +958,7 @@ func _put_back_from_hand(idx: int) -> void:
 		_held_phone.visible = false
 		_held_phone.scale = Vector3.ONE
 	if idx >= 0 and idx < _phone_meshes.size():
-		_phone_meshes[idx].visible = true
+		_phone_meshes[idx].visible = not bool((_slot_data[idx] as Dictionary).get("replacing", false))
 	if _active_slot_mesh_idx == idx:
 		_active_slot_mesh_idx = -1
 	_phone_animating = false
@@ -890,7 +1031,10 @@ func _refresh_inspect_view() -> void:
 			var bg := Color(0.20, 0.24, 0.30)
 			var brd := Color(0.40, 0.46, 0.55)
 			if bool(sl["checked"]):
-				if bool(sl["dead"]) or not bool(sl.get("has_sim", true)):
+				if bool(sl.get("replacing", false)):
+					bg = Color(0.20, 0.44, 0.72)
+					brd = Color(0.45, 0.78, 1.0)
+				elif bool(sl["dead"]) or not bool(sl.get("has_sim", true)):
 					bg = Color(0.68, 0.16, 0.16)
 					brd = Color(1.0, 0.42, 0.38)
 				elif bool(sl.get("airplane_mode", false)):
@@ -909,6 +1053,7 @@ func _refresh_inspect_view() -> void:
 	var is_checked: bool = bool(cur["checked"])
 	var is_dead: bool = bool(cur["dead"])
 	var is_claimed: bool = bool(cur["claimed"])
+	var is_replacing: bool = bool(cur.get("replacing", false))
 	var is_air: bool = bool(cur.get("airplane_mode", false))
 	var has_sim: bool = bool(cur.get("has_sim", true))
 
@@ -935,7 +1080,10 @@ func _refresh_inspect_view() -> void:
 		if _airplane_btn != null:
 			_airplane_btn.disabled = true
 		_ask_btn.disabled = is_claimed
-		if is_claimed:
+		if is_replacing:
+			_inspect_status.text = "Ученик %s (%s) несёт настоящий телефон! Можете проверять остальные." % [str(cur["name"]), str(cur["place"])]
+			_inspect_status.add_theme_color_override("font_color", Color(0.48, 0.84, 1.0))
+		elif is_claimed:
 			_inspect_status.text = "Муляж опознан: %s (%s). Не забудьте выдать ему +вариант!" % [str(cur["name"]), str(cur["place"])]
 			_inspect_status.add_theme_color_override("font_color", Color(0.95, 0.72, 0.35))
 		else:
@@ -944,6 +1092,12 @@ func _refresh_inspect_view() -> void:
 	else:
 		var wall_c: Color = cur.get("wall_col", Color(0.09, 0.30, 0.56))
 		scr_st.bg_color = wall_c
+		if _screen_wall_rect != null:
+			var w_tex := load(str(cur.get("wall_path", ""))) as Texture2D
+			_screen_wall_rect.texture = w_tex
+			_screen_wall_rect.visible = (w_tex != null)
+		if _held_frame_mat != null:
+			_held_frame_mat.albedo_color = cur.get("body_col", Color(0.20, 0.22, 0.26))
 		if _screen_carrier_lbl != null:
 			if is_air:
 				_screen_carrier_lbl.text = "✈ Полёт"
@@ -973,7 +1127,10 @@ func _refresh_inspect_view() -> void:
 			_inspect_status.text = "Включён режим полёта! Нажмите «✈ Выкл. полёт (F)», чтобы проверить SIM-карту."
 			_inspect_status.add_theme_color_override("font_color", Color(1.0, 0.80, 0.34))
 		elif not has_sim:
-			if is_claimed:
+			if is_replacing:
+				_inspect_status.text = "Ученик %s (%s) несёт настоящий телефон! Можете проверять остальные." % [str(cur["name"]), str(cur["place"])]
+				_inspect_status.add_theme_color_override("font_color", Color(0.48, 0.84, 1.0))
+			elif is_claimed:
 				_inspect_status.text = "Пустышка без SIM опознана (%s, %s)." % [str(cur["name"]), str(cur["place"])]
 				_inspect_status.add_theme_color_override("font_color", Color(0.95, 0.72, 0.35))
 			else:
@@ -1037,6 +1194,13 @@ func _build_held_phone_3d() -> void:
 	_phone_screen.add_theme_stylebox_override("panel", init_scr_st)
 	_held_viewport.add_child(_phone_screen)
 
+	_screen_wall_rect = TextureRect.new()
+	_screen_wall_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_screen_wall_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_screen_wall_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_screen_wall_rect.visible = false
+	_phone_screen.add_child(_screen_wall_rect)
+
 	_screen_idle_lbl = Label.new()
 	_screen_idle_lbl.text = "Экран выключен\n\nНажмите кнопку питания\nсправа или пробел"
 	_screen_idle_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1053,116 +1217,90 @@ func _build_held_phone_3d() -> void:
 
 	_screen_on_box = VBoxContainer.new()
 	_screen_on_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_screen_on_box.offset_left = 12.0
-	_screen_on_box.offset_top = 12.0
-	_screen_on_box.offset_right = -12.0
-	_screen_on_box.offset_bottom = -12.0
+	_screen_on_box.offset_left = 10.0
+	_screen_on_box.offset_top = 8.0
+	_screen_on_box.offset_right = -10.0
+	_screen_on_box.offset_bottom = -8.0
 	_screen_on_box.visible = false
-	_screen_on_box.add_theme_constant_override("separation", 10)
+	_screen_on_box.add_theme_constant_override("separation", 8)
 	_phone_screen.add_child(_screen_on_box)
 
-	# Статус-бар: слева оператор / Полёт / Нет SIM, справа заряд батареи
+	# Строка состояния + Dynamic Island в верхней части экрана блокировки
 	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 4)
 	_screen_on_box.add_child(status_row)
 
 	_screen_carrier_lbl = Label.new()
-	_screen_carrier_lbl.text = "A1 4G"
+	_screen_carrier_lbl.text = "A1 5G"
 	_screen_carrier_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_screen_carrier_lbl.add_theme_font_size_override("font_size", 12)
+	_screen_carrier_lbl.add_theme_font_size_override("font_size", 11)
 	_screen_carrier_lbl.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0))
 	status_row.add_child(_screen_carrier_lbl)
 
+	var island := PanelContainer.new()
+	island.custom_minimum_size = Vector2(68.0, 14.0)
+	var isl_st := StyleBoxFlat.new()
+	isl_st.bg_color = Color(0.03, 0.03, 0.04, 0.98)
+	isl_st.border_color = Color(1.0, 1.0, 1.0, 0.08)
+	isl_st.set_border_width_all(1)
+	isl_st.set_corner_radius_all(8)
+	island.add_theme_stylebox_override("panel", isl_st)
+	status_row.add_child(island)
+
+	var isl_dot_row := HBoxContainer.new()
+	isl_dot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	island.add_child(isl_dot_row)
+	var isl_cam := ColorRect.new()
+	isl_cam.custom_minimum_size = Vector2(6.0, 6.0)
+	isl_cam.color = Color(0.10, 0.16, 0.28, 0.95)
+	isl_dot_row.add_child(isl_cam)
+
 	_screen_top_lbl = Label.new()
 	_screen_top_lbl.text = "100%"
+	_screen_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_screen_top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_screen_top_lbl.add_theme_font_size_override("font_size", 12)
+	_screen_top_lbl.add_theme_font_size_override("font_size", 11)
 	_screen_top_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	status_row.add_child(_screen_top_lbl)
 
-	# Виджет времени и уведомления на рабочем столе смартфона
-	var clock_card := PanelContainer.new()
-	var cc_st := StyleBoxFlat.new()
-	cc_st.bg_color = Color(0.0, 0.0, 0.0, 0.28)
-	cc_st.set_corner_radius_all(12)
-	cc_st.set_content_margin_all(10)
-	clock_card.add_theme_stylebox_override("panel", cc_st)
-	_screen_on_box.add_child(clock_card)
+	# Виджет времени в стиле экрана блокировки iPhone (без лишних уведомлений и иконок)
+	var clock_wrap := VBoxContainer.new()
+	clock_wrap.add_theme_constant_override("separation", 2)
+	clock_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_screen_on_box.add_child(clock_wrap)
 
-	var cc_vb := VBoxContainer.new()
-	cc_vb.add_theme_constant_override("separation", 2)
-	clock_card.add_child(cc_vb)
+	var top_pad := Control.new()
+	top_pad.custom_minimum_size = Vector2(0.0, 18.0)
+	clock_wrap.add_child(top_pad)
 
 	_screen_clock_lbl = Label.new()
 	_screen_clock_lbl.text = "09:41"
 	_screen_clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_clock_lbl.add_theme_font_size_override("font_size", 36)
+	_screen_clock_lbl.add_theme_font_size_override("font_size", 48)
 	_screen_clock_lbl.add_theme_color_override("font_color", Color.WHITE)
-	cc_vb.add_child(_screen_clock_lbl)
+	_screen_clock_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
+	_screen_clock_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	clock_wrap.add_child(_screen_clock_lbl)
 
 	var date_sub := Label.new()
-	date_sub.text = "Воскресенье, 6 декабря"
+	date_sub.text = "Понедельник, 14 декабря"
 	date_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	date_sub.add_theme_font_size_override("font_size", 10)
-	date_sub.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
-	cc_vb.add_child(date_sub)
+	date_sub.add_theme_font_size_override("font_size", 12)
+	date_sub.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0, 0.92))
+	date_sub.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
+	date_sub.add_theme_constant_override("shadow_offset_y", 1)
+	clock_wrap.add_child(date_sub)
 
-	var notif_card := PanelContainer.new()
-	var nc_st := StyleBoxFlat.new()
-	nc_st.bg_color = Color(0.06, 0.08, 0.12, 0.62)
-	nc_st.set_corner_radius_all(10)
-	nc_st.set_content_margin_all(8)
-	notif_card.add_theme_stylebox_override("panel", nc_st)
-	_screen_on_box.add_child(notif_card)
-
-	_screen_notif_lbl = Label.new()
-	_screen_notif_lbl.text = "Уведомлений нет"
-	_screen_notif_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_notif_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_screen_notif_lbl.add_theme_font_size_override("font_size", 11)
-	_screen_notif_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
-	notif_card.add_child(_screen_notif_lbl)
-
-	# Сетка цветных иконок рабочего стола (4x2)
-	var apps_grid := GridContainer.new()
-	apps_grid.columns = 4
-	apps_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	apps_grid.add_theme_constant_override("h_separation", 8)
-	apps_grid.add_theme_constant_override("v_separation", 10)
-	_screen_on_box.add_child(apps_grid)
-
-	var phone_apps: Array = [
-		["TG", "Telegram", Color(0.18, 0.62, 0.92)],
-		["VK", "VK", Color(0.15, 0.45, 0.85)],
-		["YT", "YouTube", Color(0.85, 0.18, 0.18)],
-		["📷", "Камера", Color(0.28, 0.32, 0.38)],
-		["🎵", "Музыка", Color(0.82, 0.24, 0.54)],
-		["🕒", "Часы", Color(0.22, 0.26, 0.34)],
-		["📅", "Пары", Color(0.16, 0.62, 0.38)],
-		["⚙", "Настр.", Color(0.36, 0.40, 0.46)],
-	]
-	for app_item in phone_apps:
-		apps_grid.add_child(_make_phone_app_icon(str(app_item[0]), str(app_item[1]), app_item[2]))
-
-	# Нижний док с 4 основными приложениями
-	var dock_panel := PanelContainer.new()
-	var dk_st := StyleBoxFlat.new()
-	dk_st.bg_color = Color(1.0, 1.0, 1.0, 0.18)
-	dk_st.set_corner_radius_all(14)
-	dk_st.set_content_margin_all(6)
-	dock_panel.add_theme_stylebox_override("panel", dk_st)
-	_screen_on_box.add_child(dock_panel)
-
-	var dock_row := HBoxContainer.new()
-	dock_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	dock_row.add_theme_constant_override("separation", 10)
-	dock_panel.add_child(dock_row)
-	for dock_it in [
-		["📞", "", Color(0.16, 0.72, 0.36)],
-		["💬", "", Color(0.20, 0.56, 0.92)],
-		["🌐", "", Color(0.18, 0.46, 0.86)],
-		["🖼", "", Color(0.90, 0.56, 0.16)],
-	]:
-		dock_row.add_child(_make_phone_app_icon(str(dock_it[0]), str(dock_it[1]), dock_it[2]))
+	# Индикатор жестов (Home Indicator)
+	var home_wrap := CenterContainer.new()
+	_screen_on_box.add_child(home_wrap)
+	var home_pill := PanelContainer.new()
+	home_pill.custom_minimum_size = Vector2(78.0, 4.0)
+	var hp_st := StyleBoxFlat.new()
+	hp_st.bg_color = Color(1.0, 1.0, 1.0, 0.72)
+	hp_st.set_corner_radius_all(2)
+	home_pill.add_theme_stylebox_override("panel", hp_st)
+	home_wrap.add_child(home_pill)
 
 	_held_phone = Node3D.new()
 	_held_phone.name = "HeldPhone3D"
@@ -1177,6 +1315,7 @@ func _build_held_phone_3d() -> void:
 	frame_mat.albedo_color = Color(0.20, 0.22, 0.26)
 	frame_mat.metallic = 0.48
 	frame_mat.roughness = 0.28
+	_held_frame_mat = frame_mat
 	frame_mi.material_override = frame_mat
 	_held_phone.add_child(frame_mi)
 
@@ -1234,11 +1373,76 @@ func _build_held_phone_3d() -> void:
 
 	var cam_island := MeshInstance3D.new()
 	var ci_box := BoxMesh.new()
-	ci_box.size = Vector3(0.024, 0.028, 0.0028)
+	ci_box.size = Vector3(0.028, 0.030, 0.0032)
 	cam_island.mesh = ci_box
 	cam_island.material_override = glass_mat
-	cam_island.position = Vector3(-0.018, 0.052, -0.0052)
+	cam_island.position = Vector3(-0.017, 0.052, -0.0054)
 	_held_phone.add_child(cam_island)
+
+	# 3 объектива камеры + вспышка и боковые кнопки смартфона
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.78, 0.82, 0.90)
+	ring_mat.metallic = 0.80
+	ring_mat.roughness = 0.20
+	var lens_mat := StandardMaterial3D.new()
+	lens_mat.albedo_color = Color(0.03, 0.06, 0.14)
+	lens_mat.metallic = 0.60
+	lens_mat.roughness = 0.08
+
+	var ring_mesh := CylinderMesh.new()
+	ring_mesh.top_radius = 0.0056
+	ring_mesh.bottom_radius = 0.0056
+	ring_mesh.height = 0.0022
+	ring_mesh.radial_segments = 14
+	var lens_mesh := CylinderMesh.new()
+	lens_mesh.top_radius = 0.0038
+	lens_mesh.bottom_radius = 0.0038
+	lens_mesh.height = 0.0026
+	lens_mesh.radial_segments = 12
+
+	for l_off in [Vector2(-0.006, 0.006), Vector2(-0.006, -0.007), Vector2(0.006, 0.0)]:
+		var lr := MeshInstance3D.new()
+		lr.mesh = ring_mesh
+		lr.material_override = ring_mat
+		lr.rotation.x = PI * 0.5
+		lr.position = Vector3(l_off.x, l_off.y, -0.0018)
+		cam_island.add_child(lr)
+		var lg := MeshInstance3D.new()
+		lg.mesh = lens_mesh
+		lg.material_override = lens_mat
+		lg.rotation.x = PI * 0.5
+		lg.position = Vector3(l_off.x, l_off.y, -0.0020)
+		cam_island.add_child(lg)
+
+	var flash_mi := MeshInstance3D.new()
+	var flash_sph := SphereMesh.new()
+	flash_sph.radius = 0.0024
+	flash_sph.height = 0.0048
+	flash_mi.mesh = flash_sph
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.albedo_color = Color(1.0, 0.92, 0.70)
+	flash_mat.roughness = 0.20
+	flash_mi.material_override = flash_mat
+	flash_mi.position = Vector3(0.0065, 0.008, -0.0020)
+	cam_island.add_child(flash_mi)
+
+	# Кнопки громкости слева и USB-C снизу
+	for vy in [0.024, 0.004]:
+		var vol := MeshInstance3D.new()
+		var vm := BoxMesh.new()
+		vm.size = Vector3(0.0026, 0.013, 0.0034)
+		vol.mesh = vm
+		vol.material_override = frame_mat
+		vol.position = Vector3(-0.038, vy, 0.0)
+		_held_phone.add_child(vol)
+
+	var usbc := MeshInstance3D.new()
+	var um := BoxMesh.new()
+	um.size = Vector3(0.012, 0.0018, 0.0038)
+	usbc.mesh = um
+	usbc.material_override = lens_mat
+	usbc.position = Vector3(0.0, -0.0762, 0.0)
+	_held_phone.add_child(usbc)
 
 
 func _make_phone_app_icon(glyph: String, title_txt: String, col: Color) -> VBoxContainer:
@@ -1294,12 +1498,15 @@ func _build_inspect_ui() -> void:
 	_center_click_area.gui_input.connect(_on_phone_screen_gui_input)
 	_inspect_root.add_child(_center_click_area)
 
-	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = Color(0.05, 0.07, 0.10, 0.88)
-	bar_style.border_color = Color(0.32, 0.56, 0.78, 0.95)
-	bar_style.set_border_width_all(2)
-	bar_style.set_corner_radius_all(10)
-	bar_style.set_content_margin_all(10)
+	var bar_style := UiStyle.make_panel(
+		Color(0.08, 0.09, 0.11, 0.92),
+		Color(1.0, 1.0, 1.0, 0.12),
+		14,
+		1,
+		18,
+		14.0,
+		10.0
+	)
 
 	# Верхняя компактная панель слотов 1..15
 	var top_center := CenterContainer.new()
@@ -1379,52 +1586,54 @@ func _build_inspect_ui() -> void:
 	bot_vb.add_child(ctrl_row)
 
 	_prev_btn = Button.new()
-	_prev_btn.text = "◄ Пред."
-	_prev_btn.custom_minimum_size = Vector2(88.0, 38.0)
-	_prev_btn.focus_mode = Control.FOCUS_NONE
-	_prev_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_prev_btn.text = "< Пред."
+	_prev_btn.custom_minimum_size = Vector2(92.0, 38.0)
+	UiStyle.style_button(_prev_btn, UiStyle.FLUENT_BG_CARD, UiStyle.FLUENT_BG_HOVER, UiStyle.FLUENT_BG_PANEL, Color(1, 1, 1, 0.12), Color(0.95, 0.96, 0.98), 8, 12.0, 6.0, 4)
 	_prev_btn.pressed.connect(_on_prev_phone)
 	ctrl_row.add_child(_prev_btn)
 
 	_power_phone_btn = Button.new()
-	_power_phone_btn.text = "⏻ Питание (ЛКМ / Пробел)"
-	_power_phone_btn.custom_minimum_size = Vector2(198.0, 38.0)
-	_power_phone_btn.focus_mode = Control.FOCUS_NONE
-	_power_phone_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_power_phone_btn.text = "Питание (ЛКМ / Пробел)"
+	var pwr_tex := load("res://assets/ui/icons/power.svg") as Texture2D
+	if pwr_tex != null:
+		_power_phone_btn.icon = pwr_tex
+		_power_phone_btn.add_theme_constant_override("icon_max_width", 16)
+	_power_phone_btn.custom_minimum_size = Vector2(204.0, 38.0)
+	UiStyle.style_button(_power_phone_btn, UiStyle.FLUENT_ACCENT, UiStyle.FLUENT_ACCENT_LIGHT, Color(0.0, 0.36, 0.68), Color(1, 1, 1, 0.18), Color.WHITE, 8, 12.0, 6.0, 4)
 	_power_phone_btn.pressed.connect(_on_power_phone_pressed)
 	ctrl_row.add_child(_power_phone_btn)
 
 	_airplane_btn = Button.new()
-	_airplane_btn.text = "✈ Выкл. полёт (F)"
-	_airplane_btn.custom_minimum_size = Vector2(154.0, 38.0)
+	_airplane_btn.text = "Выкл. полёт (F)"
+	var pln_tex := load("res://assets/ui/icons/plane.svg") as Texture2D
+	if pln_tex != null:
+		_airplane_btn.icon = pln_tex
+		_airplane_btn.add_theme_constant_override("icon_max_width", 16)
+	_airplane_btn.custom_minimum_size = Vector2(160.0, 38.0)
 	_airplane_btn.disabled = true
-	_airplane_btn.focus_mode = Control.FOCUS_NONE
-	_airplane_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UiStyle.style_button(_airplane_btn, Color(0.18, 0.32, 0.48), Color(0.24, 0.42, 0.62), Color(0.14, 0.24, 0.38), Color(1, 1, 1, 0.16), Color.WHITE, 8, 12.0, 6.0, 4)
 	_airplane_btn.pressed.connect(_on_airplane_off_pressed)
 	ctrl_row.add_child(_airplane_btn)
 
 	_ask_btn = Button.new()
 	_ask_btn.text = "Спросить: Чей это телефон?"
-	_ask_btn.custom_minimum_size = Vector2(204.0, 38.0)
+	_ask_btn.custom_minimum_size = Vector2(208.0, 38.0)
 	_ask_btn.disabled = true
-	_ask_btn.focus_mode = Control.FOCUS_NONE
-	_ask_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UiStyle.style_button(_ask_btn, Color(0.56, 0.36, 0.10), Color(0.68, 0.44, 0.12), Color(0.44, 0.28, 0.08), Color(1, 1, 1, 0.16), Color.WHITE, 8, 12.0, 6.0, 4)
 	_ask_btn.pressed.connect(_on_ask_whose_pressed)
 	ctrl_row.add_child(_ask_btn)
 
 	_next_btn = Button.new()
-	_next_btn.text = "След. ►"
-	_next_btn.custom_minimum_size = Vector2(88.0, 38.0)
-	_next_btn.focus_mode = Control.FOCUS_NONE
-	_next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_next_btn.text = "След. >"
+	_next_btn.custom_minimum_size = Vector2(92.0, 38.0)
+	UiStyle.style_button(_next_btn, UiStyle.FLUENT_BG_CARD, UiStyle.FLUENT_BG_HOVER, UiStyle.FLUENT_BG_PANEL, Color(1, 1, 1, 0.12), Color(0.95, 0.96, 0.98), 8, 12.0, 6.0, 4)
 	_next_btn.pressed.connect(_on_next_phone)
 	ctrl_row.add_child(_next_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "Закрыть (Esc)"
-	close_btn.custom_minimum_size = Vector2(118.0, 38.0)
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.custom_minimum_size = Vector2(122.0, 38.0)
+	UiStyle.style_button(close_btn, Color(0.42, 0.14, 0.16), Color(0.56, 0.18, 0.20), Color(0.34, 0.10, 0.12), Color(1, 1, 1, 0.14), Color.WHITE, 8, 12.0, 6.0, 4)
 	close_btn.pressed.connect(_close_inspect_ui)
 	ctrl_row.add_child(close_btn)
 
@@ -1457,12 +1666,25 @@ func _build_box_mesh() -> void:
 	div_mat.albedo_color = Color(0.56, 0.39, 0.22)
 	div_mat.roughness = 0.85
 
-	# Дно и 4 внешние стенки органайзера (0.36 x 0.10 x 0.22).
+	var felt_mat := StandardMaterial3D.new()
+	felt_mat.albedo_color = Color(0.11, 0.13, 0.16)
+	felt_mat.roughness = 0.95
+
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color(0.76, 0.62, 0.30)
+	brass_mat.metallic = 0.72
+	brass_mat.roughness = 0.28
+
+	# Дно, мягкий тёмный фетр, 4 внешние стенки и латунные уголки органайзера
 	_add_part(Vector3(0.36, 0.012, 0.22), Vector3(0.0, 0.006, 0.0), wood_mat)
+	_add_part(Vector3(0.336, 0.004, 0.196), Vector3(0.0, 0.013, 0.0), felt_mat)
 	_add_part(Vector3(0.36, 0.10, 0.014), Vector3(0.0, 0.05, -0.103), wood_mat)
 	_add_part(Vector3(0.36, 0.10, 0.014), Vector3(0.0, 0.05, 0.103), wood_mat)
 	_add_part(Vector3(0.014, 0.10, 0.22), Vector3(-0.173, 0.05, 0.0), wood_mat)
 	_add_part(Vector3(0.014, 0.10, 0.22), Vector3(0.173, 0.05, 0.0), wood_mat)
+	for cx in [-0.176, 0.176]:
+		for cz in [-0.106, 0.106]:
+			_add_part(Vector3(0.016, 0.022, 0.016), Vector3(cx, 0.092, cz), brass_mat)
 
 	var inner_w: float = 0.332
 	var inner_d: float = 0.192
@@ -1486,20 +1708,42 @@ func _build_box_mesh() -> void:
 	var phone_mesh := BoxMesh.new()
 	phone_mesh.size = Vector3(0.048, 0.115, 0.009)
 	var phone_mat := StandardMaterial3D.new()
-	phone_mat.albedo_color = Color(0.1, 0.11, 0.14)
-	phone_mat.metallic = 0.25
-	phone_mat.roughness = 0.35
+	phone_mat.albedo_color = Color(0.10, 0.12, 0.16)
+	phone_mat.metallic = 0.38
+	phone_mat.roughness = 0.26
+	var phone_rim_mesh := BoxMesh.new()
+	phone_rim_mesh.size = Vector3(0.051, 0.118, 0.006)
+	var phone_rim_mat := StandardMaterial3D.new()
+	phone_rim_mat.albedo_color = Color(0.45, 0.48, 0.54)
+	phone_rim_mat.metallic = 0.70
+	phone_rim_mat.roughness = 0.24
+	var slot_cam_mesh := BoxMesh.new()
+	slot_cam_mesh.size = Vector3(0.016, 0.018, 0.003)
 
 	for row in range(3):
 		for col in range(5):
+			var idx_slot: int = row * 5 + col
 			var cx: float = -inner_w * 0.5 + (inner_w / 5.0) * (float(col) + 0.5)
 			var cz: float = -inner_d * 0.5 + (inner_d / 3.0) * (float(row) + 0.5)
 			var pm := MeshInstance3D.new()
 			pm.mesh = phone_mesh
-			pm.material_override = phone_mat
+			var slot_mat := StandardMaterial3D.new()
+			slot_mat.albedo_color = PHONE_BODY_COLORS[idx_slot % PHONE_BODY_COLORS.size()]
+			slot_mat.metallic = 0.38
+			slot_mat.roughness = 0.26
+			pm.material_override = slot_mat
 			pm.position = Vector3(cx, 0.068, cz)
 			pm.rotation.x = deg_to_rad(-10.0)
 			pm.visible = false
+			var rim := MeshInstance3D.new()
+			rim.mesh = phone_rim_mesh
+			rim.material_override = phone_rim_mat
+			pm.add_child(rim)
+			var sc := MeshInstance3D.new()
+			sc.mesh = slot_cam_mesh
+			sc.material_override = phone_rim_mat
+			sc.position = Vector3(-0.012, 0.040, -0.005)
+			pm.add_child(sc)
 			add_child(pm)
 			_phone_meshes.append(pm)
 
@@ -1548,7 +1792,10 @@ func _build_collision() -> void:
 	shape.size = Vector3(0.42, 0.22, 0.28)
 	cs.shape = shape
 	cs.position = Vector3(0.0, 0.06, 0.0)
+	_collision_shape = cs
 	add_child(cs)
+	if not box_enabled:
+		cs.disabled = true
 
 
 func _build_prompt_ui() -> void:

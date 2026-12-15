@@ -69,9 +69,17 @@ func _test_session_controller() -> void:
 	_check(not ctrl.transition_to(SessionControllerScript.PHASE_PLAYING), "SessionController: из Result нельзя сразу вернуться в Playing (I9)")
 
 	ctrl.change_trust(999)
-	_check(ctrl.trust == 100, "SessionController: доверие ограничено сверху 100 (I12)")
+	_check(ctrl.trust == 10, "SessionController: доверие ограничено сверху 10 (I12)")
 	ctrl.change_trust(-999)
-	_check(ctrl.trust == 0, "SessionController: доверие ограничено снизу 0 (I12)")
+	_check(ctrl.trust == 1, "SessionController: доверие ограничено снизу 1 (I12)")
+	var res_low := ctrl.build_result()
+	_check(not bool(res_low.get("win", true)) and str(res_low.get("lose_reason", "")) == "low_trust", "SessionController: при trust == 1 поражение (low_trust)")
+	ctrl.trust = 5
+	var res_mid := ctrl.build_result()
+	_check(not bool(res_mid.get("win", true)) and str(res_mid.get("lose_reason", "")) == "low_trust_end", "SessionController: при trust <= 5 нет победы")
+	ctrl.trust = 6
+	var res_ok := ctrl.build_result()
+	_check(bool(res_ok.get("win", false)), "SessionController: при trust > 5 и без списавших - победа")
 
 
 func _test_rng_determinism() -> void:

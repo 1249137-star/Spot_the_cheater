@@ -4,7 +4,8 @@
 		"place": "T1",
 		"name": "Аня К.",
 		"variant": 1,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 5,
 		"skill": 5,
 		"risk": 1,
@@ -12,7 +13,8 @@
 		"sociability": 2,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "T3",
@@ -27,14 +29,16 @@
 		"sociability": 1,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Сосредоточен на своём варианте и почти не отвлекается"
 	},
 	{
 		"id": "L1",
 		"place": "L1",
-		"name": "Лиза В.",
+		"name": "Андрей В.",
 		"variant": 3,
-		"status": "зач",
+		"status": "н",
+		"absent": true,
 		"diligence": 4,
 		"skill": 3,
 		"risk": 2,
@@ -42,7 +46,8 @@
 		"sociability": 3,
 		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "L2",
@@ -57,22 +62,25 @@
 		"sociability": 2,
 		"methods": ["google"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "При первой трудности тянется искать готовые примеры в Google"
 	},
 	{
 		"id": "L3",
 		"place": "L3",
-		"name": "Настя Р.",
+		"name": "Денис Р.",
 		"variant": 5,
-		"status": "списал?",
+		"status": "н",
+		"absent": true,
 		"diligence": 2,
 		"skill": 3,
 		"risk": 4,
 		"attention": 3,
 		"sociability": 3,
-		"methods": ["gpt"],
+		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "L4",
@@ -87,22 +95,25 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Надеется на слитые архивы в Classroom и редко оглядывается"
 	},
 	{
 		"id": "R1",
 		"place": "R1",
-		"name": "Соня Л.",
+		"name": "Максим Л.",
 		"variant": 7,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 2,
 		"skill": 2,
 		"risk": 3,
 		"attention": 2,
 		"sociability": 1,
-		"methods": ["phone"],
-		"phones_known": 1,
-		"phones_hidden": 0
+		"methods": [],
+		"phones_known": 0,
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "R2",
@@ -117,12 +128,13 @@
 		"sociability": 4,
 		"methods": ["gpt"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Игнорирует риск, держит ChatGPT открытым и шепчет подсказки рядом"
 	},
 	{
 		"id": "R3",
 		"place": "R3",
-		"name": "Вера М.",
+		"name": "Влад М.",
 		"variant": 9,
 		"status": "работает",
 		"diligence": 2,
@@ -132,7 +144,8 @@
 		"sociability": 2,
 		"methods": ["phone"],
 		"phones_known": 1,
-		"phones_hidden": 1
+		"phones_hidden": 1,
+		"quirk": "Сдаёт один телефон в коробку, но прячет запасной под партой"
 	},
 	{
 		"id": "R4",
@@ -147,22 +160,25 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Внимательно следит за коридором, прежде чем открыть Classroom"
 	},
 	{
 		"id": "C1",
 		"place": "C1",
-		"name": "Полина Г.",
+		"name": "Никита Г.",
 		"variant": 11,
-		"status": "работает",
+		"status": "н",
+		"absent": true,
 		"diligence": 3,
 		"skill": 2,
 		"risk": 2,
 		"attention": 5,
 		"sociability": 2,
-		"methods": ["google"],
+		"methods": [],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	},
 	{
 		"id": "C2",
@@ -177,12 +193,13 @@
 		"sociability": 1,
 		"methods": ["gpt"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Быстро нагоняет прогресс через ИИ, если оставить без присмотра"
 	},
 	{
 		"id": "C3",
 		"place": "C3",
-		"name": "Даша Ф.",
+		"name": "Даня Ф.",
 		"variant": 13,
 		"status": "не сдал",
 		"diligence": 2,
@@ -192,12 +209,13 @@
 		"sociability": 3,
 		"methods": ["phone"],
 		"phones_known": 0,
-		"phones_hidden": 1
+		"phones_hidden": 1,
+		"quirk": "Прячет второй смартфон за учебником и списывает без Wi-Fi"
 	},
 	{
 		"id": "C4",
 		"place": "C4",
-		"name": "Максим И.",
+		"name": "Ульяна И.",
 		"variant": 14,
 		"status": "работает",
 		"diligence": 1,
@@ -207,21 +225,24 @@
 		"sociability": 2,
 		"methods": ["classroom"],
 		"phones_known": 0,
-		"phones_hidden": 0
+		"phones_hidden": 0,
+		"quirk": "Тянет время на уроке и пытается подгрузить чужой архив"
 	},
 	{
 		"id": "C5",
 		"place": "C5",
 		"name": "Оля Ш.",
 		"variant": 15,
-		"status": "отч",
+		"status": "н",
+		"absent": true,
 		"diligence": 3,
 		"skill": 2,
 		"risk": 2,
 		"attention": 3,
 		"sociability": 4,
-		"methods": ["phone"],
-		"phones_known": 1,
-		"phones_hidden": 0
+		"methods": [],
+		"phones_known": 0,
+		"phones_hidden": 0,
+		"quirk": "Отсутствует на паре"
 	}
 ]

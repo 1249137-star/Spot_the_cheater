@@ -6,6 +6,9 @@ extends RefCounted
 const BALANCE_PATH := "res://data/balance.json"
 const METHODS_PATH := "res://data/methods.json"
 const SANCTIONS_PATH := "res://data/sanctions.json"
+const QUESTIONS_PATH := "res://data/questions.json"
+const LEVELS_PATH := "res://data/levels.json"
+const EVENTS_PATH := "res://data/events.json"
 
 static var _cache: Dictionary = {}
 
@@ -39,9 +42,9 @@ static func load_balance() -> Dictionary:
 		"hide_seconds": 2.0,
 		"honest_rate_base": 0.05,
 		"honest_rate_per_skill": 0.04,
-		"trust_start": 70,
-		"trust_min": 0,
-		"trust_max": 100,
+		"trust_start": 7,
+		"trust_min": 1,
+		"trust_max": 10,
 		"extra_variant_max": 10,
 		"extra_variant_target_add": 100.0,
 	})
@@ -53,6 +56,24 @@ static func load_methods() -> Dictionary:
 
 static func load_sanctions() -> Dictionary:
 	return load_json(SANCTIONS_PATH, {})
+
+
+static func load_questions() -> Array:
+	var data: Dictionary = load_json(QUESTIONS_PATH, {"questions": []})
+	var arr: Array = data.get("questions", [])
+	return arr.duplicate(true)
+
+
+static func load_levels() -> Array:
+	var data: Dictionary = load_json(LEVELS_PATH, {"levels": []})
+	var arr: Array = data.get("levels", [])
+	return arr.duplicate(true)
+
+
+static func load_events() -> Dictionary:
+	var data: Dictionary = load_json(EVENTS_PATH, {"events": {}})
+	var ev_map: Dictionary = data.get("events", {})
+	return ev_map.duplicate(true)
 
 
 static func clear_cache() -> void:

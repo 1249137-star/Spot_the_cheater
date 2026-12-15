@@ -4,6 +4,8 @@ extends Node
 ## Менеджер голосовой озвучки реплик преподавателя, учеников и диктора обучения.
 ## Автоматически загружает .mp3 или .wav из assets/audio/voices/ и разделяет каналы.
 
+const NpcWalkerScript = preload("res://scripts/characters/npc_walker.gd")
+
 var _players_by_channel: Dictionary = {}
 var _one_shots: Array[AudioStreamPlayer] = []
 
@@ -11,6 +13,17 @@ var _one_shots: Array[AudioStreamPlayer] = []
 func _ready() -> void:
 	add_to_group("voice_manager")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+func play_student_voice(base_key: String, place: String, pitch: float = 1.0, channel: String = "") -> void:
+	if base_key.is_empty():
+		return
+	var suffix := "_f" if NpcWalkerScript.is_female_place(place) else "_m"
+	var gendered_key := base_key + suffix
+	if _load_voice_stream(gendered_key) != null:
+		play_voice(gendered_key, pitch, channel)
+	else:
+		play_voice(base_key, pitch, channel)
 
 
 func play_voice(key: String, pitch: float = 1.0, channel: String = "") -> void:

@@ -4,22 +4,28 @@ extends CanvasLayer
 ## и победа, и поражение показываются в виде итоговой ведомости Excel (по данным наблюдения с камер),
 ## а в правом нижнем углу появляется кликабельное уведомление с письмом от Администрации колледжа.
 
-const EX_GREEN := Color(0.129, 0.451, 0.275)
-const EX_RED := Color(0.545, 0.118, 0.118)
-const EX_RIBBON := Color(0.953, 0.949, 0.945)
-const EX_GRID := Color(0.82, 0.84, 0.86)
-const EX_HEAD_BG := Color(0.92, 0.93, 0.95)
-const EX_TEXT := Color(0.12, 0.13, 0.15)
+const SaveServiceScript = preload("res://scripts/core/save_service.gd")
+const ScoringServiceScript = preload("res://scripts/core/scoring_service.gd")
 
-const TG_BG_SIDE := Color(0.055, 0.086, 0.129)
-const TG_BG_CHATS := Color(0.090, 0.129, 0.169)
-const TG_BG_CHAT := Color(0.051, 0.078, 0.118)
-const TG_BUBBLE_IN := Color(0.094, 0.145, 0.200)
-const TG_ACCENT := Color(0.169, 0.322, 0.471)
-const TG_BLUE := Color(0.298, 0.620, 0.918)
-const TG_TEXT := Color(0.922, 0.949, 0.976)
-const TG_MUTED := Color(0.510, 0.612, 0.710)
-const TG_BORDER := Color(0.145, 0.204, 0.271)
+const UiStyle := preload("res://scripts/ui/ui_style.gd")
+
+const EX_GREEN := Color(0.063, 0.486, 0.255) # #107c41 Excel 365
+const EX_RED := Color(0.64, 0.16, 0.18)
+const EX_RIBBON := Color(0.961, 0.961, 0.961) # #f5f5f5
+const EX_GRID := Color(0.878, 0.878, 0.878) # #e0e0e0
+const EX_HEAD_BG := Color(0.980, 0.980, 0.980) # #fafafa
+const EX_TEXT := Color(0.141, 0.141, 0.141) # #242424
+
+const TG_BG_SIDE := Color("#17212b")
+const TG_BG_CHATS := Color("#17212b")
+const TG_BG_CHAT := Color("#0e1621")
+const TG_BUBBLE_IN := Color("#182533")
+const TG_BUBBLE_OUT := Color("#2b5278")
+const TG_ACCENT := Color("#2b5278")
+const TG_BLUE := Color("#2aabee")
+const TG_TEXT := Color("#f5f5f5")
+const TG_MUTED := Color("#7f8b99")
+const TG_BORDER := Color("#0f1c26")
 
 var _root: Control = null
 var _bg_dim: ColorRect = null
@@ -33,8 +39,12 @@ var _badge_lbl: Label = null
 var _excel_formula_lbl: Label = null
 var _star_labels: Array[Label] = []
 var _stars_title_lbl: Label = null
+var _grade_lbl: Label = null
 var _excel_grid: GridContainer = null
 var _excel_footer_lbl: Label = null
+var _survey_row: HBoxContainer = null
+var _survey_status_lbl: Label = null
+var _survey_btns: Array[Button] = []
 
 var _notif_panel: PanelContainer = null
 var _notif_accent: ColorRect = null
@@ -75,7 +85,8 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 	var attempts := int(result.get("cheat_attempts", 0))
 	var caught := int(result.get("caught_count", 0))
 	var evidences := int(result.get("evidence_count", 0))
-	var trust := int(result.get("trust", 70))
+	var trust := int(result.get("trust", 7))
+	var lose_reason := str(result.get("lose_reason", ""))
 	var seed_val := int(result.get("seed", 1))
 	var culprit_name := str(result.get("culprit_name", ""))
 	var culprit_place := str(result.get("culprit_place", "?"))
@@ -90,8 +101,18 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 		_title_lbl.text = "Ведомость группы ПО-2409 - Итоги пары.xlsx - Excel"
 		_badge_lbl.text = "ПОБЕДА - НИКТО НЕ СПИСАЛ"
 		_badge_lbl.add_theme_color_override("font_color", Color(0.82, 1.0, 0.86))
-		_excel_formula_lbl.text = "A17   |   fx   =ИТОГ(\"Наблюдение с камер: чисто | Сдали %d/15 | Поймано: %d | Доверие: %d/100\")" % [
+		_excel_formula_lbl.text = "A17   |   fx   =ИТОГ(\"Наблюдение: чисто | Сдали %d/15 | Поймано: %d | Доверие: %d/10\")" % [
 			honest_cnt, caught, trust
+		]
+	elif lose_reason in ["low_trust", "low_trust_end"]:
+		_excel_style.border_color = EX_RED
+		_top_bar_style.bg_color = EX_RED
+		_title_lbl.text = "Ведомость группы ПО-2409 - Итоги пары (АКТ).xlsx - Excel"
+		_badge_lbl.text = "ПОРАЖЕНИЕ - ПОТЕРЯ ДОВЕРИЯ КЛАССА"
+		_badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.84))
+		var reason_note := "упало до 1" if trust <= 1 else "не выше 5 к концу пары"
+		_excel_formula_lbl.text = "A17   |   fx   =ОШИБКА(\"Доверие: %d/10 (%s) | Оставалось: %s\")" % [
+			trust, reason_note, _format_time(time_left)
 		]
 	else:
 		_excel_style.border_color = EX_RED
@@ -103,9 +124,27 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 			culprit_name, culprit_place, method_title, _format_time(time_left)
 		]
 
-	_excel_footer_lbl.text = "Попыток: %d   |   Поймано: %d   |   Улик: %d   |   Доверие: %d/100   |   Seed: %d" % [
-		attempts, caught, evidences, trust, seed_val
+	var grade_val: String = str(result.get("grade", ""))
+	var rep_reward: int = int(result.get("reputation_reward", 0))
+	var ach_raw = result.get("achievements_unlocked", [])
+	if grade_val.is_empty():
+		var calc: Dictionary = ScoringServiceScript.calculate_grade(result)
+		grade_val = str(calc.get("grade", "B"))
+		rep_reward = int(calc.get("reputation_reward", 40))
+		ach_raw = calc.get("achievements", [])
+	if _grade_lbl != null:
+		_grade_lbl.text = "  |  Ранг: %s" % grade_val
+
+	var ach_names: Array[String] = []
+	if ach_raw is Array:
+		for av in (ach_raw as Array):
+			ach_names.append(ScoringServiceScript.achievement_title(str(av)))
+	var ach_suffix: String = ("   |   Достижения: " + ", ".join(ach_names)) if not ach_names.is_empty() else ""
+
+	_excel_footer_lbl.text = "Попыток: %d   |   Поймано: %d   |   Улик: %d   |   Доверие: %d/10   |   Seed: %d%s" % [
+		attempts, caught, evidences, trust, seed_val, ach_suffix
 	]
+	_reset_survey_ui()
 	var stars_val: int = clampi(int(result.get("stars", 5 if is_win else 4)), 1, 5)
 	var stars_lbl_txt: String = str(result.get("stars_label", "Идеальная пара! Никто не списал" if is_win else "Пара человек успела списать"))
 	var cheated_cnt: int = int(result.get("cheated_students_count", 0 if is_win else 1))
@@ -117,7 +156,7 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 	_prepare_notification_and_letter(
 		is_win, culprit_name, culprit_place, method_title,
 		time_left, where_teacher, honest_cnt, caught, result.get("tips", []),
-		stars_val, stars_lbl_txt
+		stars_val, stars_lbl_txt, lose_reason, trust
 	)
 
 	if _inside_pc:
@@ -141,10 +180,6 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 			_root.mouse_filter = Control.MOUSE_FILTER_STOP
 		if _bg_dim != null:
 			_bg_dim.visible = true
-		if _excel_panel != null:
-			_excel_panel.scale = Vector2.ONE
-		if _letter_panel != null:
-			_letter_panel.scale = Vector2.ONE
 
 	visible = true
 	_letter_dim.visible = false
@@ -153,8 +188,8 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 		get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-	if _inside_pc:
-		_fit_inside_pc.call_deferred()
+	_layout_panels()
+	_layout_panels.call_deferred()
 	_animate_stars(stars_val)
 	_show_notification()
 
@@ -165,24 +200,49 @@ func hide_from_pc() -> void:
 
 
 func _fit_inside_pc() -> void:
-	if not _inside_pc or _root == null or _excel_panel == null:
+	_layout_panels()
+
+
+func _layout_panels() -> void:
+	if _root == null:
 		return
-	var avail: Vector2 = _root.size - Vector2(22.0, 18.0)
-	var psize: Vector2 = _excel_panel.get_combined_minimum_size()
-	psize.x = maxf(psize.x, _excel_panel.size.x)
-	psize.y = maxf(psize.y, _excel_panel.size.y)
-	if psize.x > 1.0 and psize.y > 1.0 and avail.x > 20.0 and avail.y > 20.0:
-		var factor: float = clampf(minf(avail.x / psize.x, avail.y / psize.y), 0.42, 0.96)
-		_excel_panel.pivot_offset = _excel_panel.size * 0.5
-		_excel_panel.scale = Vector2(factor, factor)
-		if _letter_panel != null:
-			var lsize: Vector2 = _letter_panel.get_combined_minimum_size()
-			lsize.x = maxf(lsize.x, _letter_panel.size.x)
-			lsize.y = maxf(lsize.y, _letter_panel.size.y)
-			if lsize.x > 1.0 and lsize.y > 1.0:
-				var lfactor: float = clampf(minf(avail.x / lsize.x, avail.y / lsize.y), 0.36, 0.96)
-				_letter_panel.pivot_offset = _letter_panel.size * 0.5
-				_letter_panel.scale = Vector2(lfactor, lfactor)
+	var r_size: Vector2 = _root.size
+	if r_size.x < 40.0 or r_size.y < 40.0:
+		var vp_rect := get_viewport().get_visible_rect()
+		r_size = Vector2(
+			vp_rect.size.x * maxf(_root.anchor_right - _root.anchor_left, 0.1),
+			vp_rect.size.y * maxf(_root.anchor_bottom - _root.anchor_top, 0.1)
+		)
+	var pad_x: float = 16.0 if _inside_pc else 48.0
+	var pad_y: float = 14.0 if _inside_pc else 36.0
+	if _excel_panel != null:
+		var min_ex: Vector2 = _excel_panel.get_combined_minimum_size()
+		var w: float = maxf(clampf(r_size.x - pad_x, 420.0, 860.0), min_ex.x)
+		var h: float = maxf(clampf(r_size.y - pad_y, 320.0, 620.0), min_ex.y)
+		_excel_panel.scale = Vector2.ONE
+		_excel_panel.pivot_offset = Vector2.ZERO
+		_excel_panel.anchor_left = 0.5
+		_excel_panel.anchor_top = 0.5
+		_excel_panel.anchor_right = 0.5
+		_excel_panel.anchor_bottom = 0.5
+		_excel_panel.offset_left = -w * 0.5
+		_excel_panel.offset_right = w * 0.5
+		_excel_panel.offset_top = -h * 0.5
+		_excel_panel.offset_bottom = h * 0.5
+	if _letter_panel != null:
+		var min_lt: Vector2 = _letter_panel.get_combined_minimum_size()
+		var lw: float = maxf(clampf(r_size.x - pad_x, 440.0, 860.0), min_lt.x)
+		var lh: float = maxf(clampf(r_size.y - pad_y, 320.0, 520.0), min_lt.y)
+		_letter_panel.scale = Vector2.ONE
+		_letter_panel.pivot_offset = Vector2.ZERO
+		_letter_panel.anchor_left = 0.5
+		_letter_panel.anchor_top = 0.5
+		_letter_panel.anchor_right = 0.5
+		_letter_panel.anchor_bottom = 0.5
+		_letter_panel.offset_left = -lw * 0.5
+		_letter_panel.offset_right = lw * 0.5
+		_letter_panel.offset_top = -lh * 0.5
+		_letter_panel.offset_bottom = lh * 0.5
 
 
 func _prepare_notification_and_letter(
@@ -196,7 +256,9 @@ func _prepare_notification_and_letter(
 	caught: int,
 	tips: Array,
 	stars_val: int = 5,
-	stars_lbl_txt: String = ""
+	stars_lbl_txt: String = "",
+	lose_reason: String = "",
+	trust_val: int = 7
 ) -> void:
 	if is_win:
 		_notif_accent.color = TG_BLUE
@@ -229,7 +291,8 @@ func _prepare_notification_and_letter(
 	else:
 		_notif_accent.color = Color(0.88, 0.25, 0.25)
 		_notif_title_lbl.text = "Telegram · Администрация (ВАЖНО)"
-		_notif_preview_lbl.text = "Оценка пары: %d/5 звёзд. Зафиксировано списание по камерам." % stars_val
+		var is_trust_loss: bool = lose_reason in ["low_trust", "low_trust_end"]
+		_notif_preview_lbl.text = ("Оценка пары: %d/5 звёзд. Критическая потеря доверия (%d/10)." % [stars_val, trust_val]) if is_trust_loss else ("Оценка пары: %d/5 звёзд. Зафиксировано списание по камерам." % stars_val)
 		var warn_col := Color(0.80, 0.26, 0.26)
 		if _notif_icon_style != null:
 			_notif_icon_style.bg_color = warn_col
@@ -242,7 +305,7 @@ func _prepare_notification_and_letter(
 		if _tg_header_sub_lbl != null:
 			_tg_header_sub_lbl.text = "официальный канал · акт проверки"
 		if _tg_chat_preview_lbl != null:
-			_tg_chat_preview_lbl.text = "Зафиксировано списание (%s)" % culprit_place
+			_tg_chat_preview_lbl.text = ("Потеря доверия (%d/10)" % trust_val) if is_trust_loss else ("Зафиксировано списание (%s)" % culprit_place)
 		if _tg_unread_badge != null:
 			_tg_unread_badge.visible = true
 		if _tg_unread_lbl != null:
@@ -251,9 +314,15 @@ func _prepare_notification_and_letter(
 		_letter_style.border_color = Color(0.86, 0.28, 0.28, 1.0)
 		_letter_title_lbl.text = "УВЕДОМЛЕНИЕ ОТ АДМИНИСТРАЦИИ КОЛЛЕДЖА"
 		_letter_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.46, 0.46))
-		_letter_body_lbl.text = "Уважаемый преподаватель!\n\nАдминистрация колледжа наблюдала за вашей работой и за аудиторией по камерам видеонаблюдения.\n\nИтоговый рейтинг пары: %d / 5 ★ (%s).\nПо камерам зафиксирован факт сдачи списанной работы студентом %s (%s) за %s до конца пары (метод: %s, преподаватель: %s).\n\nКомиссия ожидает более строгого контроля аудитории на следующих парах." % [
-			stars_val, stars_lbl_txt, culprit_name, culprit_place, _format_time(time_left), method_title, where_teacher
-		]
+		if is_trust_loss:
+			var trust_desc := "Доверие группы упало до 1/10 прямо во время пары." if trust_val <= 1 else "К концу пары доверие группы составило %d/10 (нужно строго выше 5/10)." % trust_val
+			_letter_body_lbl.text = "Уважаемый преподаватель!\n\nАдминистрация колледжа зафиксировала потерю контакта с аудиторией.\n\nИтоговый рейтинг пары: %d / 5 ★ (%s).\n%s\n\nПомогайте студентам и избегайте необоснованных санкций." % [
+				stars_val, stars_lbl_txt, trust_desc
+			]
+		else:
+			_letter_body_lbl.text = "Уважаемый преподаватель!\n\nАдминистрация колледжа наблюдала за вашей работой и за аудиторией по камерам видеонаблюдения.\n\nИтоговый рейтинг пары: %d / 5 ★ (%s).\nПо камерам зафиксирован факт сдачи списанной работы студентом %s (%s) за %s до конца пары (метод: %s, преподаватель: %s).\n\nКомиссия ожидает более строгого контроля аудитории на следующих парах." % [
+				stars_val, stars_lbl_txt, culprit_name, culprit_place, _format_time(time_left), method_title, where_teacher
+			]
 		if not tips.is_empty():
 			var lines := PackedStringArray()
 			for i in range(tips.size()):
@@ -306,11 +375,7 @@ func _build_ui() -> void:
 	root.add_child(dim)
 	_bg_dim = dim
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(center)
-
-	_build_excel_panel(center)
+	_build_excel_panel(root)
 	_build_notification(root)
 	_build_letter_modal(root)
 
@@ -321,32 +386,45 @@ func _build_ui() -> void:
 
 func _build_excel_panel(parent: Control) -> void:
 	_excel_panel = PanelContainer.new()
-	_excel_panel.custom_minimum_size = Vector2(820.0, 0.0)
-	_excel_style = StyleBoxFlat.new()
-	_excel_style.bg_color = Color(1.0, 1.0, 1.0, 1.0)
-	_excel_style.border_color = EX_GREEN
-	_excel_style.set_border_width_all(3)
-	_excel_style.set_corner_radius_all(6)
-	_excel_style.set_content_margin_all(0)
+	_excel_panel.custom_minimum_size = Vector2(360.0, 280.0)
+	_excel_style = UiStyle.make_panel(Color(1.0, 1.0, 1.0, 1.0), EX_GREEN, 10, 2, 22, 0.0, 0.0)
 	_excel_panel.add_theme_stylebox_override("panel", _excel_style)
 	parent.add_child(_excel_panel)
 
 	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 0)
 	_excel_panel.add_child(vbox)
 
 	var top_bar := PanelContainer.new()
 	_top_bar_style = StyleBoxFlat.new()
 	_top_bar_style.bg_color = EX_GREEN
-	_top_bar_style.set_content_margin_all(10)
+	_top_bar_style.corner_radius_top_left = 8
+	_top_bar_style.corner_radius_top_right = 8
+	_top_bar_style.content_margin_left = 14.0
+	_top_bar_style.content_margin_right = 14.0
+	_top_bar_style.content_margin_top = 10.0
+	_top_bar_style.content_margin_bottom = 10.0
 	top_bar.add_theme_stylebox_override("panel", _top_bar_style)
 	vbox.add_child(top_bar)
 
 	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
 	top_bar.add_child(top_row)
+
+	var ex_tex := load("res://assets/ui/icons/excel.svg") as Texture2D
+	if ex_tex != null:
+		var ex_ico := TextureRect.new()
+		ex_ico.texture = ex_tex
+		ex_ico.custom_minimum_size = Vector2(20.0, 20.0)
+		ex_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ex_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		top_row.add_child(ex_ico)
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.clip_text = true
 	_title_lbl.add_theme_font_size_override("font_size", 15)
 	_title_lbl.add_theme_color_override("font_color", Color.WHITE)
 	top_row.add_child(_title_lbl)
@@ -365,6 +443,7 @@ func _build_excel_panel(parent: Control) -> void:
 	vbox.add_child(formula_bar)
 
 	_excel_formula_lbl = Label.new()
+	_excel_formula_lbl.clip_text = true
 	_excel_formula_lbl.add_theme_font_size_override("font_size", 12)
 	_excel_formula_lbl.add_theme_color_override("font_color", EX_TEXT)
 	formula_bar.add_child(_excel_formula_lbl)
@@ -408,19 +487,34 @@ func _build_excel_panel(parent: Control) -> void:
 	_stars_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52))
 	stars_row.add_child(_stars_title_lbl)
 
+	_grade_lbl = Label.new()
+	_grade_lbl.text = "  |  Ранг: S"
+	_grade_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_grade_lbl.add_theme_font_size_override("font_size", 15)
+	_grade_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 1.0))
+	stars_row.add_child(_grade_lbl)
+
 	var table_pad := MarginContainer.new()
+	table_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	table_pad.add_theme_constant_override("margin_left", 10)
 	table_pad.add_theme_constant_override("margin_top", 8)
 	table_pad.add_theme_constant_override("margin_right", 10)
 	table_pad.add_theme_constant_override("margin_bottom", 8)
 	vbox.add_child(table_pad)
 
+	var table_scroll := ScrollContainer.new()
+	table_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	table_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	table_pad.add_child(table_scroll)
+
 	_excel_grid = GridContainer.new()
 	_excel_grid.columns = 6
 	_excel_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_excel_grid.add_theme_constant_override("h_separation", 0)
 	_excel_grid.add_theme_constant_override("v_separation", 0)
-	table_pad.add_child(_excel_grid)
+	table_scroll.add_child(_excel_grid)
 
 	var bot_bar := PanelContainer.new()
 	var b_st := StyleBoxFlat.new()
@@ -437,30 +531,76 @@ func _build_excel_panel(parent: Control) -> void:
 
 	_excel_footer_lbl = Label.new()
 	_excel_footer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_excel_footer_lbl.clip_text = true
 	_excel_footer_lbl.add_theme_font_size_override("font_size", 12)
 	_excel_footer_lbl.add_theme_color_override("font_color", Color(0.28, 0.32, 0.36))
 	bot_row.add_child(_excel_footer_lbl)
 
 	var letter_btn := Button.new()
 	letter_btn.text = "Открыть в Telegram"
-	letter_btn.custom_minimum_size = Vector2(180.0, 34.0)
-	letter_btn.focus_mode = Control.FOCUS_NONE
+	var tg_btn_tex := load("res://assets/ui/icons/telegram.png") as Texture2D
+	if tg_btn_tex == null:
+		tg_btn_tex = load("res://assets/ui/icons/telegram.svg") as Texture2D
+	if tg_btn_tex != null:
+		letter_btn.icon = tg_btn_tex
+		letter_btn.add_theme_constant_override("icon_max_width", 16)
+	letter_btn.custom_minimum_size = Vector2(166.0, 34.0)
+	UiStyle.style_button(letter_btn, UiStyle.TG_BLUE, Color(0.38, 0.72, 0.98), Color(0.22, 0.54, 0.84), Color(1, 1, 1, 0.16), Color.WHITE, 7, 10.0, 5.0, 2)
 	letter_btn.pressed.connect(_open_letter)
 	bot_row.add_child(letter_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "В главное меню"
-	menu_btn.custom_minimum_size = Vector2(130.0, 34.0)
-	menu_btn.focus_mode = Control.FOCUS_NONE
+	menu_btn.custom_minimum_size = Vector2(126.0, 34.0)
+	UiStyle.style_button(menu_btn, Color(0.86, 0.88, 0.92), Color(0.78, 0.82, 0.88), Color(0.70, 0.74, 0.80), Color(0.60, 0.65, 0.72, 0.5), EX_TEXT, 7, 10.0, 5.0, 2)
 	menu_btn.pressed.connect(_on_menu_pressed)
 	bot_row.add_child(menu_btn)
 
 	var restart_btn := Button.new()
 	restart_btn.text = "Заново"
-	restart_btn.custom_minimum_size = Vector2(105.0, 34.0)
-	restart_btn.focus_mode = Control.FOCUS_NONE
+	restart_btn.custom_minimum_size = Vector2(96.0, 34.0)
+	UiStyle.style_button(restart_btn, EX_GREEN, Color(0.09, 0.58, 0.32), UiStyle.EXCEL_GREEN_DARK, Color(1, 1, 1, 0.16), Color.WHITE, 7, 10.0, 5.0, 2)
 	restart_btn.pressed.connect(_on_restart_pressed)
 	bot_row.add_child(restart_btn)
+
+	var survey_bar := PanelContainer.new()
+	survey_bar.visible = false
+	var sv_st := StyleBoxFlat.new()
+	sv_st.bg_color = Color(0.92, 0.94, 0.97)
+	sv_st.border_color = EX_GRID
+	sv_st.border_width_top = 1
+	sv_st.content_margin_left = 10.0
+	sv_st.content_margin_right = 10.0
+	sv_st.content_margin_top = 6.0
+	sv_st.content_margin_bottom = 6.0
+	survey_bar.add_theme_stylebox_override("panel", sv_st)
+	vbox.add_child(survey_bar)
+
+	_survey_row = HBoxContainer.new()
+	_survey_row.add_theme_constant_override("separation", 6)
+	survey_bar.add_child(_survey_row)
+
+	var sv_lbl := Label.new()
+	sv_lbl.text = "Было ли понятно, что делать?"
+	sv_lbl.add_theme_font_size_override("font_size", 12)
+	sv_lbl.add_theme_color_override("font_color", EX_TEXT)
+	_survey_row.add_child(sv_lbl)
+
+	_survey_btns.clear()
+	for r_val in range(1, 6):
+		var rb := Button.new()
+		rb.text = str(r_val)
+		rb.custom_minimum_size = Vector2(28.0, 24.0)
+		rb.focus_mode = Control.FOCUS_NONE
+		rb.pressed.connect(_on_survey_rated.bind(r_val))
+		_survey_row.add_child(rb)
+		_survey_btns.append(rb)
+
+	_survey_status_lbl = Label.new()
+	_survey_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_survey_status_lbl.add_theme_font_size_override("font_size", 12)
+	_survey_status_lbl.add_theme_color_override("font_color", EX_GREEN)
+	_survey_row.add_child(_survey_status_lbl)
 
 
 func _build_notification(root: Control) -> void:
@@ -479,12 +619,7 @@ func _build_notification(root: Control) -> void:
 	_notif_panel.visible = false
 	_notif_panel.gui_input.connect(_on_notif_gui_input)
 
-	var n_st := StyleBoxFlat.new()
-	n_st.bg_color = Color(0.090, 0.129, 0.169, 0.98)
-	n_st.border_color = Color(0.24, 0.48, 0.72, 1.0)
-	n_st.set_border_width_all(2)
-	n_st.set_corner_radius_all(8)
-	n_st.set_content_margin_all(0)
+	var n_st := UiStyle.make_panel(UiStyle.TG_SIDEBAR, Color(0.24, 0.52, 0.78, 0.85), 12, 1, 18, 0.0, 0.0)
 	_notif_panel.add_theme_stylebox_override("panel", n_st)
 	root.add_child(_notif_panel)
 
@@ -509,17 +644,29 @@ func _build_notification(root: Control) -> void:
 	_notif_icon_style = StyleBoxFlat.new()
 	_notif_icon_style.bg_color = TG_BLUE
 	_notif_icon_style.set_corner_radius_all(18)
+	_notif_icon_style.set_content_margin_all(7)
 	icon_badge.add_theme_stylebox_override("panel", _notif_icon_style)
 	icon_wrap.add_child(icon_badge)
 
-	var icon_lbl := Label.new()
-	icon_lbl.text = "✈"
-	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	icon_lbl.add_theme_font_size_override("font_size", 17)
-	icon_lbl.add_theme_color_override("font_color", Color.WHITE)
-	icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_badge.add_child(icon_lbl)
+	var tg_ico_tex := load("res://assets/ui/icons/telegram.png") as Texture2D
+	if tg_ico_tex == null:
+		tg_ico_tex = load("res://assets/ui/icons/telegram.svg") as Texture2D
+	if tg_ico_tex != null:
+		var ico_rect := TextureRect.new()
+		ico_rect.texture = tg_ico_tex
+		ico_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_badge.add_child(ico_rect)
+	else:
+		var icon_lbl := Label.new()
+		icon_lbl.text = "TG"
+		icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		icon_lbl.add_theme_font_size_override("font_size", 13)
+		icon_lbl.add_theme_color_override("font_color", Color.WHITE)
+		icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_badge.add_child(icon_lbl)
 
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -568,24 +715,16 @@ func _build_letter_modal(root: Control) -> void:
 	_letter_dim.visible = false
 	root.add_child(_letter_dim)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(center)
-
 	_letter_panel = PanelContainer.new()
-	_letter_panel.custom_minimum_size = Vector2(820.0, 490.0)
+	_letter_panel.custom_minimum_size = Vector2(380.0, 260.0)
 	_letter_panel.visible = false
-	_letter_style = StyleBoxFlat.new()
-	_letter_style.bg_color = TG_BG_CHATS
-	_letter_style.border_color = Color(0.24, 0.56, 0.86, 1.0)
-	_letter_style.set_border_width_all(2)
-	_letter_style.set_corner_radius_all(8)
-	_letter_style.set_content_margin_all(0)
+	_letter_style = UiStyle.make_panel(TG_BG_CHATS, Color("#2aabee"), 12, 1, 24, 0.0, 0.0)
 	_letter_panel.add_theme_stylebox_override("panel", _letter_style)
-	center.add_child(_letter_panel)
+	root.add_child(_letter_panel)
 
 	var win_vbox := VBoxContainer.new()
+	win_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	win_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	win_vbox.add_theme_constant_override("separation", 0)
 	_letter_panel.add_child(win_vbox)
 
@@ -594,10 +733,12 @@ func _build_letter_modal(root: Control) -> void:
 	tb_st.bg_color = TG_BG_SIDE
 	tb_st.border_color = TG_BORDER
 	tb_st.border_width_bottom = 1
+	tb_st.corner_radius_top_left = 11
+	tb_st.corner_radius_top_right = 11
 	tb_st.content_margin_left = 12.0
 	tb_st.content_margin_right = 8.0
-	tb_st.content_margin_top = 4.0
-	tb_st.content_margin_bottom = 4.0
+	tb_st.content_margin_top = 6.0
+	tb_st.content_margin_bottom = 6.0
 	title_bar.add_theme_stylebox_override("panel", tb_st)
 	win_vbox.add_child(title_bar)
 
@@ -605,8 +746,19 @@ func _build_letter_modal(root: Control) -> void:
 	tb_row.add_theme_constant_override("separation", 8)
 	title_bar.add_child(tb_row)
 
+	var tg_tb_tex := load("res://assets/ui/icons/telegram.png") as Texture2D
+	if tg_tb_tex == null:
+		tg_tb_tex = load("res://assets/ui/icons/telegram.svg") as Texture2D
+	if tg_tb_tex != null:
+		var tg_tb_ico := TextureRect.new()
+		tg_tb_ico.texture = tg_tb_tex
+		tg_tb_ico.custom_minimum_size = Vector2(16.0, 16.0)
+		tg_tb_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tg_tb_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tb_row.add_child(tg_tb_ico)
+
 	var tg_app_lbl := Label.new()
-	tg_app_lbl.text = "Telegram Desktop  ·  Администрация колледжа"
+	tg_app_lbl.text = "Telegram Desktop · Администрация колледжа"
 	tg_app_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tg_app_lbl.add_theme_font_size_override("font_size", 12)
 	tg_app_lbl.add_theme_color_override("font_color", TG_MUTED)
@@ -620,8 +772,8 @@ func _build_letter_modal(root: Control) -> void:
 
 	var win_close := Button.new()
 	win_close.text = "✕"
-	win_close.custom_minimum_size = Vector2(28.0, 22.0)
-	win_close.focus_mode = Control.FOCUS_NONE
+	win_close.custom_minimum_size = Vector2(30.0, 24.0)
+	UiStyle.style_button(win_close, Color(0, 0, 0, 0), Color(0.76, 0.16, 0.18), Color(0.60, 0.12, 0.14), Color(0, 0, 0, 0), Color(0.86, 0.90, 0.94), 6, 6.0, 2.0, 0)
 	win_close.add_theme_font_size_override("font_size", 12)
 	win_close.pressed.connect(_close_letter)
 	tb_row.add_child(win_close)
@@ -691,7 +843,7 @@ func _build_letter_modal(root: Control) -> void:
 
 	# 2. Колонка списка диалогов
 	var chat_list := PanelContainer.new()
-	chat_list.custom_minimum_size = Vector2(226.0, 0.0)
+	chat_list.custom_minimum_size = Vector2(204.0, 0.0)
 	var cl_st := StyleBoxFlat.new()
 	cl_st.bg_color = TG_BG_CHATS
 	cl_st.border_color = TG_BORDER
@@ -1310,3 +1462,24 @@ func _animate_stars(stars_val: int) -> void:
 		)
 		tw.tween_property(lbl, "scale", Vector2(1.22, 1.22), 0.12)
 		tw.tween_property(lbl, "scale", Vector2.ONE, 0.10)
+
+
+func _reset_survey_ui() -> void:
+	for b in _survey_btns:
+		if b != null:
+			b.disabled = false
+	if _survey_status_lbl != null:
+		_survey_status_lbl.text = ""
+
+
+func _on_survey_rated(rating: int) -> void:
+	var val: int = clampi(rating, 1, 5)
+	if not bool(get_meta("skip_profile_save", false)):
+		var data: Dictionary = SaveServiceScript.load_data()
+		var upd: Dictionary = SaveServiceScript.record_survey_rating(data, val)
+		SaveServiceScript.save_data(upd)
+	for b in _survey_btns:
+		if b != null:
+			b.disabled = true
+	if _survey_status_lbl != null:
+		_survey_status_lbl.text = "Спасибо за оценку: %d/5!" % val

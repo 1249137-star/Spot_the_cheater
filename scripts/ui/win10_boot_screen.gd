@@ -1,11 +1,17 @@
 class_name Win10BootScreen
 extends Control
 
-## Экран загрузки Windows 10: чисто чёрный фон, голубой логотип в перспективе и вращающиеся белые точки.
+## Экран загрузки Windows 11: чистый чёрный фон, 4 скруглённых сегмента логотипа
+## в палитре Fluent Blue и плавное кольцо ProgressRing.
 
 const BG_COLOR := Color(0.0, 0.0, 0.0, 1.0)
-const WIN_BLUE := Color(0.0, 0.678, 0.937, 1.0)
-const DOT_COLOR := Color(1.0, 1.0, 1.0, 1.0)
+const WIN_COLORS: Array[Color] = [
+	Color("#4cc2ff"),
+	Color("#28a8ea"),
+	Color("#1b94e0"),
+	Color("#0078d4"),
+]
+const RING_COLOR := Color(1.0, 1.0, 1.0, 0.94)
 
 var _t: float = 0.0
 
@@ -30,75 +36,41 @@ func _draw() -> void:
 
 	draw_rect(Rect2(Vector2.ZERO, size), BG_COLOR, true)
 
-	# Логотип Windows 10 в перспективе чуть выше центра
-	var s: float = minf(w, h) * 0.22
+	# Логотип Windows 11 по центру верхней половины
+	var logo_s: float = clampf(minf(w, h) * 0.18, 48.0, 128.0)
 	var cx: float = w * 0.5
-	var cy: float = h * 0.40
-	var x0: float = cx - s * 0.52
-	var x1: float = cx + s * 0.52
-	var split_x: float = cx - s * 0.06
-	var gap_x: float = maxf(2.0, s * 0.045)
-	var gap_y: float = maxf(2.0, s * 0.045)
+	var cy: float = h * 0.39
+	var gap: float = maxf(2.5, logo_s * 0.065)
+	var tile: float = (logo_s - gap) * 0.5
+	var x0: float = cx - logo_s * 0.5
+	var y0: float = cy - logo_s * 0.5
 
-	# Уравнения верхней и нижней граней (перспектива расширяется вправо)
-	var top_left_y: float = cy - s * 0.34
-	var top_right_y: float = cy - s * 0.48
-	var bot_left_y: float = cy + s * 0.34
-	var bot_right_y: float = cy + s * 0.48
+	var rects := [
+		Rect2(x0, y0, tile, tile),
+		Rect2(x0 + tile + gap, y0, tile, tile),
+		Rect2(x0, y0 + tile + gap, tile, tile),
+		Rect2(x0 + tile + gap, y0 + tile + gap, tile, tile),
+	]
+	for idx in range(4):
+		_draw_rounded_rect(rects[idx], maxf(2.0, tile * 0.12), WIN_COLORS[idx])
 
-	var y_top_at := func(x: float) -> float:
-		var u: float = (x - x0) / maxf(1.0, x1 - x0)
-		return lerpf(top_left_y, top_right_y, u)
-	var y_bot_at := func(x: float) -> float:
-		var u: float = (x - x0) / maxf(1.0, x1 - x0)
-		return lerpf(bot_left_y, bot_right_y, u)
+	# Гладкое кольцо ProgressRing в стиле Windows 11
+	var spin_center := Vector2(cx, h * 0.78)
+	var spin_radius: float = maxf(10.0, minf(w, h) * 0.036)
+	var stroke_w: float = maxf(2.2, spin_radius * 0.16)
+	var base_ang: float = _t * 3.8
+	var span: float = lerpf(0.7, 4.1, 0.5 + 0.5 * sin(_t * 2.4))
+	draw_arc(spin_center, spin_radius, base_ang, base_ang + span, 28, RING_COLOR, stroke_w, true)
 
-	var lx0: float = x0
-	var lx1: float = split_x - gap_x * 0.5
-	var rx0: float = split_x + gap_x * 0.5
-	var rx1: float = x1
 
-	# 1. Верхнее левое окно
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(lx0, y_top_at.call(lx0)),
-		Vector2(lx1, y_top_at.call(lx1)),
-		Vector2(lx1, cy - gap_y * 0.5),
-		Vector2(lx0, cy - gap_y * 0.5),
-	]), WIN_BLUE)
-
-	# 2. Верхнее правое окно
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(rx0, y_top_at.call(rx0)),
-		Vector2(rx1, y_top_at.call(rx1)),
-		Vector2(rx1, cy - gap_y * 0.5),
-		Vector2(rx0, cy - gap_y * 0.5),
-	]), WIN_BLUE)
-
-	# 3. Нижнее левое окно
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(lx0, cy + gap_y * 0.5),
-		Vector2(lx1, cy + gap_y * 0.5),
-		Vector2(lx1, y_bot_at.call(lx1)),
-		Vector2(lx0, y_bot_at.call(lx0)),
-	]), WIN_BLUE)
-
-	# 4. Нижнее правое окно
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(rx0, cy + gap_y * 0.5),
-		Vector2(rx1, cy + gap_y * 0.5),
-		Vector2(rx1, y_bot_at.call(rx1)),
-		Vector2(rx0, y_bot_at.call(rx0)),
-	]), WIN_BLUE)
-
-	# Классический спиннер из 5 белых точек внизу
-	var spin_center := Vector2(cx, h * 0.81)
-	var spin_radius: float = maxf(8.0, minf(w, h) * 0.036)
-	var dot_radius: float = maxf(1.5, spin_radius * 0.16)
-	var period: float = 1.65
-	for i in range(5):
-		var phase: float = fposmod(_t / period - float(i) * 0.085, 1.0)
-		var eased: float = phase - 0.12 * sin(phase * TAU)
-		var angle: float = -PI * 0.5 + eased * TAU
-		var pos := spin_center + Vector2(cos(angle), sin(angle)) * spin_radius
-		var alpha: float = clampf(1.0 - float(i) * 0.12, 0.35, 1.0)
-		draw_circle(pos, dot_radius, Color(DOT_COLOR.r, DOT_COLOR.g, DOT_COLOR.b, alpha))
+func _draw_rounded_rect(r: Rect2, cr: float, col: Color) -> void:
+	var rad: float = minf(cr, minf(r.size.x, r.size.y) * 0.5)
+	draw_rect(Rect2(r.position + Vector2(rad, 0.0), Vector2(r.size.x - rad * 2.0, r.size.y)), col, true)
+	draw_rect(Rect2(r.position + Vector2(0.0, rad), Vector2(r.size.x, r.size.y - rad * 2.0)), col, true)
+	for corner in [
+		Vector2(r.position.x + rad, r.position.y + rad),
+		Vector2(r.position.x + r.size.x - rad, r.position.y + rad),
+		Vector2(r.position.x + rad, r.position.y + r.size.y - rad),
+		Vector2(r.position.x + r.size.x - rad, r.position.y + r.size.y - rad),
+	]:
+		draw_circle(corner, rad, col)
