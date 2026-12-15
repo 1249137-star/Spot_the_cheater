@@ -69,9 +69,9 @@ func _test_configs_and_quirks() -> void:
 	var hard: Dictionary = presets.get("hard", {})
 	_check(
 		int(calm.get("cheaters_count", 0)) == 4 and int(calm.get("max_concurrent_cheaters", 0)) == 2
-		and int(normal.get("cheaters_count", 0)) == 6 and int(normal.get("max_concurrent_cheaters", 0)) == 2
-		and int(hard.get("cheaters_count", 0)) == 9 and int(hard.get("max_concurrent_cheaters", 0)) == 3,
-		"balance.json содержит 3 пресета сложности calm/normal/hard (4/6/9 читеров)"
+		and int(normal.get("cheaters_count", 0)) == 5 and int(normal.get("max_concurrent_cheaters", 0)) == 2
+		and int(hard.get("cheaters_count", 0)) == 8 and int(hard.get("max_concurrent_cheaters", 0)) == 3,
+		"balance.json содержит 3 пресета сложности calm/normal/hard (4/5/8 читеров)"
 	)
 
 	var events_cfg: Dictionary = ConfigLoaderScript.load_events()
@@ -238,7 +238,7 @@ func _test_scene_integration() -> void:
 			for st in sm.get("students"):
 				if not (st.methods as Array).is_empty():
 					cheaters_assigned += 1
-		_check(max_conc == 3 and cheaters_assigned == 9, "Пресет сложности hard задаёт 9 читеров и max_concurrent_cheaters = 3")
+		_check(max_conc == 3 and cheaters_assigned == 8, "Пресет сложности hard задаёт 8 читеров и max_concurrent_cheaters = 3")
 
 	if ny != null:
 		ny.call("set_enabled", true)
