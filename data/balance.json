@@ -1,0 +1,50 @@
+{
+	"session_duration_seconds": 300.0,
+	"prep_duration_seconds": 90.0,
+	"grace_period_seconds": 15.0,
+	"max_concurrent_cheaters": 2,
+	"submit_window_seconds": 4.0,
+	"min_reaction_window_seconds": 15.0,
+	"post_cheat_cooldown_seconds": 20.0,
+	"hide_seconds": 2.0,
+	"honest_rate_base": 0.20,
+	"honest_rate_per_skill": 0.09,
+	"trust_start": 7,
+	"trust_min": 1,
+	"trust_max": 10,
+	"trust_win_min": 5,
+	"trust_reward_valid_sanction": 1,
+	"trust_reward_correct_answer": 1,
+	"extra_variant_max": 10,
+	"extra_variant_balance_cap": 2,
+	"extra_variant_target_add": 100.0,
+	"presets": {
+		"calm": {
+			"title": "Спокойно",
+			"summary": "Спокойно: 4 нарушителя · неспешный темп · награда: Рыбалка 2D",
+			"cheaters_count": 4,
+			"max_concurrent_cheaters": 2,
+			"allowed_methods": ["phone", "google", "gpt"],
+			"cheat_speed_mult": 0.55,
+			"min_reaction_window_seconds": 26.0
+		},
+		"normal": {
+			"title": "Обычно",
+			"summary": "Обычно: 5 нарушителей · комфортный темп · награда: Разрешение на обыск",
+			"cheaters_count": 5,
+			"max_concurrent_cheaters": 2,
+			"allowed_methods": ["phone", "google", "gpt", "classroom"],
+			"cheat_speed_mult": 0.72,
+			"min_reaction_window_seconds": 22.0
+		},
+		"hard": {
+			"title": "Жёстко",
+			"summary": "Жёстко: 8 нарушителей · бодрый темп · награда: Veyon",
+			"cheaters_count": 8,
+			"max_concurrent_cheaters": 3,
+			"allowed_methods": ["phone", "google", "gpt", "classroom"],
+			"cheat_speed_mult": 0.92,
+			"min_reaction_window_seconds": 18.0
+		}
+	}
+}
