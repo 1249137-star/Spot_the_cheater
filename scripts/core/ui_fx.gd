@@ -1,7 +1,7 @@
 extends Node
 
-## Глобальный менеджер музыки (меню Гренни / игра Балди),
-## звуков интерфейса (наведение, клик, клавиши) и плавных переходов между сценами.
+## Глобальный менеджер музыки (меню и пара), звуков интерфейса
+## (наведение, клик, клавиши) и плавных переходов между сценами.
 
 const SaveServiceScript := preload("res://scripts/core/save_service.gd")
 const WindowsBootOverlayScript := preload("res://scripts/ui/windows_boot_overlay.gd")
@@ -23,11 +23,7 @@ var _game_stream: AudioStream = null
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_menu_stream = _load_audio_stream("res://assets/audio/menu_music.mp3")
-	if _menu_stream == null:
-		_menu_stream = _load_audio_stream("res://assets/audio/menu_music_cc0.ogg")
 	_game_stream = _load_audio_stream("res://assets/audio/game_music_lofi.mp3")
-	if _game_stream == null:
-		_game_stream = _load_audio_stream("res://assets/audio/game_music_cc0.ogg")
 
 	_music_player = AudioStreamPlayer.new()
 	_music_player.volume_db = -12.0

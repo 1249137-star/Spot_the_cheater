@@ -194,11 +194,13 @@ func _update_stage_banner() -> void:
 		_stage_panel.visible = true
 
 
+## Увеличивает счётчик пойманных нарушений на единицу.
 func add_caught() -> void:
 	caught_count += 1
 	_refresh_caught_label()
 
 
+## Обновляет серию поимок и её отображение.
 func set_streak(val: int) -> void:
 	_streak_count = maxi(val, 0)
 	_refresh_caught_label()
@@ -213,6 +215,7 @@ func _refresh_caught_label() -> void:
 		_caught_lbl.text = "Поймано: %d" % caught_count
 
 
+## Показывает короткий тост события с цветом по типу kind.
 func show_toast(text: String, kind: String = "info", duration: float = 3.0) -> void:
 	if _toast_lbl == null:
 		return

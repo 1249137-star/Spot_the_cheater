@@ -24,6 +24,7 @@ func _init(custom_questions: Array = [], rng_seed: int = 1) -> void:
 	reset(rng_seed)
 
 
+## Очищает активные вопросы и пересоздаёт RNG с новым seed.
 func reset(rng_seed: int = 1) -> void:
 	active_questions.clear()
 	_asked_places.clear()
@@ -31,27 +32,24 @@ func reset(rng_seed: int = 1) -> void:
 	_rng.seed = rng_seed
 
 
+## Истина, если у ученика на месте place есть активный вопрос.
 func has_question(place: String) -> bool:
 	return active_questions.has(place)
 
 
+## Возвращает данные активного вопроса ученика или пустой словарь.
 func get_question(place: String) -> Dictionary:
 	if not active_questions.has(place):
 		return {}
 	return active_questions[place]
 
 
+## Количество активных вопросов в классе.
 func active_count() -> int:
 	return active_questions.size()
 
 
-func active_places() -> PackedStringArray:
-	var res := PackedStringArray()
-	for k in active_questions:
-		res.append(str(k))
-	return res
-
-
+## Поднимает ученику вопрос из банка (или forced_index) с таймером и возвращает запись.
 func raise_question(student, forced_index: int = -1) -> Dictionary:
 	if student == null or questions_bank.is_empty():
 		return {}
@@ -87,6 +85,7 @@ func raise_question(student, forced_index: int = -1) -> Dictionary:
 	return entry
 
 
+## Продвигает таймеры вопросов, истекает просроченные и иногда поднимает новые; возвращает события.
 func tick(delta: float, students: Array, allow_spawn: bool = true) -> Dictionary:
 	var raised: Array[String] = []
 	var expired: Array[String] = []
@@ -145,6 +144,7 @@ func tick(delta: float, students: Array, allow_spawn: bool = true) -> Dictionary
 	return {"raised": raised, "expired": expired}
 
 
+## Проверяет ручной ответ ученика (вариант option_idx): качество, доверие и сообщение.
 func answer_manual(student, option_idx: int) -> Dictionary:
 	if student == null:
 		return {"ok": false, "reason": "Ученик не выбран"}
@@ -190,6 +190,7 @@ func answer_manual(student, option_idx: int) -> Dictionary:
 	}
 
 
+## Отвечает на вопрос ученика через ChatGPT: без штрафа доверия, но с записью в журнал.
 func answer_via_gpt(student) -> Dictionary:
 	if student == null:
 		return {"ok": false, "reason": "Ученик не выбран"}
@@ -214,6 +215,7 @@ func answer_via_gpt(student) -> Dictionary:
 	}
 
 
+## Простая помощь поднявшему руку ученику: снимает вопрос и возвращает награду доверия.
 func help_student(student) -> Dictionary:
 	## Быстрая и простая помощь учащемуся, поднявшему руку.
 	if student == null:

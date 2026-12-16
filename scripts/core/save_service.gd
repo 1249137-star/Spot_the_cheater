@@ -50,6 +50,7 @@ const GRADE_ORDER := {
 }
 
 
+## Читает save.json, при повреждении пробует .bak и дополняет значениями по умолчанию.
 static func load_data(path: String = DEFAULT_PATH) -> Dictionary:
 	var loaded := _try_read_json(path)
 	if loaded.is_empty():
@@ -61,6 +62,7 @@ static func load_data(path: String = DEFAULT_PATH) -> Dictionary:
 	return _merge_defaults(loaded)
 
 
+## Сохраняет данные, сделав .bak предыдущего валидного файла; возвращает успех записи.
 static func save_data(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	var merged := _merge_defaults(data)
 
@@ -82,6 +84,7 @@ static func save_data(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	return true
 
 
+## Возвращает настройку по ключу с fallback и значением по умолчанию из DEFAULT_DATA.
 static func get_setting(data: Dictionary, key: String, fallback: Variant = null) -> Variant:
 	var settings: Dictionary = data.get("settings", {})
 	if settings.has(key):
@@ -92,6 +95,7 @@ static func get_setting(data: Dictionary, key: String, fallback: Variant = null)
 	return fallback
 
 
+## Обновляет одну настройку в копии данных и уведомляет Bus, если значение изменилось.
 static func set_setting(data: Dictionary, key: String, value: Variant, bus: Node = null) -> Dictionary:
 	var updated := _merge_defaults(data)
 	var settings: Dictionary = updated["settings"]
@@ -102,6 +106,20 @@ static func set_setting(data: Dictionary, key: String, value: Variant, bus: Node
 	if changed and bus != null:
 		bus.emit_signal("setting_changed", key, value)
 	return updated
+
+
+## Меняет одну настройку в сохранении, пишет файл и уведомляет шину Bus.
+static func update_setting(key: String, value: Variant) -> Dictionary:
+	var updated := set_setting(load_data(), key, value, _get_event_bus())
+	save_data(updated)
+	return updated
+
+
+static func _get_event_bus() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	return tree.root.get_node_or_null("Bus")
 
 
 static func _try_read_json(path: String) -> Dictionary:
@@ -155,12 +173,14 @@ static func _merge_defaults(loaded: Dictionary) -> Dictionary:
 	return result
 
 
+## Возвращает копию профиля игрока (репутация, улучшения, достижения, статистика).
 static func get_profile(data: Dictionary) -> Dictionary:
 	var merged: Dictionary = _merge_defaults(data)
 	var prof: Dictionary = merged.get("profile", {})
 	return prof.duplicate(true)
 
 
+## Начисляет репутацию и достижения за пару, обновляет лучшую оценку и счётчик сессий.
 static func apply_session_progress(data: Dictionary, grade_info: Dictionary) -> Dictionary:
 	var updated: Dictionary = _merge_defaults(data)
 	var prof: Dictionary = updated["profile"]
@@ -185,6 +205,7 @@ static func apply_session_progress(data: Dictionary, grade_info: Dictionary) -> 
 	return updated
 
 
+## Добавляет оценку опроса (1..5) в профиль.
 static func record_survey_rating(data: Dictionary, rating: int) -> Dictionary:
 	var updated: Dictionary = _merge_defaults(data)
 	var prof: Dictionary = updated["profile"]
@@ -195,6 +216,7 @@ static func record_survey_rating(data: Dictionary, rating: int) -> Dictionary:
 	return updated
 
 
+## Отмечает сложность preset как пройденную (для бонусов магазина).
 static func record_difficulty_win(data: Dictionary, preset: String) -> Dictionary:
 	var updated: Dictionary = _merge_defaults(data)
 	var clean_preset: String = preset.strip_edges().to_lower()
@@ -209,6 +231,7 @@ static func record_difficulty_win(data: Dictionary, preset: String) -> Dictionar
 	return updated
 
 
+## Добавляет сообщение в Telegram-профиль; дубликаты с тем же id игнорируются.
 static func append_telegram_message(data: Dictionary, sender: String, title: String, body: String, msg_id: String = "") -> Dictionary:
 	var updated: Dictionary = _merge_defaults(data)
 	var prof: Dictionary = updated["profile"]
@@ -232,6 +255,7 @@ static func append_telegram_message(data: Dictionary, sender: String, title: Str
 	return updated
 
 
+## Помечает все сообщения Telegram прочитанными.
 static func mark_telegram_all_read(data: Dictionary) -> Dictionary:
 	var updated: Dictionary = _merge_defaults(data)
 	var prof: Dictionary = updated["profile"]

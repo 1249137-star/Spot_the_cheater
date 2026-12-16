@@ -13,6 +13,7 @@ const EVENTS_PATH := "res://data/events.json"
 static var _cache: Dictionary = {}
 
 
+## Читает JSON из res:// с кэшированием; при ошибке возвращает fallback.
 static func load_json(path: String, fallback: Dictionary = {}) -> Dictionary:
 	if _cache.has(path):
 		return (_cache[path] as Dictionary).duplicate(true)
@@ -33,6 +34,7 @@ static func load_json(path: String, fallback: Dictionary = {}) -> Dictionary:
 	return parsed.duplicate(true)
 
 
+## Загружает data/balance.json (тайминги, пресеты сложности, лимиты).
 static func load_balance() -> Dictionary:
 	return load_json(BALANCE_PATH, {
 		"session_duration_seconds": 600.0,
@@ -50,31 +52,37 @@ static func load_balance() -> Dictionary:
 	})
 
 
+## Загружает data/methods.json (способы списывания и их параметры).
 static func load_methods() -> Dictionary:
 	return load_json(METHODS_PATH, {})
 
 
+## Загружает data/sanctions.json (санкции преподавателя).
 static func load_sanctions() -> Dictionary:
 	return load_json(SANCTIONS_PATH, {})
 
 
+## Загружает data/questions.json (банк вопросов ученикам).
 static func load_questions() -> Array:
 	var data: Dictionary = load_json(QUESTIONS_PATH, {"questions": []})
 	var arr: Array = data.get("questions", [])
 	return arr.duplicate(true)
 
 
+## Загружает data/levels.json (описание уровней).
 static func load_levels() -> Array:
 	var data: Dictionary = load_json(LEVELS_PATH, {"levels": []})
 	var arr: Array = data.get("levels", [])
 	return arr.duplicate(true)
 
 
+## Загружает data/events.json (события Director).
 static func load_events() -> Dictionary:
 	var data: Dictionary = load_json(EVENTS_PATH, {"events": {}})
 	var ev_map: Dictionary = data.get("events", {})
 	return ev_map.duplicate(true)
 
 
+## Сбрасывает кэш загруженных JSON-файлов.
 static func clear_cache() -> void:
 	_cache.clear()

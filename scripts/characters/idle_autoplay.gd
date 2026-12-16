@@ -7,8 +7,8 @@ extends Node3D
 ## - при SLEEP корпус и голова спокойно лежат на сложенных руках на парте.
 
 const StudentStateScript = preload("res://scripts/students/student_state.gd")
-const UalRetargeterScript = preload("res://scripts/characters/ual_retargeter.gd")
 const NpcWalkerScript = preload("res://scripts/characters/npc_walker.gd")
+const CharacterRigScript = preload("res://scripts/characters/character_rig.gd")
 
 const DEFAULT_SIT_PROFILE := {
 	"arm_x_scale": 0.86,
@@ -152,7 +152,7 @@ func _ready() -> void:
 		_place = parts[1]
 	_phase_seed = float(absi(_place.hash()) % 100) * 0.13
 
-	_anim_player = _find_animation_player(self)
+	_anim_player = CharacterRigScript.find_animation_player(self)
 	if _anim_player != null:
 		_anim_name = animation_name
 		var names := _anim_player.get_animation_list()
@@ -345,7 +345,7 @@ func _apply_hand_raise_pose(step: float) -> void:
 
 
 func _setup_skeleton_rig() -> void:
-	_skeleton = _find_skeleton(self)
+	_skeleton = CharacterRigScript.find_skeleton(self)
 	if _skeleton == null:
 		return
 
@@ -398,14 +398,14 @@ func _setup_skeleton_rig() -> void:
 	var w_arm_r: Vector3 = Vector3(-w_arm_l.x, w_arm_l.y, w_arm_l.z).normalized()
 	var w_fa_l: Vector3 = (sit_prof.get("wait_fa_dir", Vector3(-0.15, -0.18, 0.97)) as Vector3).normalized()
 	var w_fa_r: Vector3 = Vector3(-w_fa_l.x, w_fa_l.y, w_fa_l.z).normalized()
-	_wait_arm_l = _align_limb_bone("upper_arm.L", "forearm.L", wait_ov, w_arm_l)
-	_wait_arm_r = _align_limb_bone("upper_arm.R", "forearm.R", wait_ov, w_arm_r)
+	_wait_arm_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.L", "forearm.L", wait_ov, w_arm_l)
+	_wait_arm_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.R", "forearm.R", wait_ov, w_arm_r)
 	var wait_ov_l := wait_ov.duplicate()
 	wait_ov_l["upper_arm.L"] = _wait_arm_l
 	var wait_ov_r := wait_ov.duplicate()
 	wait_ov_r["upper_arm.R"] = _wait_arm_r
-	_wait_fa_l = _align_limb_bone("forearm.L", "hand.L", wait_ov_l, w_fa_l)
-	_wait_fa_r = _align_limb_bone("forearm.R", "hand.R", wait_ov_r, w_fa_r)
+	_wait_fa_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.L", "hand.L", wait_ov_l, w_fa_l)
+	_wait_fa_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.R", "hand.R", wait_ov_r, w_fa_r)
 
 	var phone_ov := {
 		"spine": Quaternion(Vector3.RIGHT, deg_to_rad(6.0)) * r_sp,
@@ -413,36 +413,36 @@ func _setup_skeleton_rig() -> void:
 	}
 	var p_arm_l: Vector3 = (sit_prof.get("phone_arm_l", Vector3(-0.14, -0.80, 0.58)) as Vector3).normalized()
 	var p_arm_r: Vector3 = (sit_prof.get("phone_arm_r", Vector3(0.10, -0.90, 0.42)) as Vector3).normalized()
-	_phone_arm_l = _align_limb_bone("upper_arm.L", "forearm.L", phone_ov, p_arm_l)
-	_phone_arm_r = _align_limb_bone("upper_arm.R", "forearm.R", phone_ov, p_arm_r)
+	_phone_arm_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.L", "forearm.L", phone_ov, p_arm_l)
+	_phone_arm_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.R", "forearm.R", phone_ov, p_arm_r)
 	var phone_ov_l := phone_ov.duplicate()
 	phone_ov_l["upper_arm.L"] = _phone_arm_l
 	var phone_ov_r := phone_ov.duplicate()
 	phone_ov_r["upper_arm.R"] = _phone_arm_r
-	_phone_fa_l = _align_limb_bone("forearm.L", "hand.L", phone_ov_l, Vector3(-0.10, -0.18, 0.98))
-	_phone_fa_r = _align_limb_bone("forearm.R", "hand.R", phone_ov_r, Vector3(0.22, -0.06, 0.97))
+	_phone_fa_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.L", "hand.L", phone_ov_l, Vector3(-0.10, -0.18, 0.98))
+	_phone_fa_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.R", "hand.R", phone_ov_r, Vector3(0.22, -0.06, 0.97))
 
 	var sleep_ov := {
 		"spine": Quaternion(Vector3.RIGHT, deg_to_rad(25.0)) * r_sp,
 		"chest": Quaternion(Vector3.RIGHT, deg_to_rad(18.0)) * r_ch,
 	}
-	_sleep_arm_l = _align_limb_bone("upper_arm.L", "forearm.L", sleep_ov, Vector3(-0.02, -0.48, 0.88))
-	_sleep_arm_r = _align_limb_bone("upper_arm.R", "forearm.R", sleep_ov, Vector3(0.02, -0.48, 0.88))
+	_sleep_arm_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.L", "forearm.L", sleep_ov, Vector3(-0.02, -0.48, 0.88))
+	_sleep_arm_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.R", "forearm.R", sleep_ov, Vector3(0.02, -0.48, 0.88))
 	var sleep_ov_l := sleep_ov.duplicate()
 	sleep_ov_l["upper_arm.L"] = _sleep_arm_l
 	var sleep_ov_r := sleep_ov.duplicate()
 	sleep_ov_r["upper_arm.R"] = _sleep_arm_r
-	_sleep_fa_l = _align_limb_bone("forearm.L", "hand.L", sleep_ov_l, Vector3(-0.74, -0.08, 0.66))
-	_sleep_fa_r = _align_limb_bone("forearm.R", "hand.R", sleep_ov_r, Vector3(0.74, -0.08, 0.66))
+	_sleep_fa_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.L", "hand.L", sleep_ov_l, Vector3(-0.74, -0.08, 0.66))
+	_sleep_fa_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.R", "hand.R", sleep_ov_r, Vector3(0.74, -0.08, 0.66))
 
 	var hand_ov := {
 		"spine": Quaternion(Vector3.RIGHT, deg_to_rad(-3.0)) * r_sp,
 		"chest": r_ch,
 	}
-	_hand_arm_r = _align_limb_bone("upper_arm.R", "forearm.R", hand_ov, Vector3(-0.18, 0.72, 0.67))
+	_hand_arm_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.R", "forearm.R", hand_ov, Vector3(-0.18, 0.72, 0.67))
 	var hand_ov_r := hand_ov.duplicate()
 	hand_ov_r["upper_arm.R"] = _hand_arm_r
-	_hand_fa_r = _align_limb_bone("forearm.R", "hand.R", hand_ov_r, Vector3(-0.04, 0.94, 0.34))
+	_hand_fa_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.R", "hand.R", hand_ov_r, Vector3(-0.04, 0.94, 0.34))
 
 	var hand_idx: int = _skeleton.find_bone("hand.R")
 	if hand_idx >= 0:
@@ -498,64 +498,3 @@ func _apply_typing_arm_pull(weight: float) -> void:
 	if _bones.has("forearm.R"):
 		var idx := int(_bones["forearm.R"])
 		_skeleton.set_bone_pose_rotation(idx, _skeleton.get_bone_pose_rotation(idx).slerp(_wait_fa_r, weight * 0.45))
-
-
-func _compute_bone_parent_global(bname: String, overrides: Dictionary) -> Quaternion:
-	if _skeleton == null:
-		return Quaternion.IDENTITY
-	var idx: int = _skeleton.find_bone(bname)
-	if idx < 0:
-		return Quaternion.IDENTITY
-	var chain: Array[int] = []
-	var p: int = _skeleton.get_bone_parent(idx)
-	while p >= 0:
-		chain.append(p)
-		p = _skeleton.get_bone_parent(p)
-	var q := Quaternion.IDENTITY
-	for i in range(chain.size() - 1, -1, -1):
-		var c_idx: int = chain[i]
-		var cname: String = _skeleton.get_bone_name(c_idx)
-		var loc_q: Quaternion = overrides[cname] if overrides.has(cname) else _skeleton.get_bone_rest(c_idx).basis.get_rotation_quaternion()
-		q = (q * loc_q).normalized()
-	return q
-
-
-func _align_limb_bone(bname: String, child_name: String, overrides: Dictionary, target_skel_dir: Vector3) -> Quaternion:
-	if _skeleton == null or not _rest_rot.has(bname):
-		return Quaternion.IDENTITY
-	var r_q: Quaternion = _rest_rot[bname]
-	var parent_q: Quaternion = _compute_bone_parent_global(bname, overrides)
-	var local_axis := Vector3.UP
-	var ch_idx: int = _skeleton.find_bone(child_name)
-	if ch_idx >= 0:
-		var ch_orig: Vector3 = _skeleton.get_bone_rest(ch_idx).origin
-		if ch_orig.length() > 0.001:
-			local_axis = ch_orig.normalized()
-	var want_in_parent: Vector3 = (parent_q.inverse() * target_skel_dir.normalized()).normalized()
-	var cur_in_parent: Vector3 = (r_q * local_axis).normalized()
-	if cur_in_parent.dot(want_in_parent) < -0.999:
-		var ortho: Vector3 = cur_in_parent.cross(Vector3.FORWARD)
-		if ortho.length() < 0.01:
-			ortho = cur_in_parent.cross(Vector3.RIGHT)
-		return (Quaternion(ortho.normalized(), PI) * r_q).normalized()
-	return (Quaternion(cur_in_parent, want_in_parent) * r_q).normalized()
-
-
-func _find_animation_player(root: Node) -> AnimationPlayer:
-	for child in root.get_children():
-		if child is AnimationPlayer:
-			return child as AnimationPlayer
-		var found := _find_animation_player(child)
-		if found != null:
-			return found
-	return null
-
-
-func _find_skeleton(root: Node) -> Skeleton3D:
-	if root is Skeleton3D:
-		return root as Skeleton3D
-	for child in root.get_children():
-		var found := _find_skeleton(child)
-		if found != null:
-			return found
-	return null

@@ -25,21 +25,6 @@ enum State {
 	SLEEP,
 }
 
-const STATE_NAMES := {
-	State.WORK: "работает",
-	State.PEEK: "оглядывается",
-	State.CHEAT_GPT: "GPT",
-	State.CHEAT_SEARCH: "поиск",
-	State.CHEAT_CLASSROOM: "Classroom",
-	State.CHEAT_PHONE: "телефон",
-	State.HIDE: "прячется",
-	State.QUESTION: "вопрос",
-	State.SUBMIT: "сдаёт",
-	State.DONE: "сдал",
-	State.PENALIZED: "санкция",
-	State.SLEEP: "спит",
-}
-
 const SUBMIT_SECONDS := 2.5
 const HIDE_SECONDS := 2.0
 const CHEAT_SECONDS := {
@@ -47,6 +32,22 @@ const CHEAT_SECONDS := {
 	"google": 8.0,
 	"classroom": 16.0,
 	"phone": 20.0,
+}
+
+## Ученик замечает преподавателя, если тот ближе этого расстояния (в метрах).
+const TEACHER_CLOSE_DISTANCE := 2.5
+
+const CHEAT_METHOD_STATES := {
+	"gpt": State.CHEAT_GPT,
+	"google": State.CHEAT_SEARCH,
+	"classroom": State.CHEAT_CLASSROOM,
+	"phone": State.CHEAT_PHONE,
+}
+const CHEAT_STATE_METHODS := {
+	State.CHEAT_GPT: "gpt",
+	State.CHEAT_SEARCH: "google",
+	State.CHEAT_CLASSROOM: "classroom",
+	State.CHEAT_PHONE: "phone",
 }
 
 var place: String = ""
@@ -127,6 +128,7 @@ func _init(data: Dictionary = {}, custom_rng: RandomNumberGenerator = null, cust
 	_decision_timer = _rng.randf_range(0.8, 2.5)
 
 
+## Продвигает FSM ученика на delta секунд: работа, списывание, таймеры, сон и сдача.
 func tick(delta: float, context: Dictionary = {}) -> void:
 	if absent:
 		return
@@ -159,14 +161,8 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 				_consider_cheating(context)
 			if _can_submit_now():
 				begin_submit()
-		State.CHEAT_GPT:
-			_process_cheat(cheat_delta, "gpt")
-		State.CHEAT_SEARCH:
-			_process_cheat(cheat_delta, "google")
-		State.CHEAT_CLASSROOM:
-			_process_cheat(cheat_delta, "classroom")
-		State.CHEAT_PHONE:
-			_process_cheat(cheat_delta, "phone")
+		State.CHEAT_GPT, State.CHEAT_SEARCH, State.CHEAT_CLASSROOM, State.CHEAT_PHONE:
+			_process_cheat(cheat_delta, str(CHEAT_STATE_METHODS.get(state, "")))
 		State.HIDE:
 			_tick_timer(delta, State.WORK)
 		State.PEEK:
@@ -185,12 +181,14 @@ func tick(delta: float, context: Dictionary = {}) -> void:
 			_tick_timer(delta, State.WORK)
 
 
+## Переводит ученика в состояние value с таймером duration и уведомляет подписчиков.
 func set_state(value: int, duration: float = 0.0) -> void:
 	state = value
 	state_timer = duration
 	state_changed.emit(state)
 
 
+## Запускает сдачу работы (окно submit_window_seconds) и фиксирует возможное несоответствие варианту.
 func begin_submit() -> void:
 	if state == State.SUBMIT or state == State.DONE:
 		return
@@ -200,6 +198,7 @@ func begin_submit() -> void:
 	submit_started.emit()
 
 
+## Начинает списывание доступным ученику способом (если он есть в methods).
 func start_cheat(method: String) -> void:
 	if not methods.has(method):
 		return
@@ -207,21 +206,13 @@ func start_cheat(method: String) -> void:
 	last_cheat_method = method
 	cheat_attempts += 1
 	_classroom_applied = false
-	var target_state: int = State.PEEK
-	match method:
-		"gpt":
-			target_state = State.CHEAT_GPT
-		"google":
-			target_state = State.CHEAT_SEARCH
-		"classroom":
-			target_state = State.CHEAT_CLASSROOM
-		"phone":
-			target_state = State.CHEAT_PHONE
+	var target_state: int = int(CHEAT_METHOD_STATES.get(method, State.PEEK))
 	var cycle := float(_methods_cfg.get(method, {}).get("cycle_seconds", CHEAT_SECONDS.get(method, 10.0)))
 	set_state(target_state, cycle)
 	cheat_started.emit(method)
 
 
+## Прячет нарушение: ученик возвращается к работе через hide_seconds и получает cooldown.
 func hide() -> void:
 	if not is_cheating():
 		return
@@ -230,10 +221,12 @@ func hide() -> void:
 	set_state(State.HIDE, float(_balance.get("hide_seconds", HIDE_SECONDS)))
 
 
+## Поднимает вопрос ученика на duration секунд.
 func ask_question(duration: float = 3.0) -> void:
 	set_state(State.QUESTION, duration)
 
 
+## Применяет санкцию преподавателя и переводит ученика в PENALIZED.
 func apply_sanction(kind: String) -> void:
 	match kind:
 		"warning":
@@ -260,6 +253,7 @@ func apply_sanction(kind: String) -> void:
 	set_state(State.PENALIZED, 2.0)
 
 
+## Выдаёт дополнительный вариант: увеличивает цель, обнуляет списанное и сохраняет метку.
 func apply_extra_variant(label: String = "") -> void:
 	var max_extra := int(_balance.get("extra_variant_max", 10))
 	if extra_variants.size() >= max_extra:
@@ -290,6 +284,7 @@ func _can_submit_now() -> bool:
 	return cheat_visible_elapsed >= min_window
 
 
+## Проверяет инварианты I1 (0 ≤ copied ≤ progress ≤ target) и I2 (лимит доп. вариантов).
 func check_invariants() -> bool:
 	var i1 := (copied >= -0.0001) and (copied <= lab_progress + 0.0001) and (lab_progress <= lab_target + 0.0001)
 	var max_extra := int(_balance.get("extra_variant_max", 10))
@@ -304,7 +299,7 @@ func _update_observation(delta: float, context: Dictionary) -> void:
 
 	var looking := bool(context.get("teacher_looking", false))
 	var distance := float(context.get("teacher_distance", 999.0))
-	if looking or distance < 2.5:
+	if looking or distance < TEACHER_CLOSE_DISTANCE:
 		_seen_time += delta
 		if _seen_time >= _reaction_delay():
 			_seen_time = 0.0
@@ -323,7 +318,7 @@ func _consider_cheating(context: Dictionary) -> void:
 
 	var looking := bool(context.get("teacher_looking", false))
 	var distance := float(context.get("teacher_distance", 999.0))
-	if looking or distance < 2.5:
+	if looking or distance < TEACHER_CLOSE_DISTANCE:
 		return
 
 	var teacher_at_pc := bool(context.get("teacher_at_pc", false))
@@ -353,43 +348,52 @@ func _consider_cheating(context: Dictionary) -> void:
 	)
 
 	if score > threshold:
-		var pool: Array[String] = []
-		var pc_pool: Array[String] = []
-		for m in methods:
-			var m_str := str(m)
-			if m_str == "phone":
-				var can_phone: bool = (not phone_surrendered) or has_second_phone
-				if not can_phone:
-					continue
-			else:
-				if wifi_blocked:
-					continue
-				pc_pool.append(m_str)
-			pool.append(m_str)
-		if not pool.is_empty():
-			var method: String = ""
-			if teacher_at_pc:
-				# За учительским ПК ученики в основном достают телефон, редко ошибаются с ПК
-				if pool.has("phone") and _rng.randf() < 0.85:
-					method = "phone"
-				elif not pc_pool.is_empty() and _rng.randf() >= 0.80:
-					method = pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
-				else:
-					return
-			else:
-				# При обходе класса списывают преимущественно на ПК, телефон достают редко
-				if not pc_pool.is_empty() and _rng.randf() < 0.85:
-					method = pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
-				else:
-					method = pool[_rng.randi_range(0, pool.size() - 1)]
-			if not method.is_empty():
-				start_cheat(method)
+		var pools := _available_method_pools()
+		var method := _pick_cheat_method(pools["pool"], pools["pc_pool"], teacher_at_pc)
+		if not method.is_empty():
+			start_cheat(method)
+
+
+## Собирает доступные способы списывания: pool — все, pc_pool — только через ПК.
+func _available_method_pools() -> Dictionary:
+	var pool: Array[String] = []
+	var pc_pool: Array[String] = []
+	for m in methods:
+		var m_str := str(m)
+		if m_str == "phone":
+			var can_phone: bool = (not phone_surrendered) or has_second_phone
+			if not can_phone:
+				continue
+		else:
+			if wifi_blocked:
+				continue
+			pc_pool.append(m_str)
+		pool.append(m_str)
+	return {"pool": pool, "pc_pool": pc_pool}
+
+
+## Выбирает способ списывания с учётом того, сидит ли преподаватель за ПК.
+func _pick_cheat_method(pool: Array[String], pc_pool: Array[String], teacher_at_pc: bool) -> String:
+	if pool.is_empty():
+		return ""
+	if teacher_at_pc:
+		# За учительским ПК ученики в основном достают телефон, редко ошибаются с ПК
+		if pool.has("phone") and _rng.randf() < 0.85:
+			return "phone"
+		if not pc_pool.is_empty() and _rng.randf() >= 0.80:
+			return pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
+		return ""
+	# При обходе класса списывают преимущественно на ПК, телефон достают редко
+	if not pc_pool.is_empty() and _rng.randf() < 0.85:
+		return pc_pool[_rng.randi_range(0, pc_pool.size() - 1)]
+	return pool[_rng.randi_range(0, pool.size() - 1)]
 
 
 func _reaction_delay() -> float:
 	return lerpf(1.8, 0.4, clampf(float(attention - 1) / 4.0, 0.0, 1.0))
 
 
+## Истина, если ученик сейчас в одном из состояний списывания.
 func is_cheating() -> bool:
 	return state in [
 		State.CHEAT_GPT,
@@ -399,14 +403,12 @@ func is_cheating() -> bool:
 	]
 
 
+## Истина, если работа уже сдана.
 func is_done() -> bool:
 	return state == State.DONE
 
 
-func state_name() -> String:
-	return str(STATE_NAMES.get(state, "неизвестно"))
-
-
+## Скорость честной работы (процентов в секунду) с учётом навыка и Wi-Fi.
 func honest_rate() -> float:
 	var base := float(_balance.get("honest_rate_base", 0.05))
 	var per_skill := float(_balance.get("honest_rate_per_skill", 0.04))
@@ -416,6 +418,7 @@ func honest_rate() -> float:
 	return rate
 
 
+## Скорость списывания способом method (процентов в секунду).
 func cheat_rate(method: String) -> float:
 	if _methods_cfg.has(method):
 		return float(_methods_cfg[method].get("rate", 0.0))
@@ -474,6 +477,7 @@ func _complete_submit() -> void:
 	submitted.emit(copied)
 
 
+## Усыпляет ученика на duration секунд, если он ещё не сдал и ПК не сломан.
 func start_sleep(duration: float = 25.0) -> void:
 	if pc_broken or state == State.DONE or state == State.SUBMIT:
 		return
@@ -481,6 +485,7 @@ func start_sleep(duration: float = 25.0) -> void:
 	set_state(State.SLEEP, duration)
 
 
+## Будит спящего ученика и даёт короткий cooldown риска.
 func wake_up() -> void:
 	if state != State.SLEEP:
 		return
@@ -488,6 +493,7 @@ func wake_up() -> void:
 	set_state(State.WORK)
 
 
+## Завершает защиту ЛР: при принятии сдаёт работу, иначе урезает прогресс.
 func complete_lab_check(accepted: bool) -> void:
 	awaiting_lab_check = false
 	if accepted:

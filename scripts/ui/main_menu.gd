@@ -1,5 +1,8 @@
 extends Node3D
 
+## Главное меню в 3D-кабинете: живой монитор, мятный код на экранах учеников,
+## настройки звука/управления и запуск пары.
+
 const SaveServiceScript := preload("res://scripts/core/save_service.gd")
 const ScoringServiceScript := preload("res://scripts/core/scoring_service.gd")
 
@@ -22,6 +25,7 @@ var code_screens: Array[MeshInstance3D] = []
 var screen_timers: Array[float] = []
 
 
+# --- 3D-сцена меню ---
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	setup_environment()
@@ -43,6 +47,7 @@ func _process(delta: float) -> void:
 	animate_student_code_screens(delta)
 
 
+## Настраивает окружение и камеру 3D-сцены главного меню.
 func setup_environment() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(1.18, 1.54, 3.62)
@@ -64,6 +69,7 @@ func setup_environment() -> void:
 	add_child(world_env)
 
 
+## Создаёт стены, окна, столы и декор комнаты меню.
 func build_room() -> void:
 	# Тёмный кабинет-пульт управления с глубоким бирюзово-сланцевым освещением
 	create_toon_box(Vector3(10.0, 0.2, 10.0), Vector3(0.0, -0.1, 0.0), Color(0.13, 0.14, 0.13), false)
@@ -76,6 +82,7 @@ func build_room() -> void:
 	create_toon_box(Vector3(0.32, 4.4, 0.36), Vector3(-2.35, 2.1, 2.85), Color(0.09, 0.14, 0.14))
 
 
+## Строит стол преподавателя, большой монитор и светильники.
 func build_giant_monitor_and_desk() -> void:
 	var center_z := 0.25
 
@@ -256,6 +263,7 @@ func _build_menu_festive_tree(pos: Vector3) -> void:
 		tree.add_child(m)
 
 
+## Генерирует текстуру экрана ученика с «бегущим» кодом.
 func generate_code_screen_texture(is_cheating: bool) -> ImageTexture:
 	var w := 96
 	var h := 72
@@ -292,6 +300,7 @@ func generate_code_screen_texture(is_cheating: bool) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## Обновляет текстуры экранов учеников в меню по таймерам.
 func animate_student_code_screens(delta: float) -> void:
 	for i in range(code_screens.size()):
 		screen_timers[i] -= delta
@@ -335,6 +344,8 @@ func create_toon_material(color: Color) -> StandardMaterial3D:
 	return mat
 
 
+# --- Интерфейс меню ---
+## Создаёт 3D-монитор меню, вкладки настроек и кнопки.
 func build_3d_menu() -> void:
 	viewport = SubViewport.new()
 	viewport.size = vp_size
@@ -453,9 +464,8 @@ func build_3d_menu() -> void:
 	vol_slider.value_changed.connect(func(val: float) -> void:
 		vol_label.text = "Громкость звука: %d%%" % int(roundf(val))
 		var lin: float = clampf(val / 100.0, 0.0, 1.0)
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_volume", lin, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
-		if UiFx != null and UiFx.has_method("apply_sound_volume"):
+		SaveServiceScript.update_setting("sound_volume", lin)
+		if UiFx != null:
 			UiFx.apply_sound_volume(lin)
 	)
 	s_list.add_child(vol_slider)
@@ -474,8 +484,7 @@ func build_3d_menu() -> void:
 	sens_slider.custom_minimum_size = Vector2(0, 24)
 	sens_slider.value_changed.connect(func(val: float) -> void:
 		sens_label.text = "Чувствительность мыши: %.1f" % val
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "mouse_sensitivity", val, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
+		SaveServiceScript.update_setting("mouse_sensitivity", val)
 	)
 	s_list.add_child(sens_slider)
 
@@ -489,8 +498,7 @@ func build_3d_menu() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		else:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "fullscreen", pressed, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
+		SaveServiceScript.update_setting("fullscreen", pressed)
 	)
 	s_list.add_child(fullscreen_check)
 
@@ -500,8 +508,7 @@ func build_3d_menu() -> void:
 	hl_check.add_theme_color_override("font_color", Color(0.96, 0.90, 0.65))
 	hl_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "highlight_tells", true))
 	hl_check.toggled.connect(func(pressed: bool) -> void:
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "highlight_tells", pressed, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
+		SaveServiceScript.update_setting("highlight_tells", pressed)
 	)
 	s_list.add_child(hl_check)
 
@@ -511,8 +518,7 @@ func build_3d_menu() -> void:
 	sub_check.add_theme_color_override("font_color", Color.WHITE)
 	sub_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "sound_subtitles", false))
 	sub_check.toggled.connect(func(pressed: bool) -> void:
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_subtitles", pressed, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
+		SaveServiceScript.update_setting("sound_subtitles", pressed)
 	)
 	s_list.add_child(sub_check)
 
@@ -522,8 +528,7 @@ func build_3d_menu() -> void:
 	cb_check.add_theme_color_override("font_color", Color(0.70, 0.90, 1.0))
 	cb_check.button_pressed = bool(SaveServiceScript.get_setting(init_save, "colorblind_mode", false))
 	cb_check.toggled.connect(func(pressed: bool) -> void:
-		var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "colorblind_mode", pressed, get_node_or_null("/root/Bus"))
-		SaveServiceScript.save_data(upd)
+		SaveServiceScript.update_setting("colorblind_mode", pressed)
 	)
 	s_list.add_child(cb_check)
 
@@ -535,7 +540,7 @@ func build_3d_menu() -> void:
 	)
 	settings_vbox.add_child(back_btn)
 
-	if UiFx != null and UiFx.has_method("bind_controls"):
+	if UiFx != null:
 		UiFx.bind_controls(viewport)
 
 	await get_tree().process_frame
@@ -565,6 +570,7 @@ func build_3d_menu() -> void:
 	area.input_event.connect(_on_menu_input_event)
 
 
+## Создаёт кнопку меню единого стиля заданной высоты.
 func create_styled_button(btn_text: String, height: int) -> Button:
 	var btn := Button.new()
 	btn.text = btn_text
@@ -619,6 +625,7 @@ func create_styled_button(btn_text: String, height: int) -> Button:
 	return btn
 
 
+# --- Обработчики кнопок ---
 func _on_menu_input_event(_cam: Node, event: InputEvent, click_pos: Vector3, _normal: Vector3, _shape_idx: int) -> void:
 	if event is InputEventMouse:
 		var local_pos: Vector3 = menu_mesh.to_local(click_pos)
@@ -633,38 +640,25 @@ func _on_menu_input_event(_cam: Node, event: InputEvent, click_pos: Vector3, _no
 
 
 func _on_tutorial_pressed() -> void:
-	var bus := get_node_or_null("/root/Bus")
-	if bus != null:
-		bus.start_in_tutorial = true
-		bus.use_daily_seed = false
-	if game_scene_path != "":
-		if UiFx != null and UiFx.has_method("fade_to_scene"):
-			UiFx.fade_to_scene(game_scene_path)
-		else:
-			get_tree().change_scene_to_file(game_scene_path)
-	else:
-		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
+	_launch_game(true)
 
 
 func _on_play_pressed() -> void:
+	_launch_game(false)
+
+
+func _launch_game(start_in_tutorial: bool) -> void:
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
-		bus.start_in_tutorial = false
+		bus.start_in_tutorial = start_in_tutorial
 		bus.use_daily_seed = false
-	if game_scene_path != "":
-		if UiFx != null and UiFx.has_method("fade_to_scene"):
-			UiFx.fade_to_scene(game_scene_path)
-		else:
-			get_tree().change_scene_to_file(game_scene_path)
-	else:
+	if game_scene_path == "":
 		status_label.text = "Укажите файл сцены в инспекторе (Game Scene Path)"
-
-
-func _refresh_profile_banner() -> void:
-	if status_label == null:
 		return
-	status_label.text = ""
-	status_label.visible = false
+	if UiFx != null:
+		UiFx.fade_to_scene(game_scene_path)
+	else:
+		get_tree().change_scene_to_file(game_scene_path)
 
 
 func _on_options_pressed() -> void:

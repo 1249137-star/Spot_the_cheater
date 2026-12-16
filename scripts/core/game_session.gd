@@ -21,10 +21,8 @@ const ClassroomDetailerScript = preload("res://scripts/world/classroom_detailer.
 const VoiceManagerScript = preload("res://scripts/core/voice_manager.gd")
 const SanctionServiceScript = preload("res://scripts/core/sanction_service.gd")
 const QuestionServiceScript = preload("res://scripts/core/question_service.gd")
-const QuestionDialogScript = preload("res://scripts/ui/question_dialog.gd")
 const ToolServiceScript = preload("res://scripts/core/tool_service.gd")
 const DirectorScript = preload("res://scripts/core/director.gd")
-const ToolsHudScript = preload("res://scripts/ui/tools_hud.gd")
 const DebugOverlayScript = preload("res://scripts/ui/debug_overlay.gd")
 const ConfigLoaderScript = preload("res://scripts/core/config_loader.gd")
 const StudentRegistryScript = preload("res://scripts/students/student_registry.gd")
@@ -85,8 +83,6 @@ var _action_feedback = null
 var _screens_sim = null
 var _phone_box = null
 var _lab_check_dialog = null
-var _question_dialog = null
-var _tools_hud = null
 var _debug_overlay = null
 var _subtitle_overlay = null
 var _cheater_markers = null
@@ -103,11 +99,12 @@ var _last_logged_second: int = -1
 var _minute_warn_shown: bool = false
 
 
+
+# --- Инициализация и запуск пары ---
 func _ready() -> void:
 	add_to_group("game_session")
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_game_music"):
-		ui_fx.play_game_music()
+	if UiFx != null:
+		UiFx.play_game_music()
 	var bus_node := get_node_or_null("/root/Bus")
 	if bus_node != null and bool(bus_node.get("use_daily_seed")):
 		session_seed = ScoringServiceScript.daily_seed()
@@ -129,8 +126,8 @@ func _ready() -> void:
 
 	var save_data: Dictionary = SaveServiceScript.load_data()
 	var ui_scale_val: float = float(SaveServiceScript.get_setting(save_data, "ui_scale", 1.0))
-	if ui_fx != null and ui_fx.has_method("apply_ui_scale") and not is_equal_approx(ui_scale_val, 1.0):
-		ui_fx.apply_ui_scale(ui_scale_val)
+	if UiFx != null and not is_equal_approx(ui_scale_val, 1.0):
+		UiFx.apply_ui_scale(ui_scale_val)
 
 	if bus_node != null and bus_node.has_signal("sanction_applied"):
 		bus_node.sanction_applied.connect(_on_sanction_applied)
@@ -168,6 +165,7 @@ func _prepare_empty_classroom(show_toast: bool = true) -> void:
 		_action_feedback.show_toast("Кабинет пуст. Откройте ПК (C / ПКМ) -> Excel, настройте варианты и нажмите Начать урок", "info", 6.5)
 
 
+## Запускает пару после выбора сложности: готовит класс, экраны, учеников и открывает кабинет.
 func begin_lesson_with_fade(preset: String = "normal") -> void:
 	if lesson_started or cutscene_active:
 		return
@@ -198,7 +196,7 @@ func begin_lesson_with_fade(preset: String = "normal") -> void:
 	_assign_student_greetings()
 	_set_classroom_students_visible(false)
 	_set_screens_powered(false)
-	if _screens_sim != null and _screens_sim.has_method("configure_for_difficulty"):
+	if _screens_sim != null:
 		_screens_sim.configure_for_difficulty(preset, is_tut)
 
 	lesson_started = true
@@ -246,6 +244,7 @@ func begin_lesson_with_fade(preset: String = "normal") -> void:
 			_action_feedback.show_toast("Ученики заходят! Коробки телефонов нет - отправьте ЛР в Google Класс и следите за партами (доступен обыск [3])", "warn", 4.5)
 
 
+## Публикует ЛР №23 в Google Класс и запускает таймер пары; true при успехе.
 func publish_lab_assignment() -> bool:
 	if not lesson_started or lab_published:
 		return false
@@ -267,31 +266,34 @@ func _assign_student_greetings() -> void:
 		st.entered_at = -1.0
 
 
+
+# --- Доступы, санкции и помощь ученикам ---
+## Истина, если преподавателю доступен Veyon Master (куплен бонус).
 func has_veyon_access() -> bool:
 	if student_manager != null and bool(student_manager.tutorial_mode):
 		return true
 	return ScoringServiceScript.has_upgrade(SaveServiceScript.load_data(), "veyon_access")
 
 
+## Истина, если есть разрешение на обыск парт ([3]).
 func has_search_permit() -> bool:
 	return true
 
 
+## Истина, если открыта коробка для сбора телефонов.
 func has_phone_box_access() -> bool:
 	if student_manager != null and bool(student_manager.tutorial_mode):
 		return true
 	return ScoringServiceScript.has_upgrade(SaveServiceScript.load_data(), "phone_box_access")
 
 
+## Синхронизирует доступность коробки телефонов с купленными бонусами.
 func refresh_phone_box_access() -> void:
-	if _phone_box != null and _phone_box.has_method("set_box_enabled"):
+	if _phone_box != null:
 		_phone_box.set_box_enabled(has_phone_box_access())
 
 
-func has_fishing_game() -> bool:
-	return ScoringServiceScript.has_upgrade(SaveServiceScript.load_data(), "fishing_game")
-
-
+## Проверяет, можно ли выдать ученику доп. вариант по улике; возвращает {allowed, reason, ...}.
 func check_extra_variant_permission(place: String) -> Dictionary:
 	if not lesson_started or student_manager == null:
 		return {"allowed": false, "reason": "no_evidence"}
@@ -315,6 +317,7 @@ func check_extra_variant_permission(place: String) -> Dictionary:
 	return {"allowed": false, "reason": "no_evidence"}
 
 
+## Списывает разрешение на доп. вариант после выдачи и уведомляет Bus.
 func consume_extra_variant_permission(place: String, reason: String) -> void:
 	if student_manager == null:
 		return
@@ -351,13 +354,7 @@ func _sanction_context_for(place: String, variant_label: String = "") -> Diction
 	}
 
 
-func can_apply_player_sanction(place: String, kind: String) -> Dictionary:
-	if not lesson_started or finished or student_manager == null or sanction_service == null:
-		return {"ok": false, "reason": "Санкции доступны только во время урока"}
-	var ctx: Dictionary = _sanction_context_for(place)
-	return sanction_service.can_apply(ctx.get("student"), kind, ctx)
-
-
+## Применяет санкцию преподавателя к ученику и возвращает результат для HUD.
 func apply_player_sanction(place: String, kind: String, variant_label: String = "") -> Dictionary:
 	if not lesson_started or finished or student_manager == null or sanction_service == null:
 		return {"ok": false, "reason": "Санкции доступны только во время урока"}
@@ -399,8 +396,7 @@ func apply_player_sanction(place: String, kind: String, variant_label: String = 
 		if _action_feedback != null:
 			if valid_hit and kind in ["return_to_work", "search_desk"]:
 				_action_feedback.add_caught()
-			if _action_feedback.has_method("set_streak"):
-				_action_feedback.set_streak(_catch_streak)
+			_action_feedback.set_streak(_catch_streak)
 			var msg_txt: String = str(res.get("message", ""))
 			if valid_hit and _catch_streak >= 2:
 				msg_txt += " · Серия поимок x%d (+1 доверия)" % _catch_streak
@@ -410,6 +406,7 @@ func apply_player_sanction(place: String, kind: String, variant_label: String = 
 	return res
 
 
+## Список зафиксированных нарушений ученика (для проверки на защите).
 func get_student_infractions(place: String) -> Array[String]:
 	var result: Array[String] = []
 	if student_manager == null:
@@ -450,6 +447,7 @@ func get_student_infractions(place: String) -> Array[String]:
 	return result
 
 
+## Будит спящего ученика по [E], возвращает true при успехе.
 func wake_sleeping_student(place: String) -> bool:
 	if finished or student_manager == null:
 		return false
@@ -478,6 +476,7 @@ func _delayed_wake_reply(place: String = "") -> void:
 		_play_student_voice("student_wake_sorry", place)
 
 
+## Простая помощь ученику с поднятой рукой: +1 доверия и снятие вопроса.
 func help_student(place: String) -> bool:
 	if finished or student_manager == null or question_service == null or not question_service.has_question(place):
 		return false
@@ -494,41 +493,20 @@ func help_student(place: String) -> bool:
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
 		bus.emit_signal("question_answered", place, "good")
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 	if _action_feedback != null:
 		_action_feedback.show_toast(str(res.get("message", "")), "good", 3.0)
 	_check_low_trust_loss()
 	return true
 
 
+## Обрабатывает вопрос ученика (сейчас делегирует help_student).
 func open_student_question(place: String) -> bool:
 	return help_student(place)
 
 
-func answer_student_question_manual(place: String, option_idx: int) -> Dictionary:
-	if student_manager == null or question_service == null:
-		return {"ok": false, "reason": "Сервис вопросов недоступен"}
-	var st = student_manager.by_place(place)
-	var res: Dictionary = question_service.answer_manual(st, option_idx)
-	if not bool(res.get("ok", false)):
-		return res
-	record_command("answer_question_manual", {"place": place, "option": option_idx, "quality": str(res.get("quality", ""))})
-	var td: int = int(res.get("trust_delta", 0))
-	if controller != null and td != 0:
-		controller.change_trust(td)
-	var quality: String = str(res.get("quality", "bad"))
-	var bus := get_node_or_null("/root/Bus")
-	if bus != null:
-		bus.emit_signal("question_answered", place, quality)
-	if _action_feedback != null:
-		var kind := "good" if quality == "good" else ("warn" if quality == "bad" else "info")
-		_action_feedback.show_toast(str(res.get("message", "")), kind, 3.0)
-	_check_low_trust_loss()
-	return res
-
-
+## Отвечает на вопрос ученика через ChatGPT и возвращает результат для интерфейса.
 func answer_student_question_via_gpt(place: String) -> Dictionary:
 	if student_manager == null or question_service == null:
 		return {"ok": false, "reason": "Сервис вопросов недоступен"}
@@ -554,6 +532,9 @@ func answer_student_question_via_gpt(place: String) -> Dictionary:
 	return res
 
 
+
+# --- Журнал команд и выбор уровня ---
+## Пишет команду преподавателя в журнал replay_log с аргументами.
 func record_command(cmd: String, args: Dictionary = {}) -> void:
 	replay_log.append({
 		"t": snappedf(lesson_elapsed, 0.01),
@@ -562,14 +543,7 @@ func record_command(cmd: String, args: Dictionary = {}) -> void:
 	})
 
 
-func get_replay_data() -> Dictionary:
-	return {
-		"seed": session_seed,
-		"level": current_level,
-		"commands": replay_log.duplicate(true),
-	}
-
-
+## Загружает уровень level_num, применяет методы и конфиг; возвращает выбранный уровень.
 func select_level(level_num: int, apply_methods: bool = false) -> Dictionary:
 	var levels: Array = ConfigLoaderScript.load_levels()
 	var chosen: Dictionary = {}
@@ -639,37 +613,7 @@ func _apply_level_methods(level_cfg: Dictionary) -> void:
 		assigned += 1
 
 
-func use_teacher_tool(tool_id: String, target_place: String = "") -> Dictionary:
-	if not lesson_started or finished or tool_service == null or student_manager == null:
-		return {"ok": false, "reason": "Инструменты доступны только во время урока"}
-	var resolved_place: String = target_place
-	if tool_id == "strict_glare" and resolved_place.is_empty():
-		var player := get_tree().get_first_node_in_group("player")
-		if player != null and player.has_method("get_aimed_student_id"):
-			resolved_place = str(player.call("get_aimed_student_id"))
-
-	var target_st = student_manager.by_place(resolved_place) if not resolved_place.is_empty() else null
-	var res: Dictionary = tool_service.use_tool(tool_id, student_manager.students, target_st)
-	if not bool(res.get("ok", false)):
-		if _action_feedback != null:
-			_action_feedback.show_toast(str(res.get("reason", "Инструмент недоступен")), "warn", 2.4)
-		return res
-
-	var td: int = int(res.get("trust_delta", 0))
-	if controller != null and td != 0:
-		controller.change_trust(td)
-	record_command("use_tool", {"tool_id": tool_id, "target": resolved_place})
-	if _action_feedback != null:
-		var msg: String = str(res.get("message", ""))
-		if tool_id == "bluff":
-			var exp_arr: Array = res.get("exposed", [])
-			if not exp_arr.is_empty():
-				msg += " (" + ", ".join(PackedStringArray(exp_arr)) + ")"
-		var kind: String = "warn" if td < 0 else "good"
-		_action_feedback.show_toast(msg, kind, 3.2)
-	return res
-
-
+## Завершает входящий звонок преподавателю ([K]) и уведомляет Bus.
 func dismiss_teacher_call() -> bool:
 	if director == null or not director.dismiss_teacher_call():
 		return false
@@ -683,87 +627,20 @@ func dismiss_teacher_call() -> bool:
 
 
 func _play_voice(key: String, pitch: float = 1.0, channel: String = "") -> void:
-	if _voice_manager != null and _voice_manager.has_method("play_voice"):
+	if _voice_manager != null:
 		_voice_manager.play_voice(key, pitch, channel)
 
 
 func _play_student_voice(key: String, place: String, pitch: float = 1.0, channel: String = "") -> void:
-	if _voice_manager != null and _voice_manager.has_method("play_student_voice"):
+	if _voice_manager != null:
 		_voice_manager.play_student_voice(key, place, pitch, channel)
 	else:
 		_play_voice(key, pitch, channel)
 
 
-func debug_skip_time(seconds: float) -> void:
-	if not lesson_started or finished or seconds <= 0.0:
-		return
-	var prev_left := time_left
-	if controller != null:
-		controller.time_left = maxf(controller.time_left - seconds, 0.0)
-		time_left = controller.time_left
-	else:
-		time_left = maxf(time_left - seconds, 0.0)
-	lesson_elapsed += maxf(prev_left - time_left, 0.0)
-	time_changed.emit(time_left)
 
-
-func debug_set_time_left(target_seconds: float) -> void:
-	if not lesson_started or finished:
-		return
-	var clamped := maxf(target_seconds, 0.0)
-	if clamped < time_left:
-		lesson_elapsed += time_left - clamped
-	time_left = clamped
-	if controller != null:
-		controller.time_left = clamped
-	time_changed.emit(time_left)
-
-
-func debug_force_result(win: bool) -> void:
-	if finished:
-		return
-	set_paused(false)
-	if not lesson_started:
-		lesson_started = true
-		running = true
-		_set_classroom_students_visible(true)
-		_set_screens_powered(true)
-		for pc in get_tree().get_nodes_in_group("pc_desktop"):
-			if pc.has_method("set_lesson_started"):
-				pc.set_lesson_started(true)
-		if controller != null:
-			controller.start_playing(duration_seconds)
-
-	if win:
-		if controller != null:
-			controller.set_paused(false)
-			controller.successful_cheats = 0
-			controller.time_left = 0.0
-			controller.transition_to(SessionControllerScript.PHASE_RESOLVING)
-			controller.transition_to(SessionControllerScript.PHASE_RESULT)
-		_finish_session(null)
-	else:
-		var culprit = null
-		if student_manager != null:
-			culprit = student_manager.by_place("L3")
-			if culprit == null:
-				for st in student_manager.students:
-					if not (st.methods as Array).is_empty():
-						culprit = st
-						break
-			if culprit == null and not (student_manager.students as Array).is_empty():
-				culprit = student_manager.students[0]
-		if culprit != null:
-			if str(culprit.last_cheat_method).is_empty():
-				culprit.last_cheat_method = "gpt"
-			culprit.copied = maxf(float(culprit.copied), 25.0)
-			culprit.cheat_attempts = maxi(int(culprit.cheat_attempts), 1)
-			if controller != null:
-				controller.set_paused(false)
-				controller.register_cheat_submit(culprit.place, culprit.last_cheat_method, 0.0)
-		_finish_session(culprit)
-
-
+# --- Сложность, реквизит и настройка сцены ---
+## Применяет пресет сложности calm/normal/hard к ученикам, таймерам и лимитам.
 func _apply_difficulty_preset(preset: String) -> void:
 	current_difficulty_preset = preset
 	if controller == null or student_manager == null:
@@ -841,7 +718,7 @@ func _set_classroom_students_visible(is_vis: bool) -> void:
 
 
 func _set_screens_powered(powered: bool) -> void:
-	if _screens_sim != null and _screens_sim.has_method("set_powered_on"):
+	if _screens_sim != null:
 		_screens_sim.set_powered_on(powered)
 
 
@@ -960,6 +837,9 @@ func _setup_student_screens() -> void:
 	_screens_sim = sim
 
 
+
+# --- Таймер, пауза и основной цикл ---
+## Запускает таймер пары и часы, уведомляет подписчиков и HUD.
 func start_session(duration: float = -1.0) -> void:
 	if duration > 0.0:
 		duration_seconds = duration
@@ -1000,15 +880,7 @@ func start_session(duration: float = -1.0) -> void:
 	print("[Сессия] Старт пары: %s" % format_time(time_left))
 
 
-func stop_session() -> void:
-	if not running:
-		return
-	running = false
-	if controller != null:
-		controller.set_paused(true)
-	print("[Сессия] Остановлена, осталось %s" % format_time(time_left))
-
-
+## Сбрасывает таймер, фазы, учеников и служебные счётчики сессии.
 func reset_session() -> void:
 	running = false
 	finished = false
@@ -1114,6 +986,7 @@ func _process(delta: float) -> void:
 		_finish_session()
 
 
+## Ставит или снимает паузу пары.
 func set_paused(value: bool) -> void:
 	if controller != null:
 		controller.set_paused(value)
@@ -1135,6 +1008,8 @@ func _notification(what: int) -> void:
 			pause_menu.open_pause()
 
 
+
+# --- Сигналы учеников и защита ЛР ---
 func _on_student_cheat_started(_method: String) -> void:
 	cheat_attempts += 1
 
@@ -1155,6 +1030,7 @@ func _on_student_submit_started(student) -> void:
 	_start_lab_check_for(student)
 
 
+## Запускает учебную защиту ЛР для ученика place (по умолчанию C2).
 func trigger_tutorial_lab_check(place: String = "C2") -> void:
 	if finished or student_manager == null or _active_lab_student != null:
 		return
@@ -1169,6 +1045,7 @@ func trigger_tutorial_lab_check(place: String = "C2") -> void:
 	_start_lab_check_for(student)
 
 
+## Отправляет ученика на защиту ЛР и открывает диалог проверки.
 func _start_lab_check_for(student) -> void:
 	if finished or student == null or not is_inside_tree():
 		return
@@ -1195,10 +1072,11 @@ func _start_lab_check_for(student) -> void:
 	walker.look_at(Vector3(0.0, 0.0, 2.5), Vector3.UP)
 	walker.play_nod()
 	_play_student_voice("student_lab_ready", place)
-	if _lab_check_dialog != null and _lab_check_dialog.has_method("show_request"):
+	if _lab_check_dialog != null:
 		_lab_check_dialog.show_request(student)
 
 
+## Обрабатывает решение по защите ЛР: сдачу, возврат на доработку и санкции.
 func _on_lab_check_resolved(student, accepted: bool) -> void:
 	if student != null:
 		var extra_given: int = int(student.get_meta("lab_extra_given", 0))
@@ -1220,8 +1098,7 @@ func _on_lab_check_resolved(student, accepted: bool) -> void:
 				controller.change_trust(bonus_t)
 			if _action_feedback != null:
 				_action_feedback.add_caught()
-				if _action_feedback.has_method("set_streak"):
-					_action_feedback.set_streak(_catch_streak)
+				_action_feedback.set_streak(_catch_streak)
 		if not was_tut_cheat and _action_feedback != null and not finished:
 			if accepted:
 				_action_feedback.show_toast("Зачёт поставлен: %s (%s)!" % [str(student.name), str(student.place)], "good", 2.8)
@@ -1297,6 +1174,7 @@ func _on_student_submitted(copied: float, student) -> void:
 		student.status = "зач"
 
 
+## Завершает пару поражением, если доверие класса упало до минимума.
 func _check_low_trust_loss() -> void:
 	if finished or not running or controller == null:
 		return
@@ -1306,6 +1184,9 @@ func _check_low_trust_loss() -> void:
 		_finish_session(null, "low_trust")
 
 
+
+# --- Завершение пары и итоги ---
+## Завершает пару: считает итог, показывает результат и обновляет профиль игрока.
 func _finish_session(culprit = null, forced_lose_reason: String = "") -> void:
 	if finished:
 		return
@@ -1416,8 +1297,8 @@ func _play_lesson_end_sequence() -> void:
 		return
 	_clear_end_walkers()
 	_play_voice("teacher_lesson_end", 1.0, "dialogue")
-	var had_phones: bool = _phone_box != null and _phone_box.has_method("has_collected_phones") and _phone_box.has_collected_phones()
-	if _phone_box != null and _phone_box.has_method("mark_lesson_ended"):
+	var had_phones: bool = _phone_box != null and _phone_box.has_collected_phones()
+	if _phone_box != null:
 		_phone_box.mark_lesson_ended()
 	if _action_feedback != null:
 		var end_msg: String = "Пара окончена! Ученики забирают телефоны из коробки и выходят из кабинета." if had_phones else "Пара окончена! Ученики выключают компьютеры и выходят из кабинета."
@@ -1487,7 +1368,7 @@ func _walk_student_out(classroom: Node3D, student) -> void:
 	_end_walkers.append(walker)
 	walker.setup_model(NpcWalkerScript.model_for_place(place), "%s (%s)" % [str(student.name), place])
 
-	var take_phones: bool = _phone_box != null and _phone_box.has_method("has_collected_phones") and _phone_box.has_collected_phones()
+	var take_phones: bool = _phone_box != null and _phone_box.has_collected_phones()
 	if take_phones:
 		var to_box: Array[Vector3] = NpcWalkerScript.build_desk_to_point_route(classroom, place, PhoneBoxScript.DROP_POINT)
 		await walker.walk_route(to_box, 2.05)
@@ -1497,7 +1378,7 @@ func _walk_student_out(classroom: Node3D, student) -> void:
 				walker.queue_free()
 			return
 		walker.play_nod()
-		if _phone_box != null and _phone_box.has_method("take_one_phone"):
+		if _phone_box != null:
 			_phone_box.take_one_phone()
 		await get_tree().create_timer(0.22, true).timeout
 		if not is_inside_tree() or not is_instance_valid(walker):
@@ -1523,6 +1404,7 @@ func _walk_student_out(classroom: Node3D, student) -> void:
 		walker.queue_free()
 
 
+## Считает количество звёзд (0..5) по победе и числу списавших.
 static func calculate_stars(is_win: bool, cheated_count: int) -> Dictionary:
 	if is_win:
 		return {"stars": 5, "label": "Идеальная пара! Никто не списал"}
@@ -1571,6 +1453,9 @@ func _build_students_summary(culprit = null) -> Array:
 	return summary
 
 
+
+# --- Вспомогательные методы ---
+## Закрывает открытые оверлеи и возвращает управление преподавателю.
 func _close_active_overlays() -> void:
 	var overlay := get_tree().get_first_node_in_group("cctv_overlay")
 	if overlay != null and bool(overlay.get("is_open")):
@@ -1585,20 +1470,18 @@ func _close_active_overlays() -> void:
 	var card := get_tree().get_first_node_in_group("student_card")
 	if card != null and card.has_method("close_if_open"):
 		card.close_if_open()
-	if _lab_check_dialog != null and _lab_check_dialog.has_method("hide_all"):
+	if _lab_check_dialog != null:
 		_lab_check_dialog.hide_all()
-	if _question_dialog != null and _question_dialog.has_method("close"):
-		_question_dialog.close()
-	if _phone_box != null and _phone_box.has_method("force_close"):
+	if _phone_box != null:
 		_phone_box.force_close()
-	if _cheater_markers != null and _cheater_markers.has_method("hide_all"):
+	if _cheater_markers != null:
 		_cheater_markers.hide_all()
 	if is_instance_valid(_active_lab_walker):
 		_active_lab_walker.queue_free()
 		_active_lab_walker = null
 	_active_lab_student = null
 	_lab_check_queue.clear()
-	if _interactive_tutorial != null and _interactive_tutorial.has_method("stop"):
+	if _interactive_tutorial != null:
 		_interactive_tutorial.stop()
 
 
@@ -1631,52 +1514,22 @@ func _build_loss_tips(culprit, lose_reason: String = "") -> Array:
 			]
 
 
-func _director_subtitle(event_id: String) -> String:
-	match event_id:
-		"network_outage":
-			return "[Сбой сети Veyon]"
-		"deans_check":
-			return "[Проверка деканата]"
-		"teacher_call":
-			return "[Входящий звонок]"
-		"checkpoint":
-			return "[Контрольная точка]"
-		_:
-			return "[Событие пары]"
-
-
+## Проигрывает звуковой сигнал события через UiFx.
 func _play_alert(tag: String, subtitle_text: String = "") -> void:
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_alert"):
-		ui_fx.play_alert(tag, subtitle_text)
+	if UiFx != null:
+		UiFx.play_alert(tag, subtitle_text)
 
 
-func _director_start_toast(event_id: String) -> String:
-	match event_id:
-		"network_outage":
-			return "Сбой сети! Мониторы Veyon недоступны 20 с, проверьте класс лично"
-		"deans_check":
-			return "Проверка деканата (25 с): не засиживайтесь за ПК!"
-		"teacher_call":
-			return "Входящий звонок преподавателю! Нажмите [K], чтобы завершить"
-		"checkpoint":
-			return "Контрольная точка! Ученики спешат и чаще рискуют списывать"
-		_:
-			return "Событие: %s" % event_id
-
-
+## Собирает контекст преподавателя для Director (время и бонус контрольной).
 func _teacher_context() -> Dictionary:
 	var bonus: int = director.get_checkpoint_risk_bonus() if director != null else 0
 	return {"time_left": time_left, "checkpoint_risk_bonus": bonus}
 
 
+## Форматирует секунды как ММ:СС; при отрицательном значении берёт текущий time_left.
 func format_time(seconds: float = -1.0) -> String:
 	var value := time_left if seconds < 0.0 else seconds
 	var total := int(ceil(maxf(value, 0.0)))
 	var minutes := int(total / 60.0)
 	var seconds_part := total % 60
 	return "%02d:%02d" % [minutes, seconds_part]
-
-
-func get_time_left() -> float:
-	return time_left

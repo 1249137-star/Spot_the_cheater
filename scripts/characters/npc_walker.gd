@@ -5,7 +5,7 @@ extends Node3D
 ## Индивидуально калибруется по rest-позе каждой модели (ноги, колени, стопы, плечи, руки),
 ## без выкручивания суставов и без искусственного сдвига костей плеча.
 
-const UalRetargeterScript = preload("res://scripts/characters/ual_retargeter.gd")
+const CharacterRigScript = preload("res://scripts/characters/character_rig.gd")
 
 const STAND_HIPS_Y: float = 0.80
 
@@ -165,7 +165,6 @@ var _move_blend: float = 0.0
 var _nod_timer: float = 0.0
 var _put_phone_timer: float = 0.0
 var _hand_phone_mesh: MeshInstance3D = null
-var _cancelled: bool = false
 var move_dir: Vector3 = Vector3.ZERO
 
 
@@ -250,27 +249,11 @@ func _ensure_hand_phone_mesh() -> void:
 	_hand_phone_mesh = pm
 
 
-func cancel_walk() -> void:
-	_cancelled = true
-
-
 func _setup_ual_animations(_model_path: String, _label_text: String) -> void:
 	# UAL-анимации рассчитаны на другой скелет (с ключицами и иным roll костей),
 	# поэтому используем точную zero-twist калибровку родного 17-костного рига.
 	_has_ual_anims = false
 	_cur_ual_clip = ""
-
-
-func _find_animation_player(root: Node) -> AnimationPlayer:
-	if root is AnimationPlayer:
-		return root as AnimationPlayer
-	for child in root.get_children():
-		var found := _find_animation_player(child)
-		if found != null:
-			return found
-	return null
-
-
 func update_walk(delta: float, is_moving: bool) -> void:
 	if _skeleton == null:
 		return
@@ -407,7 +390,6 @@ func _apply_foot_pose(bname: String, leg_to_hips: Quaternion, pitch_rad: float) 
 
 
 func walk_route(route: Array[Vector3], speed: float = 1.9, on_waypoint: Callable = Callable()) -> void:
-	_cancelled = false
 	if route.is_empty():
 		return
 
@@ -427,12 +409,12 @@ func walk_route(route: Array[Vector3], speed: float = 1.9, on_waypoint: Callable
 
 	global_position = lane_route[0]
 	for seg_idx in range(lane_route.size()):
-		if _cancelled or not is_inside_tree():
+		if not is_inside_tree():
 			move_dir = Vector3.ZERO
 			return
 		var target: Vector3 = lane_route[seg_idx]
 		var reach_r: float = 0.16 if seg_idx < lane_route.size() - 1 else 0.12
-		while not _cancelled and is_inside_tree():
+		while is_inside_tree():
 			var pos: Vector3 = global_position
 			var diff: Vector3 = Vector3(target.x - pos.x, 0.0, target.z - pos.z)
 			var dist: float = diff.length()
@@ -489,7 +471,7 @@ func walk_route(route: Array[Vector3], speed: float = 1.9, on_waypoint: Callable
 			update_walk(dt, true)
 			await get_tree().process_frame
 
-		if _cancelled or not is_inside_tree():
+		if not is_inside_tree():
 			move_dir = Vector3.ZERO
 			return
 		if on_waypoint.is_valid():
@@ -509,7 +491,7 @@ func _stop_embedded_anims(root: Node) -> void:
 
 
 func _cache_skeleton(root: Node) -> void:
-	_skeleton = _find_skeleton(root)
+	_skeleton = CharacterRigScript.find_skeleton(root)
 	if _skeleton == null:
 		return
 
@@ -549,13 +531,13 @@ func _cache_skeleton(root: Node) -> void:
 	var leg_ov := {"spine": _spine_stand, "chest": _chest_stand}
 	var thigh_dir_l: Vector3 = (prof.get("thigh_dir", Vector3(-0.03, -1.0, 0.0)) as Vector3).normalized()
 	var thigh_dir_r: Vector3 = Vector3(-thigh_dir_l.x, thigh_dir_l.y, thigh_dir_l.z).normalized()
-	_thigh_stand_l = _align_limb_bone("thigh.L", "shin.L", leg_ov, thigh_dir_l)
-	_thigh_stand_r = _align_limb_bone("thigh.R", "shin.R", leg_ov, thigh_dir_r)
+	_thigh_stand_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "thigh.L", "shin.L", leg_ov, thigh_dir_l)
+	_thigh_stand_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "thigh.R", "shin.R", leg_ov, thigh_dir_r)
 
 	var shin_ov_l := {"thigh.L": _thigh_stand_l}
 	var shin_ov_r := {"thigh.R": _thigh_stand_r}
-	_shin_stand_l = _align_limb_bone("shin.L", "foot.L", shin_ov_l, Vector3(0.0, -1.0, 0.02))
-	_shin_stand_r = _align_limb_bone("shin.R", "foot.R", shin_ov_r, Vector3(0.0, -1.0, 0.02))
+	_shin_stand_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "shin.L", "foot.L", shin_ov_l, Vector3(0.0, -1.0, 0.02))
+	_shin_stand_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "shin.R", "foot.R", shin_ov_r, Vector3(0.0, -1.0, 0.02))
 
 	# Руки: индивидуальная настройка сдвига плеча и угла предплечья под скиннинг рукавов каждой модели
 	var arm_x_scale: float = float(prof.get("arm_x_scale", 0.86))
@@ -568,72 +550,19 @@ func _cache_skeleton(root: Node) -> void:
 		_arm_pos_r = Vector3(ua_rest_r.x * arm_x_scale, ua_rest_r.y + arm_y_off, ua_rest_r.z)
 
 	var stand_ov := {"spine": _spine_stand, "chest": _chest_stand}
-	_arm_parent_world_l = _compute_bone_parent_global("upper_arm.L", stand_ov)
-	_arm_parent_world_r = _compute_bone_parent_global("upper_arm.R", stand_ov)
+	_arm_parent_world_l = CharacterRigScript.bone_parent_global(_skeleton, "upper_arm.L", stand_ov)
+	_arm_parent_world_r = CharacterRigScript.bone_parent_global(_skeleton, "upper_arm.R", stand_ov)
 	var arm_dir_l: Vector3 = (prof.get("arm_dir", Vector3(-0.18, -0.98, 0.06)) as Vector3).normalized()
 	var arm_dir_r: Vector3 = Vector3(-arm_dir_l.x, arm_dir_l.y, arm_dir_l.z).normalized()
-	_arm_stand_l = _align_limb_bone("upper_arm.L", "forearm.L", stand_ov, arm_dir_l)
-	_arm_stand_r = _align_limb_bone("upper_arm.R", "forearm.R", stand_ov, arm_dir_r)
+	_arm_stand_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.L", "forearm.L", stand_ov, arm_dir_l)
+	_arm_stand_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "upper_arm.R", "forearm.R", stand_ov, arm_dir_r)
 
 	var fa_ov_l := {"spine": _spine_stand, "chest": _chest_stand, "upper_arm.L": _arm_stand_l}
 	var fa_ov_r := {"spine": _spine_stand, "chest": _chest_stand, "upper_arm.R": _arm_stand_r}
 	var fa_dir_l: Vector3 = (prof.get("fa_dir", Vector3(-0.03, -0.97, 0.18)) as Vector3).normalized()
 	var fa_dir_r: Vector3 = Vector3(-fa_dir_l.x, fa_dir_l.y, fa_dir_l.z).normalized()
-	_forearm_stand_l = _align_limb_bone("forearm.L", "hand.L", fa_ov_l, fa_dir_l)
-	_forearm_stand_r = _align_limb_bone("forearm.R", "hand.R", fa_ov_r, fa_dir_r)
-
-
-func _compute_bone_parent_global(bname: String, overrides: Dictionary) -> Quaternion:
-	if _skeleton == null:
-		return Quaternion.IDENTITY
-	var idx: int = _skeleton.find_bone(bname)
-	if idx < 0:
-		return Quaternion.IDENTITY
-	var chain: Array[int] = []
-	var p: int = _skeleton.get_bone_parent(idx)
-	while p >= 0:
-		chain.append(p)
-		p = _skeleton.get_bone_parent(p)
-	var q := Quaternion.IDENTITY
-	for i in range(chain.size() - 1, -1, -1):
-		var c_idx: int = chain[i]
-		var cname: String = _skeleton.get_bone_name(c_idx)
-		var loc_q: Quaternion = overrides[cname] if overrides.has(cname) else _skeleton.get_bone_rest(c_idx).basis.get_rotation_quaternion()
-		q = (q * loc_q).normalized()
-	return q
-
-
-func _align_limb_bone(bname: String, child_name: String, overrides: Dictionary, target_skel_dir: Vector3) -> Quaternion:
-	if _skeleton == null or not _rest_rot.has(bname):
-		return Quaternion.IDENTITY
-	var r_q: Quaternion = _rest_rot[bname]
-	var parent_q: Quaternion = _compute_bone_parent_global(bname, overrides)
-	var local_axis := Vector3.UP
-	var ch_idx: int = _skeleton.find_bone(child_name)
-	if ch_idx >= 0:
-		var ch_orig: Vector3 = _skeleton.get_bone_rest(ch_idx).origin
-		if ch_orig.length() > 0.001:
-			local_axis = ch_orig.normalized()
-	var want_in_parent: Vector3 = (parent_q.inverse() * target_skel_dir.normalized()).normalized()
-	var cur_in_parent: Vector3 = (r_q * local_axis).normalized()
-	if cur_in_parent.dot(want_in_parent) < -0.999:
-		var ortho: Vector3 = cur_in_parent.cross(Vector3.FORWARD)
-		if ortho.length() < 0.01:
-			ortho = cur_in_parent.cross(Vector3.RIGHT)
-		return (Quaternion(ortho.normalized(), PI) * r_q).normalized()
-	return (Quaternion(cur_in_parent, want_in_parent) * r_q).normalized()
-
-
-func _find_skeleton(root: Node) -> Skeleton3D:
-	if root is Skeleton3D:
-		return root as Skeleton3D
-	for child in root.get_children():
-		var found := _find_skeleton(child)
-		if found != null:
-			return found
-	return null
-
-
+	_forearm_stand_l = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.L", "hand.L", fa_ov_l, fa_dir_l)
+	_forearm_stand_r = CharacterRigScript.align_limb_bone(_skeleton, _rest_rot, "forearm.R", "hand.R", fa_ov_r, fa_dir_r)
 static func model_for_place(place: String) -> String:
 	if EXACT_MODELS.has(place):
 		return EXACT_MODELS[place]
@@ -755,7 +684,7 @@ static func apply_model_mesh_fix(root: Node, model_key: String) -> void:
 	## Исправляет скиннинг и геометрию надутых рукавов у моделей с утечкой весов на head/neck.
 	if root == null or model_key != "student_rakhlin_anim.glb":
 		return
-	var sk := _find_skeleton_static(root)
+	var sk := CharacterRigScript.find_skeleton(root)
 	if sk == null:
 		return
 	var chest_i: int = sk.find_bone("chest")
@@ -843,18 +772,6 @@ static func apply_model_mesh_fix(root: Node, model_key: String) -> void:
 		if ok_all and fixed_mesh.get_surface_count() == src_mesh.get_surface_count():
 			mi.mesh = fixed_mesh
 			mi.set_meta("rig_mesh_fixed", true)
-
-
-static func _find_skeleton_static(n: Node) -> Skeleton3D:
-	if n is Skeleton3D:
-		return n as Skeleton3D
-	for c in n.get_children():
-		var found := _find_skeleton_static(c)
-		if found != null:
-			return found
-	return null
-
-
 static func _collect_meshes_static(n: Node, out: Array[MeshInstance3D]) -> void:
 	if n is MeshInstance3D:
 		out.append(n as MeshInstance3D)

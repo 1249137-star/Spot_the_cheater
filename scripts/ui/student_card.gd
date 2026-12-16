@@ -25,6 +25,7 @@ var _dialog_input: LineEdit
 var _dialog_status: Label
 
 
+# --- Карточка и ввод ---
 func _ready() -> void:
 	add_to_group("student_card")
 	visible = false
@@ -159,14 +160,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Санкции с карточки ---
 func _apply_card_sanction(place: String, kind: String) -> void:
 	var session := get_tree().get_first_node_in_group("game_session")
 	if session == null or not session.has_method("apply_player_sanction"):
 		return
 	session.apply_player_sanction(place, kind)
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 
 func _input(event: InputEvent) -> void:
@@ -181,6 +182,7 @@ func _aimed_place() -> String:
 	return ""
 
 
+# --- Диалог улики и дополнительного варианта ---
 func _open_variant(place: String) -> void:
 	var session := get_tree().get_first_node_in_group("game_session")
 	var manager := get_tree().get_first_node_in_group("student_manager")
@@ -196,9 +198,8 @@ func _open_variant(place: String) -> void:
 		var res: Dictionary = session.apply_player_sanction(place, "extra_variant", str(next_v))
 		if not bool(res.get("ok", false)):
 			return
-		var ui_fx := get_node_or_null("/root/UiFx")
-		if ui_fx != null and ui_fx.has_method("play_click"):
-			ui_fx.play_click()
+		if UiFx != null:
+			UiFx.play_click()
 		var fb := get_tree().get_first_node_in_group("action_feedback")
 		if fb != null and fb.has_method("show_toast") and str(res.get("emit_reason", "")) == "no_greeting":
 			fb.show_toast("%s (%s): выдан доп. вариант %d" % [str(student.name), place, next_v], "info", 2.5)
@@ -226,9 +227,8 @@ func _open_variant(place: String) -> void:
 		bus.emit_signal("sanction_applied", place, "extra_variant", true, emit_reason)
 		bus.emit_signal("variant_changed", place)
 
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 	var fb := get_tree().get_first_node_in_group("action_feedback")
 	if fb != null and fb.has_method("show_toast") and emit_reason == "no_greeting":
@@ -277,6 +277,7 @@ func _open_dialog(place: String, mode: String) -> void:
 		_dialog_input.call_deferred("select_all")
 
 
+## Закрывает открытый диалог карточки (вызывается при завершении пары).
 func close_if_open() -> void:
 	if _dialog_open:
 		_close_dialog()
@@ -341,6 +342,7 @@ func _save_variant() -> void:
 	_close_dialog()
 
 
+# --- Вспомогательные методы ---
 func _method_for(student) -> String:
 	if student == null:
 		return "observation"
@@ -357,6 +359,7 @@ func _method_for(student) -> String:
 			return "observation"
 
 
+# --- Сборка диалога ---
 func _build_dialog() -> void:
 	var host := get_parent()
 	if host == null:

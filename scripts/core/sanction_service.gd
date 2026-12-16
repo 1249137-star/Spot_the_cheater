@@ -17,10 +17,12 @@ func _init(custom_sanctions: Dictionary = {}, custom_balance: Dictionary = {}) -
 	balance_cfg = custom_balance.duplicate(true) if not custom_balance.is_empty() else ConfigLoaderScript.load_balance()
 
 
+## Очищает кулдауны санкций по ученикам.
 func reset() -> void:
 	_cooldowns.clear()
 
 
+## Продвигает кулдауны санкций.
 func tick(delta: float) -> void:
 	if delta <= 0.0 or _cooldowns.is_empty():
 		return
@@ -35,11 +37,13 @@ func tick(delta: float) -> void:
 		_cooldowns.erase(key)
 
 
+## Остаток кулдауна санкции kind для ученика place.
 func cooldown_left(place: String, kind: String) -> float:
 	var key := "%s:%s" % [place, kind]
 	return maxf(float(_cooldowns.get(key, 0.0)), 0.0)
 
 
+## Проверяет, можно ли применить санкцию kind к ученику (причина, кулдаун, контекст).
 func can_apply(student, kind: String, context: Dictionary = {}) -> Dictionary:
 	if student == null:
 		return {"ok": false, "reason": "Ученик не выбран"}
@@ -73,6 +77,7 @@ func can_apply(student, kind: String, context: Dictionary = {}) -> Dictionary:
 			return {"ok": false, "reason": "Неизвестный тип санкции"}
 
 
+## Применяет санкцию и возвращает результат с текстом для HUD и признаком ложности.
 func apply(student, kind: String, context: Dictionary = {}) -> Dictionary:
 	var check: Dictionary = can_apply(student, kind, context)
 	if not bool(check.get("ok", false)):

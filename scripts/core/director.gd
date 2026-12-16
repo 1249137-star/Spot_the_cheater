@@ -19,6 +19,7 @@ func _init(rng_seed: int = 1, level_cfg: Dictionary = {}, custom_events_cfg: Dic
 	reset(rng_seed, level_cfg, custom_events_cfg)
 
 
+## Сбрасывает очередь событий, таймеры и seed RNG для новой пары.
 func reset(rng_seed: int = 1, level_cfg: Dictionary = {}, custom_events_cfg: Dictionary = {}) -> void:
 	if custom_events_cfg.is_empty():
 		events_cfg = ConfigLoaderScript.load_events()
@@ -40,6 +41,7 @@ func reset(rng_seed: int = 1, level_cfg: Dictionary = {}, custom_events_cfg: Dic
 	_next_event_timer = _rng.randf_range(65.0, 95.0)
 
 
+## Истина, если сейчас активно тяжёлое событие (деканат, сбой сети, звонок).
 func has_active_heavy() -> bool:
 	for entry_v in _active.values():
 		if entry_v is Dictionary and bool((entry_v as Dictionary).get("heavy", false)):
@@ -47,6 +49,7 @@ func has_active_heavy() -> bool:
 	return false
 
 
+## Запускает событие event_id немедленно или ставит в очередь по приоритету.
 func trigger_event(event_id: String) -> Dictionary:
 	if not events_cfg.has(event_id):
 		return {"ok": false, "started": false, "queued": false, "reason": "Неизвестное событие"}
@@ -73,6 +76,7 @@ func _start_event_now(event_id: String) -> void:
 	}
 
 
+## Продвигает активные события, запускает новые из очереди и возвращает {started, ended}.
 func tick(delta: float, context: Dictionary = {}) -> Dictionary:
 	var started: Array[String] = []
 	var ended: Array[Dictionary] = []
@@ -142,17 +146,12 @@ func tick(delta: float, context: Dictionary = {}) -> Dictionary:
 	return {"started": started, "ended": ended}
 
 
+## Истина, если событие event_id сейчас активно.
 func is_event_active(event_id: String) -> bool:
 	return _active.has(event_id)
 
 
-func get_event_time_left(event_id: String) -> float:
-	if not _active.has(event_id):
-		return 0.0
-	var entry: Dictionary = _active.get(event_id, {})
-	return maxf(0.0, float(entry.get("time_left", 0.0)))
-
-
+## Список id активных событий (для отладочной панели).
 func active_events_list() -> Array[String]:
 	var out: Array[String] = []
 	for k in _active.keys():
@@ -160,6 +159,7 @@ func active_events_list() -> Array[String]:
 	return out
 
 
+## Список id событий, ожидающих своей очереди.
 func queued_events_list() -> Array[String]:
 	var out: Array[String] = []
 	for ev in _queue:
@@ -167,14 +167,17 @@ func queued_events_list() -> Array[String]:
 	return out
 
 
+## Истина, если сейчас действует сбой сети Veyon.
 func is_network_outage() -> bool:
 	return is_event_active("network_outage")
 
 
+## Истина, если преподавателю сейчас звонят.
 func is_teacher_call_active() -> bool:
 	return is_event_active("teacher_call")
 
 
+## Бонус риска списывания во время контрольной точки.
 func get_checkpoint_risk_bonus() -> int:
 	if not is_event_active("checkpoint"):
 		return 0
@@ -182,13 +185,9 @@ func get_checkpoint_risk_bonus() -> int:
 	return int(cfg.get("risk_bonus", 1))
 
 
+## Завершает входящий звонок; true, если звонок был активен.
 func dismiss_teacher_call() -> bool:
 	if not _active.has("teacher_call"):
 		return false
 	_active.erase("teacher_call")
 	return true
-
-
-func get_event_title(event_id: String) -> String:
-	var cfg: Dictionary = events_cfg.get(event_id, {})
-	return str(cfg.get("title", event_id))

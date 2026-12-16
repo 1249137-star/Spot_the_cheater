@@ -106,6 +106,9 @@ var _collision_shape: CollisionShape3D = null
 var _lesson_ended: bool = false
 
 
+
+# --- Публичное состояние и взаимодействие ---
+## Включает или выключает коробку телефонов (доступна после бонуса магазина).
 func set_box_enabled(enabled: bool) -> void:
 	box_enabled = enabled
 	visible = enabled
@@ -175,6 +178,7 @@ func _find_classroom() -> Node3D:
 	return scene_root.find_child("Classroom", true, false) as Node3D
 
 
+## Взаимодействие [E] с коробкой: запуск сбора телефонов или открытие осмотра.
 func interact() -> void:
 	if not box_enabled:
 		return
@@ -205,6 +209,8 @@ func interact() -> void:
 			_open_inspect_ui()
 
 
+
+# --- Сбор телефонов учеников ---
 func _present_students(manager) -> Array:
 	var res: Array = []
 	if manager == null:
@@ -375,15 +381,19 @@ func _set_filled_count(count: int) -> void:
 		_phone_meshes[i].visible = i < _filled_count
 
 
+## Истина, если в коробке уже есть собранные телефоны.
 func has_collected_phones() -> bool:
 	return _filled_count > 0
 
 
+## Сообщает коробке, что пара закончилась.
 func mark_lesson_ended() -> void:
 	_lesson_ended = true
 	force_close()
 
 
+
+# --- Состояние коробки и завершение пары ---
 func _is_lesson_over_in_session(session: Node) -> bool:
 	if session == null:
 		return false
@@ -396,6 +406,7 @@ func _is_lesson_over_in_session(session: Node) -> bool:
 	return false
 
 
+## Выдаёт один телефон ученику при выходе из класса; true при успехе.
 func take_one_phone() -> bool:
 	if _filled_count <= 0:
 		return false
@@ -408,20 +419,24 @@ func take_one_phone() -> bool:
 	return true
 
 
+## Текущее состояние коробки (фаза сбора).
 func get_box_state() -> int:
 	return _state
 
 
+## Истина, если все телефоны в коробке уже проверены.
 func is_inspection_done() -> bool:
 	if not box_enabled:
 		return true
 	return _inspection_done
 
 
+## Истина, если открыт режим осмотра телефонов.
 func is_inspect_open() -> bool:
 	return _inspect_open
 
 
+## Принудительно закрывает осмотр и возвращает телефон на место.
 func force_close() -> void:
 	_kill_phone_tween()
 	_phone_animating = false
@@ -446,6 +461,8 @@ func force_close() -> void:
 		_check_inspection_complete()
 
 
+
+# --- Подсказки и озвучка ---
 func _current_prompt_text() -> String:
 	var session := get_tree().get_first_node_in_group("game_session")
 	if _lesson_ended or _is_lesson_over_in_session(session):
@@ -474,6 +491,8 @@ func _play_voice(key: String) -> void:
 		vm.play_voice(key, 1.0, "dialogue")
 
 
+
+# --- Осмотр телефонов: ввод, навигация и проверки ---
 func _input(event: InputEvent) -> void:
 	if not _inspect_open:
 		return
@@ -495,6 +514,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Открывает 3D-осмотр коробки и выбирает первый телефон.
 func _open_inspect_ui() -> void:
 	if _inspect_open:
 		return
@@ -525,6 +545,7 @@ func _open_inspect_ui() -> void:
 	_take_slot_to_hand(_current_slot, true)
 
 
+## Закрывает осмотр, возвращает камеру и управление преподавателю.
 func _close_inspect_ui() -> void:
 	if not _inspect_open:
 		return
@@ -631,6 +652,7 @@ func _switch_slot_animated(new_idx: int) -> void:
 	_take_slot_to_hand(_current_slot, use_anim)
 
 
+## Кнопка питания: отмечает телефон проверенным и показывает реакцию экрана или муляж.
 func _on_power_phone_pressed() -> void:
 	if _current_slot < 0 or _current_slot >= _slot_data.size():
 		return
@@ -648,9 +670,8 @@ func _on_power_phone_pressed() -> void:
 	if bool(slot["checked"]):
 		return
 	slot["checked"] = true
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 	_animate_side_button_press()
 	_check_inspection_complete()
@@ -674,6 +695,7 @@ func _on_power_phone_pressed() -> void:
 			ttw.tween_property(_held_phone, "global_transform", _hand_base_xform, 0.11)
 
 
+## Выключает режим полёта у проверяемого телефона, чтобы проверить SIM.
 func _on_airplane_off_pressed() -> void:
 	if _current_slot < 0 or _current_slot >= _slot_data.size():
 		return
@@ -682,9 +704,8 @@ func _on_airplane_off_pressed() -> void:
 	if not bool(slot["checked"]) or bool(slot["dead"]) or not bool(slot.get("airplane_mode", false)):
 		return
 	slot["airplane_mode"] = false
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 	_check_inspection_complete()
 	_refresh_inspect_view()
 	if bool(slot.get("has_sim", true)):
@@ -718,14 +739,7 @@ func _sequence_return_and_next(from_idx: int) -> void:
 		_refresh_inspect_view()
 
 
-func _on_check_all_pressed() -> void:
-	for i in range(_slot_data.size()):
-		_slot_data[i]["checked"] = true
-		_slot_data[i]["airplane_mode"] = false
-	_check_inspection_complete()
-	_refresh_inspect_view()
-
-
+## Спрашивает владельца проблемного телефона и запускает сцену с муляжом.
 func _on_ask_whose_pressed() -> void:
 	if _current_slot < 0 or _current_slot >= _slot_data.size():
 		return
@@ -785,6 +799,8 @@ func _on_ask_whose_pressed() -> void:
 	_play_fake_phone_culprit_scene(pl, st_name, slot_idx)
 
 
+
+# --- Анимации и сцена с муляжом ---
 func _restore_camera_to_box_after(player: Node, delay_sec: float) -> void:
 	await get_tree().create_timer(delay_sec, true).timeout
 	if not is_inside_tree() or not _inspect_open or not is_instance_valid(player):
@@ -1017,6 +1033,8 @@ func _apply_screen_visual_for_slot(idx: int) -> void:
 		_held_screen_mat.albedo_color = Color(0.14, 0.14, 0.16)
 
 
+
+# --- Обновление интерфейса осмотра ---
 func _refresh_inspect_view() -> void:
 	if _slot_data.is_empty():
 		return
@@ -1159,6 +1177,7 @@ func _style_dot_btn(btn: Button, bg: Color, border: Color, current: bool) -> voi
 	btn.add_theme_stylebox_override("pressed", st)
 
 
+## Проверяет, все ли телефоны осмотрены, и завершает инспекцию.
 func _check_inspection_complete() -> void:
 	if _slot_data.is_empty():
 		return
@@ -1178,6 +1197,9 @@ func _check_inspection_complete() -> void:
 		_toast("Все телефоны проверены! Откройте ПК -> Google и отправьте лабораторную!", "good", 4.5)
 
 
+
+# --- Сборка 3D-телефона и UI осмотра ---
+## Создаёт 3D-модель телефона в руке преподавателя (корпус, экран, кнопки).
 func _build_held_phone_3d() -> void:
 	_held_viewport = SubViewport.new()
 	_held_viewport.name = "HeldPhoneScreenViewport"
@@ -1445,38 +1467,7 @@ func _build_held_phone_3d() -> void:
 	_held_phone.add_child(usbc)
 
 
-func _make_phone_app_icon(glyph: String, title_txt: String, col: Color) -> VBoxContainer:
-	var vb := VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 2)
-
-	var tile := PanelContainer.new()
-	tile.custom_minimum_size = Vector2(40.0, 40.0)
-	tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var tst := StyleBoxFlat.new()
-	tst.bg_color = col
-	tst.set_corner_radius_all(10)
-	tile.add_theme_stylebox_override("panel", tst)
-	vb.add_child(tile)
-
-	var g_lbl := Label.new()
-	g_lbl.text = glyph
-	g_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	g_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	g_lbl.add_theme_font_size_override("font_size", 14)
-	g_lbl.add_theme_color_override("font_color", Color.WHITE)
-	tile.add_child(g_lbl)
-
-	if not title_txt.is_empty():
-		var t_lbl := Label.new()
-		t_lbl.text = title_txt
-		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		t_lbl.add_theme_font_size_override("font_size", 9)
-		t_lbl.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
-		vb.add_child(t_lbl)
-	return vb
-
-
+## Собирает интерфейс осмотра: счётчик, кнопки проверки и подсказки.
 func _build_inspect_ui() -> void:
 	_inspect_layer = CanvasLayer.new()
 	_inspect_layer.layer = 70
@@ -1643,6 +1634,8 @@ func _on_phone_screen_gui_input(event: InputEvent) -> void:
 		_on_power_phone_pressed()
 
 
+
+# --- Вспомогательные методы и сборка коробки ---
 func _toast(text: String, kind: String = "info", duration: float = 3.0) -> void:
 	var fb := get_tree().get_first_node_in_group("action_feedback")
 	if fb != null and fb.has_method("show_toast"):
@@ -1657,6 +1650,7 @@ func _shuffle_array(items: Array) -> void:
 		items[j] = tmp
 
 
+## Строит 3D-меш деревянной коробки с ячейками под телефоны.
 func _build_box_mesh() -> void:
 	var wood_mat := StandardMaterial3D.new()
 	wood_mat.albedo_color = Color(0.66, 0.48, 0.28)
@@ -1798,6 +1792,7 @@ func _build_collision() -> void:
 		cs.disabled = true
 
 
+## Создаёт подсказку взаимодействия [E] над коробкой.
 func _build_prompt_ui() -> void:
 	_prompt_layer = CanvasLayer.new()
 	_prompt_layer.layer = 45

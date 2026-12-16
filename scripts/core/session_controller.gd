@@ -51,6 +51,7 @@ func _init(initial_seed: int = 1, bus: Node = null, custom_balance: Dictionary =
 	reset_session(initial_seed)
 
 
+## Сбрасывает фазы, таймер, доверие и счётчики; при new_seed ≥ 0 пересоздаёт seed RNG.
 func reset_session(new_seed: int = -1) -> void:
 	if new_seed >= 0:
 		rng.set_seed(new_seed)
@@ -65,6 +66,7 @@ func reset_session(new_seed: int = -1) -> void:
 	_emit_accum = 0.0
 
 
+## Проверяет, разрешён ли переход из текущей фазы в to_phase по таблице ALLOWED_TRANSITIONS.
 func can_transition(to_phase: String) -> bool:
 	if not ALLOWED_TRANSITIONS.has(phase):
 		return false
@@ -72,6 +74,7 @@ func can_transition(to_phase: String) -> bool:
 	return to_phase in targets
 
 
+## Переводит контроллер в новую фазу, ставит часы на паузу вне Playing/Resolving и шлёт phase_changed.
 func transition_to(to_phase: String) -> bool:
 	if phase == to_phase:
 		return true
@@ -90,6 +93,7 @@ func transition_to(to_phase: String) -> bool:
 	return true
 
 
+## Ставит или снимает паузу, запоминая фазу, с которой ушли (Playing или Prep).
 func set_paused(value: bool) -> void:
 	if value:
 		if phase == PHASE_PLAYING or phase == PHASE_PREP:
@@ -102,6 +106,7 @@ func set_paused(value: bool) -> void:
 			transition_to(_phase_before_pause)
 
 
+## Сбрасывает сессию, проводит цепочку Menu → Briefing → Prep → Playing и запускает таймер.
 func start_playing(duration: float = -1.0) -> void:
 	reset_session()
 	if duration > 0.0:
@@ -120,6 +125,7 @@ func start_playing(duration: float = -1.0) -> void:
 		_bus.emit_signal("time_changed", time_left)
 
 
+## Продвигает симуляцию на raw_delta: часы, таймер и Resolving; возвращает эффективный шаг.
 func step(raw_delta: float, has_pending_submits: bool = false) -> float:
 	if phase != PHASE_PLAYING and phase != PHASE_RESOLVING:
 		return 0.0
@@ -149,6 +155,7 @@ func step(raw_delta: float, has_pending_submits: bool = false) -> float:
 	return sim_dt
 
 
+## Фиксирует успешную сдачу списанной работы и переводит пару в Resolving/Result.
 func register_cheat_submit(place: String = "", method: String = "", delay_seconds: float = 0.0) -> void:
 	if phase != PHASE_PLAYING and phase != PHASE_RESOLVING:
 		return
@@ -164,6 +171,7 @@ func register_cheat_submit(place: String = "", method: String = "", delay_second
 		_finish_to_result()
 
 
+## Меняет доверие класса в пределах trust_min..trust_max и возвращает новое значение.
 func change_trust(delta: int) -> int:
 	var min_val := int(balance.get("trust_min", 1))
 	var max_val := int(balance.get("trust_max", 10))
@@ -171,6 +179,7 @@ func change_trust(delta: int) -> int:
 	return trust
 
 
+## Собирает итог пары: победа/поражение, причина, виновник, остаток времени и seed.
 func build_result() -> Dictionary:
 	var is_win: bool = successful_cheats == 0 and trust > 5
 	var lose_reason: String = ""
@@ -193,6 +202,7 @@ func build_result() -> Dictionary:
 	}
 
 
+## Переводит контроллер в Result и публикует session_result в Bus.
 func _finish_to_result() -> void:
 	if not transition_to(PHASE_RESULT):
 		return

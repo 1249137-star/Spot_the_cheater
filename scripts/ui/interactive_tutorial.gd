@@ -47,6 +47,7 @@ var _hint_lbl: Label = null
 var _start_game_btn: Button = null
 
 
+# --- Жизненный цикл обучения ---
 func _ready() -> void:
 	layer = 90
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -55,6 +56,7 @@ func _ready() -> void:
 	_build_ui()
 
 
+## Запускает пошаговое обучение с первого шага и включает подсказки.
 func start() -> void:
 	active = true
 	_switching_game = false
@@ -75,6 +77,7 @@ func start() -> void:
 	_play_step_voice()
 
 
+## Останавливает обучение и скрывает панель подсказок.
 func stop() -> void:
 	active = false
 	visible = false
@@ -83,6 +86,7 @@ func stop() -> void:
 		vm.stop_channel("tutorial")
 
 
+# --- Основной цикл шагов ---
 func _process(delta: float) -> void:
 	if not active:
 		return
@@ -227,6 +231,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Управление шагами и подсказками ---
+## Переводит обучение на шаг next_step и обновляет тексты.
 func _advance_to(next_step: int) -> void:
 	_step = next_step
 	if _step == STEP_DONE:
@@ -241,9 +247,8 @@ func _flash_banner() -> void:
 	_flash_timer = 1.0
 	if _style != null:
 		_style.border_color = Color(0.3, 0.85, 0.48, 1.0)
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 
 func _play_step_voice() -> void:
@@ -344,9 +349,8 @@ func _switch_to_normal_game() -> void:
 	if bus != null:
 		bus.start_in_tutorial = false
 	get_tree().paused = false
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("fade_to_scene"):
-		ui_fx.fade_to_scene("res://scenes/game/game.tscn")
+	if UiFx != null:
+		UiFx.fade_to_scene("res://scenes/game/game.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/game/game.tscn")
 
@@ -384,6 +388,8 @@ func _refresh_text() -> void:
 			_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _step == STEP_DONE else Control.MOUSE_FILTER_IGNORE
 
 
+# --- Тексты шагов ---
+## Формирует заголовок и подсказку для текущего шага обучения.
 func _compute_step_texts() -> PackedStringArray:
 	var pc_open := _is_pc_open()
 	var app := _get_pc_active_app() if pc_open else ""
@@ -566,6 +572,8 @@ func _compute_step_texts() -> PackedStringArray:
 			])
 
 
+# --- Сборка интерфейса ---
+## Создаёт панель подсказок и кнопки управления обучением.
 func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -45,6 +45,7 @@ var _cooldown_sec: float = 0.0
 var _locked_by_upgrade: bool = false
 
 
+# --- Жизненный цикл и статусы ---
 func _ready() -> void:
 	STUDENTS = StudentRegistry.all()
 	for child in get_children():
@@ -62,11 +63,13 @@ func _process(_delta: float) -> void:
 	_refresh_overlay_panel()
 
 
+## Показывает или скрывает плашку блокировки Veyon (нет доступа).
 func set_locked_status(locked: bool) -> void:
 	_locked_by_upgrade = locked
 	_refresh_overlay_panel()
 
 
+## Показывает оставшееся время кулдауна Veyon.
 func set_cooldown_status(_active: bool, _seconds_left: float = 0.0) -> void:
 	_cooldown_active = false
 	_cooldown_sec = 0.0
@@ -84,6 +87,7 @@ func _refresh_overlay_panel() -> void:
 		_outage_panel.visible = false
 
 
+# --- Привязка экранов учеников ---
 func _get_screens_sim() -> Node:
 	return get_tree().get_first_node_in_group("student_screens_sim")
 
@@ -106,6 +110,7 @@ func _bind_sim_textures() -> void:
 	_refresh_selection()
 
 
+# --- Сборка сетки 5x3 ---
 func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.color = COL_BG
@@ -236,6 +241,7 @@ func _build_ui() -> void:
 	_outage_panel.add_child(_outage_lbl)
 
 
+# --- Строка ученика и действия ---
 func _make_tool_btn(title: String) -> Button:
 	var btn := Button.new()
 	btn.text = title
@@ -291,6 +297,7 @@ func _make_student_card(idx: int) -> PanelContainer:
 	return card
 
 
+# --- Выбор и обновление карточек ---
 func _on_card_gui_input(event: InputEvent, idx: int) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_selected_idx = idx

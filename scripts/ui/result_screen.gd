@@ -69,6 +69,8 @@ var _tg_head_avatar_style: StyleBoxFlat = null
 var _tg_msg_avatar_style: StyleBoxFlat = null
 
 
+
+# --- Жизненный цикл и показ результата ---
 func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -77,6 +79,7 @@ func _ready() -> void:
 	_build_ui()
 
 
+## Показывает экран итогов пары: уведомление Telegram, письмо-ведомость и оценку.
 func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 	_inside_pc = inside_pc
 	var is_win := bool(result.get("win", false))
@@ -194,11 +197,14 @@ func show_result(result: Dictionary, inside_pc: bool = false) -> void:
 	_show_notification()
 
 
+## Скрывает итоги, открытые внутри ПК (при закрытии оверлея).
 func hide_from_pc() -> void:
 	if _inside_pc and visible:
 		visible = false
 
 
+
+# --- Компоновка панелей ---
 func _fit_inside_pc() -> void:
 	_layout_panels()
 
@@ -339,9 +345,8 @@ func _show_notification() -> void:
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_notif_panel, "modulate:a", 1.0, 0.28)
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 
 func _open_letter() -> void:
@@ -352,9 +357,8 @@ func _open_letter() -> void:
 	_letter_panel.visible = true
 	if _inside_pc:
 		_fit_inside_pc.call_deferred()
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("play_click"):
-		ui_fx.play_click()
+	if UiFx != null:
+		UiFx.play_click()
 
 
 func _close_letter() -> void:
@@ -362,6 +366,8 @@ func _close_letter() -> void:
 	_letter_panel.visible = false
 
 
+
+# --- Сборка интерфейса ---
 func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -379,11 +385,12 @@ func _build_ui() -> void:
 	_build_notification(root)
 	_build_letter_modal(root)
 
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("bind_controls"):
-		ui_fx.bind_controls(self)
+	if UiFx != null:
+		UiFx.bind_controls(self)
 
 
+
+# --- Панель Excel с ведомостью ---
 func _build_excel_panel(parent: Control) -> void:
 	_excel_panel = PanelContainer.new()
 	_excel_panel.custom_minimum_size = Vector2(360.0, 280.0)
@@ -603,6 +610,8 @@ func _build_excel_panel(parent: Control) -> void:
 	_survey_row.add_child(_survey_status_lbl)
 
 
+
+# --- Уведомление Telegram ---
 func _build_notification(root: Control) -> void:
 	_notif_panel = PanelContainer.new()
 	_notif_panel.anchor_left = 1.0
@@ -708,6 +717,8 @@ func _build_notification(root: Control) -> void:
 	vbox.add_child(_notif_preview_lbl)
 
 
+
+# --- Модальное письмо-ведомость ---
 func _build_letter_modal(root: Control) -> void:
 	_letter_dim = ColorRect.new()
 	_letter_dim.color = Color(0.0, 0.0, 0.0, 0.68)
@@ -1329,6 +1340,8 @@ func _build_letter_modal(root: Control) -> void:
 	buttons.add_child(restart_btn)
 
 
+
+# --- Вспомогательные методы и действия ---
 func _on_notif_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_open_letter()
@@ -1406,9 +1419,8 @@ func _on_restart_pressed() -> void:
 
 func _on_menu_pressed() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("fade_to_scene"):
-		ui_fx.fade_to_scene("res://scenes/ui/main_menu.tscn")
+	if UiFx != null:
+		UiFx.fade_to_scene("res://scenes/ui/main_menu.tscn")
 	else:
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
@@ -1456,9 +1468,8 @@ func _animate_stars(stars_val: int) -> void:
 		tw.tween_interval(0.10 * float(i))
 		tw.tween_callback(func() -> void:
 			lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.16))
-			var ui_fx := get_node_or_null("/root/UiFx")
-			if ui_fx != null and ui_fx.has_method("play_click"):
-				ui_fx.play_click()
+			if UiFx != null:
+				UiFx.play_click()
 		)
 		tw.tween_property(lbl, "scale", Vector2(1.22, 1.22), 0.12)
 		tw.tween_property(lbl, "scale", Vector2.ONE, 0.10)

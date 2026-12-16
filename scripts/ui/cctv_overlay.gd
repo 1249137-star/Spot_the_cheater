@@ -29,6 +29,7 @@ var _boot_lbl: Label = null
 var _win_boot_screen: Control = null
 
 
+# --- Жизненный цикл и ввод ---
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
@@ -66,6 +67,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Оверлей рабочего стола ПК ---
+## Открывает полноэкранный рабочий стол ПК и выключает управление преподавателем.
 func open() -> void:
 	if is_open:
 		return
@@ -113,6 +116,7 @@ func open() -> void:
 	opened.emit()
 
 
+## Закрывает рабочий стол ПК и возвращает управление преподавателю.
 func close() -> void:
 	if not is_open:
 		return
@@ -147,6 +151,7 @@ func close() -> void:
 	closed.emit()
 
 
+# --- Синхронизация с 3D-монитором ---
 func _fit_desktop() -> void:
 	var available := frame.size - Vector2(10.0, 10.0)
 	if available.x < 10.0 or available.y < 10.0:
@@ -177,6 +182,7 @@ func _on_dim_gui_input(event: InputEvent) -> void:
 		close()
 
 
+# --- Оверлей питания ---
 func _build_power_overlay() -> void:
 	_power_overlay = ColorRect.new()
 	_power_overlay.color = Color(0.0, 0.0, 0.0, 1.0)

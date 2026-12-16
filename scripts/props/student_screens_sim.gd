@@ -36,6 +36,7 @@ var _config_applied: bool = false
 var _paint_cursor: int = 0
 
 
+# --- Инициализация и настройка экранов ---
 func _ready() -> void:
 	add_to_group("student_screens_sim")
 	_rng.randomize()
@@ -68,7 +69,6 @@ func _setup_screens() -> void:
 		var student_name: String = StudentRegistry.by_place(place).get("name", place)
 		var ui_refs := _build_vs_ui(vp, place, student_name)
 		var code_label: RichTextLabel = ui_refs["code_label"]
-		var lock_overlay: ColorRect = ui_refs["lock_overlay"]
 		var overlays: Dictionary = ui_refs["overlays"]
 		var ide_bar: ColorRect = ui_refs["ide_bar"]
 
@@ -87,7 +87,6 @@ func _setup_screens() -> void:
 			"viewport": vp,
 			"texture": vp.get_texture(),
 			"label": code_label,
-			"lock_overlay": lock_overlay,
 			"overlays": overlays,
 			"ide_bar": ide_bar,
 			"state": -1,
@@ -95,7 +94,6 @@ func _setup_screens() -> void:
 			"pos": start_pos,
 			"powered": powered_on,
 			"broken": false,
-			"locked": false,
 			"in_ide": true,
 			"boot_stage": 3 if powered_on else 0,
 			"boot_t": 0.0,
@@ -122,6 +120,8 @@ func _setup_screens() -> void:
 		configure_for_difficulty(_config_preset, _config_tutorial)
 
 
+# --- Управление питанием и сложностью ---
+## Настраивает экраны под пресет сложности и режим обучения.
 func configure_for_difficulty(preset: String, is_tutorial: bool = false) -> void:
 	_config_preset = preset
 	_config_tutorial = is_tutorial
@@ -197,6 +197,7 @@ func configure_for_difficulty(preset: String, is_tutorial: bool = false) -> void
 			st.pc_broken = broken_places.has(str(st.place))
 
 
+## Включает или выключает все экраны учеников.
 func set_powered_on(value: bool) -> void:
 	powered_on = value
 	var manager = _get_manager()
@@ -212,6 +213,7 @@ func set_powered_on(value: bool) -> void:
 			_apply_item_power(item, true)
 
 
+## Включает или выключает экран конкретного места.
 func set_screen_powered(place: String, value: bool) -> void:
 	if not _screen_by_place.has(place):
 		return
@@ -257,6 +259,7 @@ func _request_redraw(item: Dictionary, immediate: bool = false) -> void:
 		item["dirty"] = true
 
 
+# --- Специальные оверлеи ---
 func _show_special_overlay(item: Dictionary, overlay_key: String) -> void:
 	var overlays: Dictionary = item["overlays"]
 	var changed: bool = false
@@ -277,12 +280,11 @@ func _is_lab_published() -> bool:
 	return bool(session.get("lab_published"))
 
 
+# --- Основной цикл анимации экранов ---
 func _process(delta: float) -> void:
 	var lab_ready: bool = _is_lab_published()
 	for item in _screens:
 		if not powered_on or not bool(item.get("powered", false)):
-			continue
-		if item["locked"]:
 			continue
 		if bool(item.get("broken", false)):
 			continue
@@ -416,6 +418,7 @@ func _sync_state_overlays(item: Dictionary, state: int) -> void:
 	_request_redraw(item, true)
 
 
+## Показывает безобидное окно (docs/console) на время duration — оно не считается уликой.
 func set_benign_window(place: String, mode: String, duration: float = 8.0) -> void:
 	if not _screen_by_place.has(place):
 		return
@@ -432,35 +435,22 @@ func set_benign_window(place: String, mode: String, duration: float = 8.0) -> vo
 		_show_special_overlay(item, mode)
 
 
+# --- Публичные запросы к экранам ---
+## Возвращает текстуру экрана ученика для Veyon/CCTV.
 func get_screen_texture(place: String) -> Texture2D:
 	if _screen_by_place.has(place):
 		return _screen_by_place[place]["texture"] as Texture2D
 	return null
 
 
-func set_locked(place: String, locked: bool) -> void:
-	if not _screen_by_place.has(place):
-		return
-	var entry: Dictionary = _screen_by_place[place]
-	entry["locked"] = locked
-	var overlay: ColorRect = entry["lock_overlay"]
-	if overlay != null:
-		overlay.visible = locked
-	_request_redraw(entry, true)
-
-
-func is_locked(place: String) -> bool:
-	if _screen_by_place.has(place):
-		return bool(_screen_by_place[place]["locked"])
-	return false
-
-
+## Истина, если экран ученика сейчас показывает редактор кода.
 func is_in_ide(place: String) -> bool:
 	if _screen_by_place.has(place):
 		return bool(_screen_by_place[place].get("in_ide", false))
 	return false
 
 
+## Истина, если ученик сейчас списывает через ИИ, поиск или Classroom.
 func is_ai_cheater(place: String) -> bool:
 	var manager = _get_manager()
 	if manager == null:
@@ -471,6 +461,7 @@ func is_ai_cheater(place: String) -> bool:
 	return bool(st.is_cheating()) or float(st.copied) > 0.0
 
 
+# --- Сборка 2D-интерфейса экрана ученика ---
 func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dictionary:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -609,30 +600,14 @@ func _build_vs_ui(vp: SubViewport, place: String, student_name: String) -> Dicti
 		"sleep": _make_sleep_overlay(state_layer),
 	}
 
-	# Оверлей блокировки ПК (синхронно отображается и на 3D-мониторе, и в Veyon)
-	var lock_overlay := ColorRect.new()
-	lock_overlay.visible = false
-	lock_overlay.color = Color(0.05, 0.06, 0.08, 0.90)
-	lock_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(lock_overlay)
-
-	var lock_lbl := Label.new()
-	lock_lbl.text = "🔒 ЗАБЛОКИРОВАНО"
-	lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lock_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lock_lbl.add_theme_font_size_override("font_size", 20)
-	lock_lbl.add_theme_color_override("font_color", Color(0.95, 0.35, 0.35))
-	lock_overlay.add_child(lock_lbl)
-
 	return {
 		"code_label": code_lbl,
-		"lock_overlay": lock_overlay,
 		"overlays": overlays,
 		"ide_bar": ide_pack["bar"],
 	}
 
 
+# --- Хелперы оверлеев ---
 func _make_overlay(parent: Control, color: Color) -> ColorRect:
 	var bg := ColorRect.new()
 	bg.color = color
@@ -715,6 +690,7 @@ func _overlay_panel(parent: Control, x: float, y: float, w: float, h: float, bg:
 	return p
 
 
+# --- Оверлеи приложений и состояний ---
 func _make_desktop_overlay(parent: Control, student_name: String) -> ColorRect:
 	# Рабочий стол Windows 10 с реальными обоями из assets/ui/win10_wallpaper.png
 	var bg := _make_overlay(parent, Color(0.03, 0.14, 0.30))
@@ -962,6 +938,7 @@ func _make_sleep_overlay(parent: Control) -> ColorRect:
 	return bg
 
 
+# --- Подсветка кода ---
 func _highlight_csharp(src: String) -> String:
 	var escaped := src.replace("[", "[lb]")
 	var lines := escaped.split("\n")

@@ -18,6 +18,7 @@ var _summary: Label
 var _button: Control
 
 
+# --- Жизненный цикл и ввод ---
 func _ready() -> void:
 	add_to_group("evidence_journal")
 	_build()
@@ -35,6 +36,7 @@ func _process(_delta: float) -> void:
 		_connect_store()
 
 
+# --- Сборка интерфейса ---
 func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -152,6 +154,7 @@ func _toggle() -> void:
 		open()
 
 
+## Открывает блокнот улик, перестраивает список и освобождает курсор.
 func open() -> void:
 	if _is_open or get_tree().paused:
 		return
@@ -174,6 +177,7 @@ func open() -> void:
 	_rebuild()
 
 
+## Закрывает блокнот улик и возвращает управление преподавателю.
 func close() -> void:
 	if not _is_open:
 		return
@@ -187,6 +191,7 @@ func close() -> void:
 		_player.set_controls_enabled(true)
 
 
+# --- Открытие, закрытие и обновление ---
 func _on_dim_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		close()
@@ -248,6 +253,7 @@ func _rebuild() -> void:
 		_list.add_child(HSeparator.new())
 
 
+# --- Строка улики ---
 func _make_entry_row(entry: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)

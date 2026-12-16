@@ -5,32 +5,21 @@ extends RefCounted
 ## ChatGPT Dark, Google Classroom M3, Telegram Night, Veyon Master).
 
 # Windows 11 / Fluent 2
-const FLUENT_BG_BASE := Color("#0a0a0d")
 const FLUENT_BG_PANEL := Color("#121217")
 const FLUENT_BG_CARD := Color("#18181f")
 const FLUENT_BG_HOVER := Color("#26161a")
-const FLUENT_STROKE_1 := Color("#ef4444")
-const FLUENT_STROKE_2 := Color("#7f1d1d")
 const FLUENT_STROKE_3 := Color("#2c1d21")
 const FLUENT_ACCENT := Color("#dc2626")
 const FLUENT_ACCENT_LIGHT := Color("#ef4444")
-const FLUENT_NY_ACCENT := Color("#dc2626")
 
 # Excel 365
 const EXCEL_GREEN := Color("#107c41")
 const EXCEL_GREEN_DARK := Color("#0c5c30")
-const EXCEL_RIBBON := Color("#f5f5f5")
-const EXCEL_HEAD := Color("#fafafa")
-const EXCEL_BORDER := Color("#e0e0e0")
-const EXCEL_TEXT := Color("#242424")
 
 # ChatGPT Dark
 const GPT_SIDEBAR := Color("#171717")
 const GPT_CANVAS := Color("#212121")
-const GPT_BUBBLE := Color("#2f2f2f")
 const GPT_TEXT := Color("#ececec")
-const GPT_MUTED := Color("#b4b4b4")
-const GPT_GREEN := Color("#10a37f")
 
 # Google Classroom (Material 3)
 const CLS_SHELL := Color("#f0f4f9")

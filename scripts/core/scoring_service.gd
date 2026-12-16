@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Система рангов S/A/B/C, репутации, улучшений, достижений и ежедневного сида.
 
+const SaveServiceScript = preload("res://scripts/core/save_service.gd")
+
 const UPGRADES := {
 	"fishing_game": {
 		"title": "Игра «Рыбалка 2D»",
@@ -77,6 +79,7 @@ const ACHIEVEMENT_TITLES := {
 }
 
 
+## Считает оценку S/A/B/C, награду репутации и список достижений по итогам пары.
 static func calculate_grade(result: Dictionary) -> Dictionary:
 	var is_win: bool = bool(result.get("win", false))
 	var trust: int = int(result.get("trust", 7))
@@ -115,6 +118,7 @@ static func calculate_grade(result: Dictionary) -> Dictionary:
 	}
 
 
+## Возвращает детерминированный seed из даты (ГГГГММДД) для ежедневного режима.
 static func daily_seed(date_dict: Dictionary = {}) -> int:
 	var d: Dictionary = Time.get_date_dict_from_system() if date_dict.is_empty() else date_dict
 	var y: int = int(d.get("year", 2026))
@@ -123,10 +127,12 @@ static func daily_seed(date_dict: Dictionary = {}) -> int:
 	return maxi(y * 10000 + m * 100 + day, 1)
 
 
+## Человекочитаемое название достижения по id.
 static func achievement_title(ach_id: String) -> String:
 	return str(ACHIEVEMENT_TITLES.get(ach_id, ach_id))
 
 
+## Проверяет, куплено ли улучшение или бонус в профиле.
 static func has_upgrade(save_data: Dictionary, upgrade_id: String) -> bool:
 	var prof = save_data.get("profile", {})
 	if not (prof is Dictionary):
@@ -135,6 +141,7 @@ static func has_upgrade(save_data: Dictionary, upgrade_id: String) -> bool:
 	return (ups is Array) and (ups as Array).has(upgrade_id)
 
 
+## Покупает улучшение за репутацию и возвращает {ok, reason, data}.
 static func buy_upgrade(save_data: Dictionary, upgrade_id: String) -> Dictionary:
 	if not UPGRADES.has(upgrade_id):
 		return {"ok": false, "reason": "Неизвестное улучшение", "data": save_data}
@@ -160,6 +167,7 @@ static func buy_upgrade(save_data: Dictionary, upgrade_id: String) -> Dictionary
 	return {"ok": true, "reason": "", "data": data}
 
 
+## Истина, если сложность пройдена (учитывает ранги calm < normal < hard).
 static func has_completed_difficulty(save_data: Dictionary, diff_id: String) -> bool:
 	var prof = save_data.get("profile", {})
 	if not (prof is Dictionary):
@@ -181,6 +189,7 @@ static func has_completed_difficulty(save_data: Dictionary, diff_id: String) -> 
 	return false
 
 
+## Выдаёт бонус магазина после требуемой сложности и добавляет Telegram-письмо.
 static func claim_shop_bonus(save_data: Dictionary, bonus_id: String) -> Dictionary:
 	if not UPGRADES.has(bonus_id):
 		return {"ok": false, "reason": "Неизвестный бонус", "data": save_data}
@@ -208,13 +217,12 @@ static func claim_shop_bonus(save_data: Dictionary, bonus_id: String) -> Diction
 	var tg_title: String = str(cfg.get("tg_title", cfg.get("title", bonus_id)))
 	var tg_body: String = str(cfg.get("tg_body", cfg.get("desc", "")))
 	if not tg_body.is_empty():
-		var save_script := load("res://scripts/core/save_service.gd")
-		if save_script != null:
-			data = save_script.append_telegram_message(data, tg_sender, tg_title, tg_body, "shop_" + bonus_id)
+		data = SaveServiceScript.append_telegram_message(data, tg_sender, tg_title, tg_body, "shop_" + bonus_id)
 
 	return {"ok": true, "reason": "", "data": data}
 
 
+## Истина, если все бонусы магазина уже получены.
 static func are_all_shop_bonuses_unlocked(save_data: Dictionary) -> bool:
 	for bid in SHOP_BONUSES:
 		if not has_upgrade(save_data, bid):
@@ -222,12 +230,11 @@ static func are_all_shop_bonuses_unlocked(save_data: Dictionary) -> bool:
 	return true
 
 
+## Открывает все сложности и бонусы магазина (кнопка в настройках паузы).
 static func unlock_all_shop(save_data: Dictionary) -> Dictionary:
-	var save_script := load("res://scripts/core/save_service.gd")
 	var data: Dictionary = save_data.duplicate(true)
-	if save_script != null:
-		for diff_id in ["tutorial", "calm", "normal", "hard"]:
-			data = save_script.record_difficulty_win(data, diff_id)
+	for diff_id in ["tutorial", "calm", "normal", "hard"]:
+		data = SaveServiceScript.record_difficulty_win(data, diff_id)
 	for bid in SHOP_BONUSES:
 		if not has_upgrade(data, bid):
 			var res: Dictionary = claim_shop_bonus(data, bid)

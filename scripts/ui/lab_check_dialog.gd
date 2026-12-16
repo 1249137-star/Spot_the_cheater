@@ -157,6 +157,8 @@ var _blind_pass_btn: Button = null
 var _pass_btn: Button = null
 
 
+
+# --- Жизненный цикл и запрос на защиту ---
 func _ready() -> void:
 	layer = 75
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -165,10 +167,12 @@ func _ready() -> void:
 		_build_ui()
 
 
+## Истина, если диалог защиты ЛР сейчас открыт.
 func is_busy() -> bool:
 	return _prompt_visible or _review_open
 
 
+## Открывает защиту ЛР для ученика student и показывает запрос.
 func show_request(student) -> void:
 	if _prompt_lbl == null:
 		_build_ui()
@@ -200,6 +204,8 @@ func show_request(student) -> void:
 	_review_root.visible = false
 
 
+
+# --- Данные и вспомогательные методы ---
 func _load_infractions(place: String) -> Array[String]:
 	var session := get_tree().get_first_node_in_group("game_session")
 	if session != null and session.has_method("get_student_infractions"):
@@ -207,6 +213,7 @@ func _load_infractions(place: String) -> Array[String]:
 	return []
 
 
+## Закрывает все окна защиты ЛР.
 func hide_all() -> void:
 	_prompt_visible = false
 	_review_open = false
@@ -218,6 +225,8 @@ func hide_all() -> void:
 	_student = null
 
 
+
+# --- Ввод ---
 func _input(event: InputEvent) -> void:
 	if not _prompt_visible and not _review_open:
 		return
@@ -263,6 +272,9 @@ func _on_decline_request() -> void:
 		resolved.emit(st, false)
 
 
+
+# --- Окно проверки кода и вопросов ---
+## Открывает окно проверки кода и вопросов по ЛР.
 func _open_review_window() -> void:
 	_review_open = true
 	_condition_checked = false
@@ -392,6 +404,7 @@ func _set_ai_verdict_style(kind: String, text: String) -> void:
 	_ai_verdict_panel.add_theme_stylebox_override("panel", st)
 
 
+## Проверяет условие задачи через ИИ и показывает вердикт.
 func _on_check_condition() -> void:
 	if _student == null or _condition_checked or _ai_checking:
 		return
@@ -452,6 +465,7 @@ func _unlock_tactics() -> void:
 			_q_buttons[i].disabled = false
 
 
+## Задаёт ученику вопрос по коду и обновляет подозрение.
 func _on_ask_question(idx: int) -> void:
 	if _student == null or idx < 0 or idx >= _questions.size() or not _condition_checked:
 		return
@@ -542,10 +556,14 @@ func _refresh_controls_and_suspicion() -> void:
 	_status_lbl.text = "Верных: %d/3 · Провалов: %d · Подозрение: %d%%" % [_good_answers, _fail_count, _suspicion]
 
 
+
+# --- Итоги защиты ---
+## Принимает работу и завершает защиту.
 func _on_grade_pass() -> void:
 	_finish_review(true)
 
 
+## Отправляет работу на доработку.
 func _on_send_back() -> void:
 	if _good_answers >= 3 and _fail_count == 0 and not _ai_mismatch_found:
 		var vm := get_tree().get_first_node_in_group("voice_manager")
@@ -558,6 +576,7 @@ func _on_send_back() -> void:
 	_finish_review(false)
 
 
+## Выдаёт доп. вариант и отправляет ученика доделывать.
 func _on_extra_variant_and_send_back() -> void:
 	if _student == null:
 		return
@@ -578,6 +597,7 @@ func _on_extra_variant_and_send_back() -> void:
 	_finish_review(false)
 
 
+## Завершает проверку, скрывает окно и сообщает результат сигналом resolved.
 func _finish_review(accepted: bool) -> void:
 	var st = _student
 	hide_all()
@@ -609,6 +629,9 @@ func _template_for_place(place: String) -> Dictionary:
 			return CODE_TEMPLATES["general"]
 
 
+
+# --- Сборка интерфейса ---
+## Собирает интерфейс защиты ЛР: код, чат с учеником, кнопки и подсказки.
 func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -975,6 +998,8 @@ func _build_ui() -> void:
 	right_v.add_child(_qa_lbl)
 
 
+
+# --- Чат ---
 func _clear_chat() -> void:
 	if _chat_box == null:
 		return

@@ -30,7 +30,6 @@ var _unlock_shop_btn: Button = null
 var _colorblind_check: CheckBox = null
 var _subtitles_check: CheckBox = null
 var _highlight_check: CheckBox = null
-var _new_year_check: CheckBox = null
 
 
 func _ready() -> void:
@@ -49,12 +48,6 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		var tut := get_tree().get_first_node_in_group("tutorial_phone")
-		if tut != null and bool(tut.get("is_open")):
-			return
-		var prep := get_tree().get_first_node_in_group("prep_overlay")
-		if prep != null and bool(prep.get("is_open")):
-			return
 		if get_tree().paused:
 			_resume()
 		else:
@@ -379,6 +372,14 @@ func _build_settings_panel() -> void:
 	_highlight_check.toggled.connect(_on_accessibility_toggled.bind("highlight_tells"))
 	_settings_box.add_child(_highlight_check)
 
+	_unlock_shop_btn = Button.new()
+	_unlock_shop_btn.text = "Разблокировать весь магазин"
+	_unlock_shop_btn.custom_minimum_size = Vector2(0, 40)
+	_unlock_shop_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiStyleScript.style_button(_unlock_shop_btn, Color(0.14, 0.26, 0.2), Color(0.2, 0.36, 0.28), Color(0.1, 0.2, 0.16), Color(1, 1, 1, 0.14), Color.WHITE, 10, 14.0, 8.0, 4)
+	_unlock_shop_btn.pressed.connect(_on_unlock_all_shop_pressed)
+	_settings_box.add_child(_unlock_shop_btn)
+
 	var back_btn := Button.new()
 	back_btn.text = "Назад"
 	back_btn.custom_minimum_size = Vector2(0, 44)
@@ -422,30 +423,22 @@ func _on_ui_scale_changed(val: float) -> void:
 	if _ui_scale_value != null:
 		_ui_scale_value.text = "%d%%  " % int(roundf(val))
 	var factor: float = clampf(val / 100.0, 0.8, 1.5)
-	var bus := get_node_or_null("/root/Bus")
-	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "ui_scale", factor, bus)
-	SaveServiceScript.save_data(upd)
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("apply_ui_scale"):
-		ui_fx.apply_ui_scale(factor)
+	SaveServiceScript.update_setting("ui_scale", factor)
+	if UiFx != null:
+		UiFx.apply_ui_scale(factor)
 
 
 func _on_accessibility_toggled(pressed: bool, key: String) -> void:
-	var bus := get_node_or_null("/root/Bus")
-	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), key, pressed, bus)
-	SaveServiceScript.save_data(upd)
+	SaveServiceScript.update_setting(key, pressed)
 
 
 func _on_vol_changed(val: float) -> void:
 	if _vol_value != null:
 		_vol_value.text = "%d%%  " % int(roundf(val))
 	var lin: float = clampf(val / 100.0, 0.0, 1.0)
-	var bus := get_node_or_null("/root/Bus")
-	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "sound_volume", lin, bus)
-	SaveServiceScript.save_data(upd)
-	var ui_fx := get_node_or_null("/root/UiFx")
-	if ui_fx != null and ui_fx.has_method("apply_sound_volume"):
-		ui_fx.apply_sound_volume(lin)
+	SaveServiceScript.update_setting("sound_volume", lin)
+	if UiFx != null:
+		UiFx.apply_sound_volume(lin)
 
 
 func _on_sens_changed(val: float) -> void:
@@ -453,9 +446,7 @@ func _on_sens_changed(val: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null and "mouse_sensitivity" in player:
 		player.mouse_sensitivity = val / 1000.0
-	var bus := get_node_or_null("/root/Bus")
-	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "mouse_sensitivity", val, bus)
-	SaveServiceScript.save_data(upd)
+	SaveServiceScript.update_setting("mouse_sensitivity", val)
 
 
 func _on_fullscreen_toggled(pressed: bool) -> void:
@@ -463,9 +454,7 @@ func _on_fullscreen_toggled(pressed: bool) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	var bus := get_node_or_null("/root/Bus")
-	var upd: Dictionary = SaveServiceScript.set_setting(SaveServiceScript.load_data(), "fullscreen", pressed, bus)
-	SaveServiceScript.save_data(upd)
+	SaveServiceScript.update_setting("fullscreen", pressed)
 
 
 func _refresh_unlock_shop_btn() -> void:

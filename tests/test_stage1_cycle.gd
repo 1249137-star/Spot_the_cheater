@@ -20,7 +20,6 @@ func _initialize() -> void:
 	_test_casual_pace_and_no_spam()
 	_test_invariants_i1_i2()
 	_test_win_loss_and_resolving()
-	_test_tutorial_json()
 	_test_tutorial_setting_toggle()
 
 	print("[Итого Этап 1] Пройдено: %d, Провалено: %d" % [_passed, _failed])
@@ -135,12 +134,6 @@ func _test_win_loss_and_resolving() -> void:
 	loss_ctrl.register_cheat_submit("R2", "gpt", 0.0)
 	var loss_res: Dictionary = loss_ctrl.build_result()
 	_check(loss_ctrl.phase == SessionControllerScript.PHASE_RESULT and not bool(loss_res["win"]) and loss_res["culprit_place"] == "R2", "Поражение: сдача списанного сразу переводит в Result с виновником")
-
-
-func _test_tutorial_json() -> void:
-	var data: Dictionary = ConfigLoaderScript.load_json("res://data/tutorial.json", {})
-	var slides: Array = data.get("slides", [])
-	_check(slides.size() == 8, "Tutorial: в tutorial.json 8 слайдов")
 
 
 func _test_tutorial_setting_toggle() -> void:

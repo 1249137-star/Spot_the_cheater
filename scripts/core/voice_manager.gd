@@ -15,6 +15,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 
 
+## Проигрывает реплику ученика, подбирая гендерный вариант (_f/_m) по месту place.
 func play_student_voice(base_key: String, place: String, pitch: float = 1.0, channel: String = "") -> void:
 	if base_key.is_empty():
 		return
@@ -26,6 +27,7 @@ func play_student_voice(base_key: String, place: String, pitch: float = 1.0, cha
 		play_voice(base_key, pitch, channel)
 
 
+## Проигрывает озвучку по ключу; с channel заменяет предыдущую реплику на этом канале.
 func play_voice(key: String, pitch: float = 1.0, channel: String = "") -> void:
 	if key.is_empty():
 		return
@@ -65,6 +67,7 @@ func play_voice(key: String, pitch: float = 1.0, channel: String = "") -> void:
 	player.play()
 
 
+## Останавливает и освобождает плеер указанного канала.
 func stop_channel(channel: String) -> void:
 	if _players_by_channel.has(channel):
 		var p = _players_by_channel[channel]

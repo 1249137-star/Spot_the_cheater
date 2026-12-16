@@ -29,6 +29,7 @@ func _init(rng_seed: int = 1, tools_list: Array = []) -> void:
 	reset(rng_seed, tools_list)
 
 
+## Сбрасывает кулдауны, активные эффекты и seed RNG.
 func reset(rng_seed: int = 1, tools_list: Array = []) -> void:
 	_rng.seed = maxi(rng_seed, 1) * 9173 + 17
 	if tools_list.is_empty():
@@ -51,6 +52,7 @@ func reset(rng_seed: int = 1, tools_list: Array = []) -> void:
 	tools_used_count = 0
 
 
+## Применяет купленные улучшения (кулдауны Wi-Fi, взгляда и зеркала).
 func apply_upgrades(upgrades: Array) -> void:
 	wifi_cooldown_mult = 1.0
 	glare_cooldown_mult = 1.0
@@ -67,6 +69,7 @@ func apply_upgrades(upgrades: Array) -> void:
 			mirror_duration_sec = 8.0
 
 
+## Продвигает кулдауны и длительность активных инструментов.
 func tick(delta: float, students: Array = []) -> void:
 	if delta <= 0.0:
 		return
@@ -91,6 +94,7 @@ func tick(delta: float, students: Array = []) -> void:
 					st.wifi_blocked = false
 
 
+## Проверяет доступность инструмента tool_id сейчас (кулдаун, цель, ограничения).
 func can_use(tool_id: String, target_student = null) -> Dictionary:
 	if not allowed_tools.has(tool_id):
 		return {"ok": false, "reason": "Инструмент недоступен на этом уровне"}
@@ -107,6 +111,7 @@ func can_use(tool_id: String, target_student = null) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
+## Применяет инструмент к классу/цели, списывает кулдаун и возвращает {ok, reason, message, ...}.
 func use_tool(tool_id: String, students: Array, target_student = null) -> Dictionary:
 	var check: Dictionary = can_use(tool_id, target_student)
 	if not bool(check.get("ok", false)):
@@ -244,26 +249,32 @@ func _apply_mirror() -> Dictionary:
 	}
 
 
+## Остаток кулдауна инструмента в секундах.
 func get_cooldown(tool_id: String) -> float:
 	return float(_cooldowns.get(tool_id, 0.0))
 
 
+## Сколько секунд ещё действует активный эффект инструмента.
 func get_active_left(tool_id: String) -> float:
 	return float(_active_timers.get(tool_id, 0.0))
 
 
+## Истина, если инструмент сейчас активен.
 func is_active(tool_id: String) -> bool:
 	return get_active_left(tool_id) > 0.0
 
 
+## Истина, если Wi-Fi отключён и ученики не могут списывать через ПК.
 func is_wifi_down() -> bool:
 	return is_active("wifi_off")
 
 
+## Истина, если карманное зеркало сейчас активно.
 func is_mirror_active() -> bool:
 	return is_active("mirror")
 
 
+## Краткая сводка состояния инструментов для отладочной панели.
 func get_state_summary() -> Dictionary:
 	return {
 		"allowed": allowed_tools.duplicate(),

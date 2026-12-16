@@ -12,7 +12,6 @@ const SaveServiceScript := preload("res://scripts/core/save_service.gd")
 @export var gravity: float = 9.8
 @export var fall_gravity_scale: float = 1.6
 @export var jump_velocity: float = 2.8
-@export var sit_distance: float = 1.0
 @export var stand_step: float = 0.8
 @export var cctv_distance: float = 1.9
 @export var interact_distance: float = 2.2

@@ -72,6 +72,7 @@ var _catch_rarity_lbl: Label = null
 var _catch_desc_lbl: Label = null
 
 
+# --- Жизненный цикл и ввод ---
 func _ready() -> void:
 	_rng.randomize()
 	var save_d: Dictionary = SaveServiceScript.load_data()
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_set_phase(Phase.IDLE)
 
 
+## Сбрасывает позицию поплавка, лески и фаз рыбы к началу.
 func reset_view() -> void:
 	var save_d: Dictionary = SaveServiceScript.load_data()
 	var prof: Dictionary = SaveServiceScript.get_profile(save_d)
@@ -151,6 +153,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Сборка интерфейса ---
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -349,10 +352,11 @@ func _build_ui() -> void:
 	hint_lbl.add_theme_color_override("font_color", Color(0.62, 0.74, 0.84))
 	bot_row.add_child(hint_lbl)
 
-	if UiFx != null and UiFx.has_method("bind_controls"):
+	if UiFx != null:
 		UiFx.bind_controls(self)
 
 
+# --- Игровые фазы и действия ---
 func _on_stage_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var mb := event as InputEventMouseButton
@@ -438,6 +442,7 @@ func _get_rod_tip() -> Vector2:
 	return ROD_TIP
 
 
+## Запускает заброс поплавка в точку custom_pos (или по клику).
 func _start_cast(custom_pos: Vector2 = Vector2.ZERO) -> void:
 	if custom_pos != Vector2.ZERO:
 		_bobber_base = custom_pos
@@ -448,20 +453,22 @@ func _start_cast(custom_pos: Vector2 = Vector2.ZERO) -> void:
 	_bobber_pos = _get_rod_tip()
 	_cast_t = 0.0
 	_wait_timer = _rng.randf_range(1.4, 3.0)
-	if UiFx != null and UiFx.has_method("play_hover"):
+	if UiFx != null:
 		UiFx.play_hover()
 	_set_phase(Phase.CASTING)
 
 
+## Переводит рыбалку в фазу поклёвки и проигрывает сигнал.
 func _trigger_bite() -> void:
 	_bite_timer = 1.95
 	if _lake_canvas != null:
 		_lake_canvas.spawn_splash(_bobber_base, 1.35)
-	if UiFx != null and UiFx.has_method("play_alert"):
+	if UiFx != null:
 		UiFx.play_alert("question")
 	_set_phase(Phase.BITE)
 
 
+## Начинает вываживание рыбы после подсечки.
 func _start_reeling() -> void:
 	_target_fish = _pick_random_fish()
 	_fish_pos = 0.45
@@ -520,6 +527,8 @@ func _update_reeling(delta: float) -> void:
 		_set_phase(Phase.IDLE)
 
 
+# --- Улов и награда ---
+## Завершает поимку: начисляет очки, обновляет садок и показывает результат.
 func _complete_catch() -> void:
 	var base_pts: int = int(_target_fish.get("pts", 10))
 	var wt_min: float = float(_target_fish.get("weight_min", 0.3))
@@ -550,7 +559,7 @@ func _complete_catch() -> void:
 	var f_name: String = str(_target_fish.get("name", "Улов"))
 	_status_lbl.text = "Отличный улов: %s (+%d очков)!" % [f_name, pts]
 
-	if UiFx != null and UiFx.has_method("play_alert"):
+	if UiFx != null:
 		UiFx.play_alert("bell")
 
 	if _catch_popup != null:
@@ -572,6 +581,8 @@ func _complete_catch() -> void:
 	_set_phase(Phase.CAUGHT)
 
 
+# --- Данные и заголовок ---
+## Выбирает случайную рыбу по редкости и возвращает её описание.
 func _pick_random_fish() -> Dictionary:
 	var total_w: int = 0
 	for item in CATCH_TABLE:
@@ -585,6 +596,7 @@ func _pick_random_fish() -> Dictionary:
 	return CATCH_TABLE[0]
 
 
+## Обновляет заголовок с очками, рекордом и садком.
 func _refresh_header() -> void:
 	if _score_lbl != null:
 		_score_lbl.text = "Улов: %d · Очки: %d (Рекорд: %d)" % [_fish_count, _score, _best_score]

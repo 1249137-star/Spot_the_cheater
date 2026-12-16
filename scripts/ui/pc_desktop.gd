@@ -108,6 +108,7 @@ var _start_panel: Panel = null
 var _start_menu: Panel = null
 
 
+# --- Жизненный цикл и переключение приложений ---
 func _ready() -> void:
 	add_to_group("pc_desktop")
 	_google_icon_tex = _make_google_icon_tex()
@@ -235,6 +236,7 @@ func _update_veyon_ui_status(locked_upgrade: bool = false) -> void:
 			feed.set_cooldown_status(false, 0.0)
 
 
+## Переключает активное приложение ПК и обновляет панель задач.
 func apply_app(app: String) -> void:
 	if app == "fishing" and not ScoringServiceScript.has_upgrade(SaveServiceScript.load_data(), "fishing_game"):
 		app = APP_NONE
@@ -594,6 +596,7 @@ func _on_search_icon_pressed() -> void:
 			_start_search.grab_focus()
 
 
+# --- VEYON MASTER ---
 func _style_veyon_window() -> void:
 	var win: Panel = $CCTVWindow
 	var st := UiStyleScript.make_panel(Color("#f6f8fa"), Color("#d0d7de"), 10, 1, 16, 0.0, 0.0)
@@ -750,6 +753,7 @@ func _on_start_click(event: InputEvent) -> void:
 		accept_event()
 
 
+# --- МЕНЮ ПУСК ---
 func _setup_start_menu() -> void:
 	_start_menu = Panel.new()
 	_start_menu.visible = false
@@ -1034,6 +1038,7 @@ func _setup_excel_ui() -> void:
 	_rebuild_excel_rows()
 
 
+## Сообщает рабочему столу, началась ли пара (блокирует смену сложности в Excel).
 func set_lesson_started(started: bool) -> void:
 	_lesson_started = started
 	if _level_btn != null:
@@ -1070,9 +1075,7 @@ func _on_preset_selected(_idx: int) -> void:
 	if _excel_info_lbl == null or _lesson_started:
 		return
 	var preset: String = _preset_id_from_btn()
-	var save_data: Dictionary = SaveServiceScript.load_data()
-	var updated := SaveServiceScript.set_setting(save_data, "difficulty_preset", preset, get_node_or_null("/root/Bus"))
-	SaveServiceScript.save_data(updated)
+	SaveServiceScript.update_setting("difficulty_preset", preset)
 	var presets: Dictionary = ConfigLoaderScript.load_balance().get("presets", {})
 	var p_cfg: Dictionary = presets.get(preset, {})
 	var sum_txt: String = str(p_cfg.get("summary", ""))
@@ -1080,10 +1083,6 @@ func _on_preset_selected(_idx: int) -> void:
 		_excel_info_lbl.text = sum_txt
 	else:
 		_excel_info_lbl.text = "Выберите сложность, проверьте варианты и нажмите Начать урок"
-
-
-func _on_level_selected(_idx: int) -> void:
-	_on_preset_selected(_preset_btn.selected if _preset_btn != null else 1)
 
 
 func _build_excel_rows() -> Array:
@@ -1101,6 +1100,7 @@ func _build_excel_rows() -> Array:
 	return rows
 
 
+## Индекс активного листа Excel (0 — ведомость, 1 — доска почёта).
 func get_excel_sheet() -> int:
 	return _excel_sheet
 
@@ -1136,6 +1136,7 @@ func _update_sheet_tabs_style() -> void:
 		_sheet_board_btn.add_theme_color_override("font_color", EX_GREEN if _excel_sheet == 1 else EX_BLACK)
 
 
+## Перестраивает таблицу Excel из актуального состояния учеников и улик.
 func refresh_excel_state() -> void:
 	var store := get_tree().get_first_node_in_group("evidence_store")
 	var manager := get_tree().get_first_node_in_group("student_manager")
@@ -1307,6 +1308,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Истина, если сейчас редактируется ячейка варианта или открыт выбор статуса.
 func is_editing() -> bool:
 	return _variant_editor != null
 
@@ -1457,8 +1459,7 @@ func _on_start_lesson_pressed() -> void:
 				st.variant = int(row[3])
 
 	var chosen: String = _preset_id_from_btn()
-	var save_data: Dictionary = SaveServiceScript.load_data()
-	SaveServiceScript.save_data(SaveServiceScript.set_setting(save_data, "difficulty_preset", chosen, get_node_or_null("/root/Bus")))
+	SaveServiceScript.update_setting("difficulty_preset", chosen)
 
 	var bus := get_node_or_null("/root/Bus")
 	if bus != null:
@@ -1740,46 +1741,6 @@ func _on_veyon_screenshot_to_gpt(place: String, student_name: String, tex: Textu
 		verdict = "Нарушений не видно: %s (%s) сейчас работает в редакторе.\nСкриншот сохранён для истории, но уликой не является." % [student_name, place]
 
 	_gpt_box.add_child(_make_bubble("gpt", verdict))
-	_scroll_gpt_bottom.call_deferred()
-
-
-func append_lab_questions(place: String, student_name: String, tex: Texture2D, questions: Array) -> void:
-	if _gpt_box == null:
-		return
-	if _gpt_welcome != null:
-		_gpt_welcome.visible = false
-
-	var shot_card := PanelContainer.new()
-	shot_card.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var sc_style := StyleBoxFlat.new()
-	sc_style.bg_color = GPT_INPUT
-	sc_style.set_corner_radius_all(10)
-	sc_style.set_content_margin_all(8)
-	shot_card.add_theme_stylebox_override("panel", sc_style)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
-	shot_card.add_child(vbox)
-
-	if tex != null:
-		var preview := TextureRect.new()
-		preview.texture = tex
-		preview.custom_minimum_size = Vector2(220.0, 124.0)
-		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		vbox.add_child(preview)
-
-	var cap := Label.new()
-	cap.text = "Защита работы: %s (%s)" % [student_name, place]
-	cap.add_theme_font_size_override("font_size", 12)
-	cap.add_theme_color_override("font_color", GPT_TEXT)
-	vbox.add_child(cap)
-	_gpt_box.add_child(shot_card)
-
-	var q_lines: String = "Вопросы для проверки кода %s (%s):" % [student_name, place]
-	for i in range(questions.size()):
-		q_lines += "\n%d. %s" % [i + 1, str(questions[i])]
-	_gpt_box.add_child(_make_bubble("gpt", q_lines))
 	_scroll_gpt_bottom.call_deferred()
 
 
@@ -2478,6 +2439,7 @@ func _create_extra_desktop_nodes() -> void:
 	add_child(_fishing_win)
 
 
+# --- ОБЩИЕ ХЕЛПЕРЫ ОКОН ---
 func _build_desktop_win_chrome(win: Panel, bg: Color, border: Color, title_txt: String, header_bg: Color, icon_path: String) -> Control:
 	var win_st := UiStyleScript.make_panel(bg, border, 10, 1, 16, 0.0, 0.0)
 	win.add_theme_stylebox_override("panel", win_st)
